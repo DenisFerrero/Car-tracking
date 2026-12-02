@@ -24,14 +24,18 @@ import 'screens/public_link.dart';
 import 'screens/server_setup.dart';
 import 'screens/summary_screen.dart';
 
-/// Routes. The session decides where the user can go: server address (mobile),
-/// login and second factor, TOTP enrollment, then the platform.
+/// Routes. The session decides where the user can go: server address (mobile), login,
+/// then the platform.
 GoRouter buildRouter(Session session) {
-  const public = ['/splash', '/server', '/login', '/login/mfa', '/enroll', '/recovery-codes'];
-  // Page asked before the login (deep link, notification): opened once inside
+  const public = ['/splash', '/server', '/login'];
+  // Page asked before the login (deep link, notification): opened once inside. On the web
+  // the login leaves the page: the backend brings the browser back to it.
   String? wanted;
   String? hold(GoRouterState state, String to) {
-    if (!public.contains(state.matchedLocation) && state.matchedLocation != '/') wanted = state.uri.toString();
+    if (!public.contains(state.matchedLocation) && state.matchedLocation != '/') {
+      wanted = state.uri.toString();
+      session.returnRoute = wanted;
+    }
     return state.matchedLocation == to ? null : to;
   }
 
@@ -41,8 +45,8 @@ GoRouter buildRouter(Session session) {
     redirect: (context, state) {
       final location = state.matchedLocation;
       if (!session.ready) return hold(state, '/splash');
-      // Invites and temporary links to a position need no login
-      bool open(String? path) => path != null && (path.startsWith('/invite/') || path.startsWith('/l/'));
+      // Temporary links to a position need no login
+      bool open(String? path) => path != null && path.startsWith('/l/');
       if (open(location)) return null;
       // Opened before the session was ready
       if (open(wanted)) {
@@ -52,33 +56,17 @@ GoRouter buildRouter(Session session) {
       }
       if (!session.api.web && !session.api.hasServer) return hold(state, '/server');
 
-      final auth = switch (session.stage) {
-        Stage.none => '/login',
-        Stage.mfaPending => '/login/mfa',
-        Stage.enroll => '/enroll',
-        Stage.full => null,
-      };
-      // Recovery codes are shown once after the enrollment, before entering
-      if (session.stage == Stage.full && session.pendingRecoveryCodes != null) {
-        return location == '/recovery-codes' ? null : '/recovery-codes';
-      }
-      if (auth != null) return hold(state, auth);
+      if (session.stage != Stage.full) return hold(state, '/login');
       if (!public.contains(location)) return null;
       final target = wanted ?? '/';
       wanted = null;
+      session.returnRoute = null;
       return target;
     },
     routes: [
       GoRoute(path: '/splash', builder: (context, state) => const Scaffold(body: Center(child: CircularProgressIndicator()))),
       GoRoute(path: '/server', builder: (context, state) => const ServerSetupScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
-      GoRoute(path: '/login/mfa', builder: (context, state) => const MfaScreen()),
-      GoRoute(path: '/enroll', builder: (context, state) => const EnrollScreen()),
-      GoRoute(path: '/recovery-codes', builder: (context, state) => const RecoveryCodesScreen()),
-      GoRoute(
-        path: '/invite/:token',
-        builder: (context, state) => InviteScreen(token: state.pathParameters['token']!),
-      ),
       GoRoute(path: '/l/:token', builder: (context, state) => PublicLinkScreen(token: state.pathParameters['token']!)),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => HomeShell(shell: shell),

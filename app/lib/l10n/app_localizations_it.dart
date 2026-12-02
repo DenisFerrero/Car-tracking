@@ -66,9 +66,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get emailLabel => 'Email';
 
   @override
-  String get passwordLabel => 'Password';
-
-  @override
   String get notAvailable => 'n/d';
 
   @override
@@ -216,25 +213,7 @@ class AppLocalizationsIt extends AppLocalizations {
       'Servizio momentaneamente non disponibile, riprova tra poco';
 
   @override
-  String get errInvalidCredentials => 'Email o password errate';
-
-  @override
-  String get errLocked => 'Troppi tentativi: account bloccato temporaneamente';
-
-  @override
-  String get errInvalidCode => 'Codice non valido';
-
-  @override
-  String get errEnrollExpired => 'Configurazione scaduta: ricomincia';
-
-  @override
-  String get errStepUp => 'Serve il codice dell\'app di autenticazione';
-
-  @override
-  String get errInvalidPassword => 'Password attuale errata';
-
-  @override
-  String get errEmailTaken => 'Esiste già un account con questa email';
+  String get errStepUp => 'Per confermare accedi di nuovo';
 
   @override
   String get errSelf => 'Non puoi farlo sul tuo account';
@@ -292,12 +271,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get errValidation => 'Dati non validi';
 
   @override
-  String get errInvalidPasskey => 'Passkey non valida';
-
-  @override
-  String get errChallengeExpired => 'Richiesta scaduta: riprova';
-
-  @override
   String get errUnauthorized => 'Sessione scaduta: accedi di nuovo';
 
   @override
@@ -318,133 +291,39 @@ class AppLocalizationsIt extends AppLocalizations {
   String get serverUnreachable => 'Server non raggiungibile o non compatibile';
 
   @override
-  String get loginPasskey => 'Accedi con passkey';
-
-  @override
-  String get loginPassword => 'Accedi con password';
-
-  @override
-  String get or => 'oppure';
-
-  @override
-  String get passkeyNotCompleted => 'Accesso con passkey non completato';
-
-  @override
-  String serverChange(String host) {
-    return 'Server: $host · cambia';
-  }
-
-  @override
-  String get mfaTitle => 'Verifica in due passaggi';
-
-  @override
-  String get mfaTotpHint =>
-      'Inserisci il codice a 6 cifre dell\'app di autenticazione';
-
-  @override
-  String get mfaRecoveryHint => 'Inserisci uno dei codici di recupero salvati';
-
-  @override
-  String get useAuthenticator => 'Usa l\'app di autenticazione';
-
-  @override
-  String get useRecoveryCode => 'Usa un codice di recupero';
-
-  @override
-  String recoveryCodesLeft(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: 'Ti restano $n codici di recupero',
-      one: 'Ti resta 1 codice di recupero',
-    );
-    return '$_temp0: generane di nuovi dal tuo account';
-  }
-
-  @override
-  String get inviteInvalid => 'Invito non valido';
-
-  @override
-  String get goToLogin => 'Vai all\'accesso';
-
-  @override
-  String get resetTitle => 'Ripristino accesso';
-
-  @override
-  String welcome(String name) {
-    return 'Benvenuto, $name';
-  }
-
-  @override
-  String inviteHint(String email) {
-    return '$email\nScegli una password di almeno 12 caratteri, poi configurerai l\'app di autenticazione.';
-  }
-
-  @override
-  String get newPassword => 'Nuova password';
-
-  @override
-  String get repeatPassword => 'Ripeti password';
-
-  @override
-  String get passwordTooShort => 'La password deve avere almeno 12 caratteri';
-
-  @override
-  String get passwordsDiffer => 'Le password non coincidono';
-
-  @override
-  String get sessionExpired => 'Sessione scaduta';
-
-  @override
-  String get loginAgain => 'Accedi di nuovo';
-
-  @override
-  String get enrollTitle => 'Configura la verifica in due passaggi';
-
-  @override
-  String get enrollHint =>
-      'Obbligatoria. Inquadra il codice con un\'app di autenticazione (Aegis, Google Authenticator, 2FAS...) e inserisci il codice generato.';
-
-  @override
-  String get keyCopied => 'Chiave copiata';
-
-  @override
-  String get copyKey => 'Copia la chiave';
-
-  @override
-  String get activate => 'Attiva';
-
-  @override
-  String get recoveryTitle => 'Codici di recupero';
-
-  @override
-  String get recoveryHint =>
-      'Conservali in un posto sicuro: ognuno permette un accesso se perdi il telefono. Non verranno mostrati di nuovo.';
-
-  @override
-  String get codesCopied => 'Codici copiati';
-
-  @override
-  String get codesSaved => 'Ho salvato i codici';
-
-  @override
-  String get createPasskey => 'Crea una passkey (impronta)';
+  String get login => 'Accedi';
 
   @override
   String get later => 'Più tardi';
 
   @override
-  String get passkeyCreated =>
-      'Passkey creata: potrai accedere con l\'impronta';
+  String get loginHint =>
+      'L\'accesso avviene sulla pagina comune dei servizi di casa, con password e passkey.';
 
   @override
-  String get passkeyNotCreated => 'Passkey non creata';
+  String get loginErrUnauthorized =>
+      'Il tuo utente non è abilitato a questo servizio: chiedi all\'amministratore.';
 
   @override
-  String get defaultPasskeyBrowser => 'Browser';
+  String get loginErrDisabled => 'Account bloccato dall\'amministratore.';
 
   @override
-  String get defaultPasskeyPhone => 'Telefono';
+  String get loginErrExpired => 'L\'accesso è scaduto: riprova.';
+
+  @override
+  String get loginErrUnavailable =>
+      'Pagina di accesso non raggiungibile: riprova tra poco.';
+
+  @override
+  String get loginErrFailed => 'Accesso non riuscito: riprova.';
+
+  @override
+  String get loginCancelled => 'Accesso annullato.';
+
+  @override
+  String serverChange(String host) {
+    return 'Server: $host · cambia';
+  }
 
   @override
   String get devicesTitle => 'Dispositivi';
@@ -1224,96 +1103,28 @@ class AppLocalizationsIt extends AppLocalizations {
   String get administration => 'Amministrazione';
 
   @override
-  String get administrationSub => 'Utenti, inviti, ripristino accessi';
-
-  @override
-  String get passkeys => 'Passkey';
-
-  @override
-  String passkeyCreatedAgo(String ago) {
-    return 'Creata $ago';
-  }
-
-  @override
-  String passkeyUsedAgo(String ago) {
-    return ' · usata $ago';
-  }
-
-  @override
-  String get passkeySynced => ' · sincronizzata';
-
-  @override
-  String get passkeyRemoved => 'Passkey rimossa';
-
-  @override
-  String get addPasskey => 'Aggiungi una passkey';
-
-  @override
-  String get addPasskeySub => 'Accesso con impronta o blocco schermo';
-
-  @override
-  String get passkeyName => 'Nome della passkey';
-
-  @override
-  String get passkeyAdded => 'Passkey aggiunta';
+  String get administrationSub => 'Utenti, blocchi, log, backup';
 
   @override
   String get security => 'Sicurezza';
 
   @override
-  String get changePassword => 'Cambia password';
+  String get securityAccess => 'Password e passkey';
 
   @override
-  String get currentPassword => 'Password attuale';
+  String get securityAccessSub =>
+      'Si gestiscono sulla pagina di accesso comune';
 
   @override
-  String get passwordMin => 'Almeno 12 caratteri';
+  String get reloginTitle => 'Conferma la tua identità';
 
   @override
-  String get change => 'Cambia';
+  String get reloginBody =>
+      'Per eliminare l\'account serve un accesso recente: accedi di nuovo, poi ripeti l\'eliminazione.';
 
   @override
-  String get passwordChanged =>
-      'Password cambiata: le altre sessioni sono state chiuse';
-
-  @override
-  String get changeAuthenticator => 'Cambia app di autenticazione';
-
-  @override
-  String get newPhone => 'Nuovo telefono';
-
-  @override
-  String get newAuthenticator => 'Nuova app di autenticazione';
-
-  @override
-  String get newAppCode => 'Codice della nuova app';
-
-  @override
-  String get authenticatorUpdated => 'App di autenticazione aggiornata';
-
-  @override
-  String get authenticatorCode => 'Codice dell\'app di autenticazione';
-
-  @override
-  String get confirmWithCode => 'Conferma con il codice';
-
-  @override
-  String recoveryLeft(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n rimasti',
-      one: '1 rimasto',
-    );
-    return '$_temp0 · genera nuovi codici';
-  }
-
-  @override
-  String get newRecoveryCodes => 'Nuovi codici di recupero';
-
-  @override
-  String get newRecoveryHint =>
-      'I codici precedenti non sono più validi. Conservali in un posto sicuro.';
+  String get deleteAccountProvider =>
+      'Il tuo utente della pagina di accesso resta: chiedi all\'amministratore di toglierlo dal gruppo del servizio, altrimenti al prossimo accesso ritroverai un account vuoto.';
 
   @override
   String get activeSessions => 'Sessioni attive';
@@ -1358,47 +1169,40 @@ class AppLocalizationsIt extends AppLocalizations {
   String get androidApp => 'App Android';
 
   @override
-  String get invite => 'Invita';
-
-  @override
   String get users => 'Utenti';
 
   @override
-  String userSummary(String email, int devices, int passkeys) {
+  String userSummary(String email, int devices) {
     String _temp0 = intl.Intl.pluralLogic(
       devices,
       locale: localeName,
       other: '$devices dispositivi',
       one: '1 dispositivo',
     );
-    return '$email · $_temp0 · $passkeys passkey';
+    return '$email · $_temp0';
   }
 
   @override
-  String get twoFactorPending => ' · 2FA da configurare';
+  String get notLinked => ' · non ancora entrato con l\'accesso comune';
+
+  @override
+  String get blockUser => 'Blocca (subito fuori)';
+
+  @override
+  String get unblockUser => 'Sblocca';
+
+  @override
+  String get accessManagedTitle => 'Utenti e gruppi';
+
+  @override
+  String accessManagedHint(String group, String admin, int days) {
+    return 'Gli utenti si creano nella gestione utenti (lldap): entra chi è nel gruppo $group, amministra chi è anche in $admin. Il ruolo si aggiorna a ogni accesso; un nuovo accesso è richiesto ogni $days giorni.';
+  }
 
   @override
   String lastLogin(String ago) {
     return ' · accesso $ago';
   }
-
-  @override
-  String get resetAccess => 'Ripristina accesso (nuova password e 2FA)';
-
-  @override
-  String get resetLink => 'Link di ripristino';
-
-  @override
-  String get enable => 'Riattiva';
-
-  @override
-  String get disable => 'Disattiva';
-
-  @override
-  String get removeAdmin => 'Togli amministratore';
-
-  @override
-  String get makeAdmin => 'Rendi amministratore';
 
   @override
   String deleteUserTitle(String name) {
@@ -1410,37 +1214,7 @@ class AppLocalizationsIt extends AppLocalizations {
       'I suoi dispositivi restano senza proprietario e le sue condivisioni terminano.';
 
   @override
-  String get pendingInvites => 'Inviti in attesa';
-
-  @override
   String get none => 'Nessuno';
-
-  @override
-  String expires(String date) {
-    return 'Scade $date';
-  }
-
-  @override
-  String get cancelInvite => 'Annulla invito';
-
-  @override
-  String get inviteUser => 'Invita un utente';
-
-  @override
-  String get administrator => 'Amministratore';
-
-  @override
-  String get createInvite => 'Crea invito';
-
-  @override
-  String get inviteCreated => 'Invito creato';
-
-  @override
-  String get linkHint =>
-      'Invia questo link alla persona: vale 72 ore e si può usare una sola volta.';
-
-  @override
-  String get linkCopied => 'Link copiato';
 
   @override
   String get addChooseTitle => 'Cosa vuoi aggiungere?';
@@ -3558,7 +3332,4 @@ class AppLocalizationsIt extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get mfaCode => 'Codice';
 }

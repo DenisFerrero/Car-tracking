@@ -21,7 +21,7 @@ BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:2
 
 ```sh
 docker compose pull backend
-docker compose --profile traefik up -d      # senza --build
+docker compose up -d                        # senza --build
 ```
 
 Fissa la **versione maggiore** (`:2`), non `latest`: le versioni minori e le patch restano
@@ -41,8 +41,14 @@ Il profilo `autoupdate` aggiunge [Watchtower](https://github.com/nicholas-fedor/
 2025):
 
 ```sh
-docker compose --profile traefik --profile autoupdate up -d
+# .env: COMPOSE_PROFILES=standalone,autoupdate
+docker compose up -d
 ```
+
+Dietro homelab-edge il profilo `autoupdate` resta spento: il backend lo aggiorna l'unico
+Watchtower di homelab-edge, che ricrea tutti i container con l'etichetta
+`com.centurylinklabs.watchtower.enable` del server (ogni notte alle 4:00, `UPDATES_SCHEDULE` nel
+suo `.env`). Due Watchtower aggiornerebbero lo stesso container due volte.
 
 - Ogni notte alle 4:00 (`WATCHTOWER_SCHEDULE`, formato cron con i secondi) controlla il tag di
   `BACKEND_IMAGE`; se è cambiato scarica la nuova immagine, ricrea **solo il backend** (unico

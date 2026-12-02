@@ -1,0 +1,8 @@
+# Development: Authelia, lldap and Mailpit of the homelab-edge kit on this PC, started and
+# prepared by edge/dev.sh (test users amministratore / bea / ospite, password
+# travelplanner-dev). The backend runs with npm run dev: docs/development/index.md.
+#   Authelia  https://127.0.0.1:9091   lldap  http://localhost:17170   Mailpit  http://localhost:8026
+name: car-tracking-dev
+
+include:
+  - edge/compose.edge.dev.yml

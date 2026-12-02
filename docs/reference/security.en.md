@@ -15,8 +15,12 @@
   counted. Then only TELEMETRY, COMMAND_RESULT, UPDATE_CHECK and EXTRA with the id of the
   authenticated device are accepted (any other frame closes the connection); frames of at most
   1 KB, bounded queue, a single connection per tracker (the new one replaces the old one).
-- **Web and app**: argon2id passwords, mandatory TOTP (anti-replay, AES-GCM encrypted secret),
-  WebAuthn passkeys, temporary lockout after failed attempts and rate limits. Opaque sessions
+- **Web and app**: login with [Authelia](../server/access.md) (OpenID Connect, code with PKCE,
+  confidential client, id_token checked for signature, `iss`, `aud`, `nonce`), password and
+  mandatory second factor (passkey or TOTP) managed by Authelia and lldap; groups read at
+  every login, a new login every `OIDC_REAUTH_DAYS` days, immediate block from the
+  administration. The app only gets a 2-minute one-time code bound to its verifier (another
+  app intercepting `cartracking://auth` can't use it). Opaque sessions
   (only the hash in the database): `HttpOnly`/`Secure`/`SameSite=Strict` cookies with an Origin
   check in the browser, bearer token in the app. Strict CSP, HSTS. Every API checks access to
   the single device (404 for other people's) and realtime reaches only the users of the
@@ -40,13 +44,16 @@
   emails or users, and requests appear only as their route pattern.
 - **Rate limits and DoS**: global per-IP limit (`RATE_LIMIT`, 300/min) applied **before**
   authentication, so anonymous requests and fake tokens consume it too; tight limits on
-  sign-in, TOTP, recovery, invitations and friend codes (`AUTH_RATE_LIMIT`; codes have 50
-  random bits). Body of at most 64 KB, request and connection timeouts, a limit of realtime
+  login and friend codes (`AUTH_RATE_LIMIT`; codes have 50 random bits); Authelia has its
+  own limits on failed attempts. Body of at most 64 KB, request and connection timeouts, a limit of realtime
   connections per user, `__proto__`/`constructor` rejected in JSON. In front, Traefik limits
   requests per second and concurrent requests per IP, and separately connections to
   `/tracker` (10/min per IP); the gateway accepts 30 connections a minute per IP and bans for
   30 minutes whoever sends 10 invalid HELLOs.
-- **Database**: TimescaleDB hypertables compressed after 7 days, retention `RETENTION_DAYS`
+- **Database**: backend and backups with a dedicated account, owner of the database of the
+  application only, not a superuser and the only one that can open it (on the shared database
+  of homelab-edge too); the superuser only creates it ([Database](../server/install.md#database)).
+  TimescaleDB hypertables compressed after 7 days, retention `RETENTION_DAYS`
   (`PHONE_RETENTION_DAYS` for the personal positions of phones). The hypertables
   (`positions`, `traffic`) have no foreign key to `devices`: creating a new chunk would add the
   key trigger, locking `devices` and deadlocking with command delivery. The backend cleans the

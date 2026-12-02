@@ -8,6 +8,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { loadConfig } from "./config.ts";
+import { oidcSettings } from "./auth/oidc.ts";
 import { ApiError, errorHandler } from "./http/errors.ts";
 import { LOCALES, isLocale, notificationText } from "./i18n.ts";
 import type { NotificationKind } from "./i18n.ts";
@@ -378,7 +379,7 @@ describe("throttle", () => {
 });
 
 describe("configuration", () => {
-	const base = { DATABASE_URL: "postgres://localhost/x", CRYPTO_MASTER_KEY: "k".repeat(32), PUBLIC_URL: "https://cars.example.com/" };
+	const base = { DATABASE_URL: "postgres://localhost/x", CRYPTO_MASTER_KEY: "k".repeat(32), PUBLIC_URL: "https://cars.example.com/", OIDC_ISSUER: "https://auth.example.com/" };
 
 	test("defaults and normalization", () => {
 		const config = loadConfig(base);
@@ -386,6 +387,34 @@ describe("configuration", () => {
 		assert.equal(config.TIMEZONE, "Europe/Rome");
 		assert.equal(config.RATE_LIMIT, 300);
 		assert.deepEqual(loadConfig({ ...base, ANDROID_CERT_SHA256: "AA, BB,," }).ANDROID_CERT_SHA256, ["AA", "BB"]);
+	});
+
+	test("login provider: defaults, production checks, client secret", () => {
+		const config = loadConfig(base);
+		assert.equal(config.OIDC_ISSUER, "https://auth.example.com");
+		assert.equal(config.OIDC_CLIENT_ID, "car-tracking");
+		assert.equal(config.OIDC_ACCESS_GROUP, "car-tracking");
+		assert.equal(config.OIDC_ADMIN_GROUP, "car-tracking-admin");
+		assert.equal(config.OIDC_REAUTH_DAYS, 30);
+		assert.throws(() => loadConfig({ ...base, NODE_ENV: "production", OIDC_ISSUER: "http://auth.example.com", PUBLIC_URL: "http://cars", OIDC_CA_FILE: "ca.pem" }),
+			(error: Error) => /OIDC_ISSUER: must be https/.test(error.message) && /PUBLIC_URL: must be https/.test(error.message) && /OIDC_CA_FILE: development only/.test(error.message));
+		assert.equal(loadConfig({ ...base, NODE_ENV: "production" }).NODE_ENV, "production");
+
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-oidc-"));
+		try {
+			fs.writeFileSync(path.join(dir, "secret"), `${"s".repeat(64)}\n`);
+			fs.writeFileSync(path.join(dir, "ca.pem"), "PEM");
+			const settings = oidcSettings(loadConfig({ ...base, OIDC_CLIENT_SECRET_FILE: path.join(dir, "secret"), OIDC_CA_FILE: path.join(dir, "ca.pem") }));
+			assert.equal(settings.clientSecret, "s".repeat(64));
+			assert.equal(settings.redirectUri, "https://cars.example.com/api/auth/oidc/callback");
+			assert.equal(settings.ca?.toString(), "PEM");
+			assert.equal(oidcSettings(loadConfig({ ...base, OIDC_CLIENT_SECRET: " value " })).clientSecret, "value");
+			assert.throws(() => oidcSettings(loadConfig({ ...base, OIDC_CLIENT_SECRET_FILE: path.join(dir, "missing") })), /OIDC_CLIENT_SECRET_FILE: can't read .* \(ENOENT\)/);
+			assert.throws(() => oidcSettings(loadConfig(base)), /client secret missing/);
+			assert.throws(() => oidcSettings(loadConfig({ ...base, NODE_ENV: "production", OIDC_CLIENT_SECRET: "short" })), /too short/);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	test("invalid values are reported together", () => {

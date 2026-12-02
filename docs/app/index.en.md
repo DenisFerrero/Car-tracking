@@ -19,22 +19,22 @@ flutter build apk --release --dart-define=API_URL=https://tracking.mydomain.com 
 
 Requirements and notes:
 
-- **Android 9+** (minSdk 28, needed by the Credential Manager of the passkeys).
+- **Android 9+** (minSdk 28).
 - **Signing**: create a keystore and `android/key.properties` (`storeFile`, `storePassword`,
   `keyAlias`, `keyPassword`; excluded from git). Without it the release is signed with the
   debug key.
-- **Passkeys in the app**: set `ANDROID_CERT_SHA256` to the SHA-256 fingerprint of the signing
-  certificate (`keytool -list -v -keystore <keystore>`). The backend publishes
-  `/.well-known/assetlinks.json` and accepts the `android:apk-key-hash:` origin of the app.
+- **Login**: *Log in* opens the [Authelia](../server/access.md) page in a Custom Tab of the
+  phone browser (saved passwords and passkeys work there), which goes back to the app with
+  `cartracking://auth`. A browser with Custom Tabs is needed (Chrome, Firefox, Edge...).
+- **Digital Asset Links** (optional): with `ANDROID_CERT_SHA256` (SHA-256 fingerprint of the
+  signing certificate, `keytool -list -v -keystore <keystore>`) the backend publishes
+  `/.well-known/assetlinks.json` for the `ANDROID_PACKAGE` app.
 - **Push notifications**, optional: create a Firebase project with an Android app
   `com.cartracking.app`, save the service account in `secrets/fcm.json`, set
   `FCM_SERVICE_ACCOUNT_FILE=/run/secrets/fcm.json` and build the app with
   `--dart-define=FIREBASE_API_KEY=...`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`,
   `FIREBASE_PROJECT_ID` (no `google-services.json` needed). Without Firebase notifications
   arrive only while the app is open.
-- **Web**: `app/web/passkeys_bundle.js` is the `bundle.js` of the `passkeys_web` 2.11.0
-  package, built from its source (`javascript/`, `npm ci && rollup -c`): rebuild it when the
-  package is upgraded.
 
 ## Updates
 
@@ -53,7 +53,7 @@ attached APK. The release pipeline is enough, plus:
 - a release that is neither *draft* nor *pre-release* with a single `.apk` among the assets
   (the firmware `.bin` files are ignored);
 - **always the same signing key** (`ANDROID_KEYSTORE_*` secrets): with another key Android
-  refuses the update and the passkeys of the app stop working.
+  refuses the update.
 
 GitHub Store lists on its own the public repositories with an APK in the latest release: the
 description and the *topics* of the repository help finding it.

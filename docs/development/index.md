@@ -5,19 +5,29 @@ usa il container `node:24`.
 
 ```bash
 # Database
-docker run -d --name ct-db -p 5432:5432 -e POSTGRES_PASSWORD=dev timescale/timescaledb:2.24.0-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
+docker run -d --name ct-db -p 5432:5432 -e POSTGRES_PASSWORD=dev timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
 
-# Backend (legge ../.env: DATABASE_URL, CRYPTO_MASTER_KEY, PUBLIC_URL=http://localhost:4000)
+# Authelia, lldap e Mailpit di sviluppo (kit in edge/): https://127.0.0.1:9091, utenti
+# amministratore / bea / ospite con password travelplanner-dev, email su http://localhost:8026
+EDGE_SERVICES=edge/service.toml bash edge/dev.sh
+
+# Backend (legge ../.env: DATABASE_URL, CRYPTO_MASTER_KEY, PUBLIC_URL=http://localhost:4000,
+# OIDC_ISSUER=https://127.0.0.1:9091, OIDC_CA_FILE=../edge/data/dev/secrets/tls.crt,
+# OIDC_CLIENT_SECRET_FILE=../edge/data/dev/secrets/oidc_client_car_tracking)
 cd backend && npm ci
-npm run migrate && npm run create-admin -- admin@example.com Admin
 npm run dev
 
 # App (web su http://localhost:8080, API sul backend locale)
 cd app && flutter run -d web-server --web-port 8080 --dart-define=API_URL=http://localhost:4000
 ```
 
-Con `PUBLIC_URL` in `http://` i cookie non sono `Secure` e le passkey funzionano solo su
-`localhost`. Per servire l'app dal backend: `flutter build web` e `WEB_ROOT=../app/build/web`.
+L'indirizzo di ritorno registrato in Authelia di sviluppo è
+`http://localhost:4000/api/auth/oidc/callback`: l'accesso funziona con l'app servita dal
+backend (`flutter build web --no-web-resources-cdn` e `WEB_ROOT=../app/build/web`, poi http://localhost:4000).
+Con `PUBLIC_URL` in `http://` i cookie non sono `Secure`. Authelia usa un certificato
+autofirmato: il backend lo accetta solo con `OIDC_CA_FILE`, che in produzione è rifiutato.
+Lo stesso Authelia di sviluppo (stesso cookie su 127.0.0.1) serve anche gli altri progetti
+del kit: `DEV_POLICY=two_factor` per provare le passkey.
 
 ## Migrazioni del database
 
@@ -52,7 +62,7 @@ aggiungilo con il codice stampato da `npm run provision -- 356938035643809`.
 
 ```bash
 # Backend: test end-to-end su un database vuoto dedicato (lo schema viene ricreato)
-docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.24.0-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
+docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
 cd backend && npm run typecheck
 TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/ct_test npm run test:coverage   # soglia 98% delle righe
 
@@ -60,10 +70,10 @@ TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/ct_test npm run test:
 cd app && flutter analyze && flutter test --coverage && python tool/coverage.py 98
 ```
 I test del backend avviano il server vero (HTTP, WebSocket di app e tracker) con un tracker
-simulato, un autenticatore WebAuthn software e server finti per FCM e celle. I test
-dell'app girano sul router reale con backend, canale realtime, passkey e tile della mappa
-simulati. Dalla copertura dell'app sono esclusi il codice generato (`lib/l10n`) e quello
-che gira solo su dispositivo o browser (`main.dart`, `push.dart`, `phone_service.dart`, `ws_connect_*`).
+simulato, un provider OpenID Connect finto (`src/test/oidc-provider.ts`: firma, rotazione
+delle chiavi, userinfo, errori) e server finti per FCM e celle. I test dell'app girano sul
+router reale con backend, canale realtime, browser dell'accesso e tile della mappa simulati. Dalla copertura dell'app sono esclusi il codice generato (`lib/l10n`) e quello
+che gira solo su dispositivo o browser (`main.dart`, `push.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
 Test incrociato firmware ↔ backend (stesso encoder C++ del firmware, compilato sul
 PC con MSVC o g++, decodificato con il codice TypeScript del backend):
 ```bash
@@ -85,13 +95,14 @@ arduino-cli compile --fqbn esp32:esp32:esp32 firmware --library <LilyGo-Modem-Se
 ## Test end-to-end sul web
 
 `e2e/run.sh` prova la web app come la usa una persona: costruisce l'immagine del backend
-(backend e web app, come la release), avvia un TimescaleDB, crea il primo amministratore con
-`create-admin` e lancia Playwright (Chromium, immagine ufficiale) sulla stessa rete Docker.
-Gli scenari, uno dopo l'altro sullo stesso account: invito con password, app di
-autenticazione e codici di recupero; veicolo senza tracker; due pieni e il consumo reale;
-area poligonale disegnata sulla mappa; riepilogo del mese; link temporaneo alla posizione
-aperto da un altro browser senza account e revocato; uscita e accesso con il secondo fattore
-(il codice digitato nel campo come con un lettore di schermo). Le mappe usano tasselli del backend stesso (nessuna richiesta ai server OSM).
+(backend e web app, come la release), avvia un TimescaleDB e un provider OpenID Connect finto
+al posto di Authelia (stessa immagine, una pagina con un pulsante per utente) e lancia
+Playwright (Chromium, immagine ufficiale) sulla stessa rete Docker. Gli scenari, uno dopo
+l'altro sullo stesso account: accesso dell'amministratore e pagina ricaricata (il codice
+monouso non resta nell'indirizzo); veicolo senza tracker; due pieni e il consumo reale; area
+poligonale disegnata sulla mappa; riepilogo del mese; link temporaneo alla posizione aperto
+da un altro browser senza account e revocato; uscita, utente senza gruppo rifiutato e utente
+del gruppo riportato sulla pagina chiesta. Le mappe usano tasselli del backend stesso (nessuna richiesta ai server OSM).
 
 ```sh
 sh e2e/run.sh                                         # costruisce l'immagine e prova
@@ -103,6 +114,21 @@ Flutter disegna su un canvas: i test accendono la semantica (l'albero di accessi
 DOM testi, pulsanti e campi) e cercano gli elementi per ruolo ed etichetta, con i testi
 italiani letti da `app/lib/l10n/app_it.arb`. Screenshot e trace dei test falliti in
 `e2e/results/`, report in `e2e/report/`; la CI li allega al job `e2e`.
+
+
+### Accesso con Authelia vera
+
+`e2e/authelia/run.sh` (a mano, non nella CI) prova l'accesso con l'Authelia di sviluppo nel
+Chrome installato sul PC (Playwright, `channel: "chrome"`): avvia `edge/dev.sh`, un
+TimescaleDB sulla porta 55433 e il backend su http://localhost:4000 con la web app di
+`app/build/web`. Scenari: utente del gruppo (`bea`) non amministratore e pagina ricaricata,
+amministratore dal gruppo `car-tracking-admin`, utente senza gruppo (`ospite`) rifiutato,
+nuovo accesso con `fresh=1` che fa chiedere di nuovo la password ad Authelia.
+
+```sh
+cd app && flutter build web --no-web-resources-cdn && cd ..
+sh e2e/authelia/run.sh
+```
 
 ## Test di carico
 

@@ -34,6 +34,10 @@ Per SFTP la chiave SSH va in `secrets/ssh/` (montata in sola lettura). **Conserv
 la prima il repository non si legge, senza la seconda i tracker non si collegano più al
 server ripristinato.
 
+Dietro homelab-edge il profilo `offsite` resta spento: i dump di `volumes/backups` li copia
+fuori dal server l'unico job restic di homelab-edge (campo `backup` di `edge/service.toml`),
+insieme a quelli degli altri servizi.
+
 ## Prova di ripristino automatica
 
 Un backup mai ripristinato è solo una speranza. Ogni settimana, il giorno `BACKUP_VERIFY_DAY`
@@ -54,7 +58,11 @@ prova occupa per qualche secondo lo stesso spazio di quello in uso: tienine cont
 
 ## Ripristino
 
-Verificato: dump e ripristino completo con hypertable e aggregati.
+Verificato: dump e ripristino completo con hypertable e aggregati, anche con chunk compressi e
+lavori di TimescaleDB, con l'account dedicato del backend e non con il superutente
+([Database](install.md#database)): il database ricreato nasce da `template1`, che ha già
+estensioni e permessi, e lo script fa ripartire subito i lavori di compressione e retention
+(`start_background_workers()`). Il dump si carica solo con la stessa versione di TimescaleDB da cui viene.
 
 ```sh
 # Prova su un database separato, senza toccare quello in uso
@@ -66,3 +74,21 @@ docker compose start backend
 # Da restic, su un altro server: prima recupera i file
 docker compose run --rm --entrypoint restic offsite restore latest --target /backups/restored
 ```
+
+## Authelia e lldap
+
+In modalità standalone il servizio `edge-backup` del kit salva ogni notte alle
+`EDGE_BACKUP_HOUR` un archivio `edge-AAAAMMGG-HHMMSS.tar.gz` in `edge/backups/`
+(`EDGE_BACKUP_DIR`, tenuto `EDGE_BACKUP_KEEP_DAYS` giorni) con utenti, gruppi e password di
+lldap, passkey e sessioni di Authelia e i segreti del kit (compreso quello del client
+`car-tracking`). Il servizio `offsite` lo copia insieme ai dump; l'archivio contiene segreti:
+fuori dal server solo cifrato, come fa restic.
+
+```sh
+docker compose exec edge-backup sh /scripts/backup.sh now               # archivio immediato
+bash edge/restore.sh edge/backups/edge-<data>.tar.gz            # ripristino (sposta i dati attuali, non li cancella)
+```
+
+Dietro homelab-edge Authelia e lldap sono salvati dal backup di homelab-edge. Gli account della
+piattaforma restano nel database: dopo un ripristino di lldap gli utenti con la stessa email si
+ricollegano da soli al primo accesso.

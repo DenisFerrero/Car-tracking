@@ -1,21 +1,12 @@
 import 'package:flutter/widgets.dart';
-import 'package:passkeys/authenticator.dart';
-import 'package:passkeys/types.dart';
 
 import 'api.dart';
 import 'live.dart';
+import 'login_browser.dart';
 import 'models.dart';
 
-/// Stage of the session on the backend: password ok and second factor missing,
-/// authenticator app to configure, or complete.
-enum Stage { none, mfaPending, enroll, full }
-
-Stage _stageOf(String? value) => switch (value) {
-      'mfa_pending' => Stage.mfaPending,
-      'enroll' => Stage.enroll,
-      'full' => Stage.full,
-      _ => Stage.none,
-    };
+/// Session on the backend: none, or complete (after a login at the provider)
+enum Stage { none, full }
 
 /// Languages of the app
 const supportedLanguages = ['it', 'en'];
@@ -23,26 +14,17 @@ const supportedLanguages = ['it', 'en'];
 /// Language of the device if supported, English otherwise
 String detectLanguage(Locale locale) => supportedLanguages.contains(locale.languageCode) ? locale.languageCode : 'en';
 
-/// Passkeys of the platform (fingerprint / screen lock): JSON in, JSON out
-class Passkeys {
-  const Passkeys();
-
-  Future<Map<String, dynamic>> register(Map<String, dynamic> options) async =>
-      (await PasskeyAuthenticator().register(RegisterRequestType.fromJson(options))).toJson();
-
-  Future<Map<String, dynamic>> authenticate(Map<String, dynamic> options) async =>
-      (await PasskeyAuthenticator().authenticate(AuthenticateRequestType.fromJson(options))).toJson();
-}
-
-/// Login state, language and authentication flows. 2FA is mandatory: password + TOTP
-/// (or a recovery code), or a passkey (fingerprint / screen lock, a second factor by itself).
+/// Login state, language and login with OpenID Connect: the backend sends the user to the
+/// login page shared by the services (Authelia: password and passkey), then gives back a
+/// one-time code that the app exchanges, with its verifier, for its session.
 class Session extends ChangeNotifier {
-  Session(this.api, this.live, {this.passkeys = const Passkeys(), Locale? deviceLocale})
-      : deviceLocale = deviceLocale ?? WidgetsBinding.instance.platformDispatcher.locale;
+  Session(this.api, this.live, {LoginBrowser? browser, Locale? deviceLocale})
+      : browser = browser ?? platformLoginBrowser(),
+        deviceLocale = deviceLocale ?? WidgetsBinding.instance.platformDispatcher.locale;
 
   final ApiClient api;
   final LiveChannel live;
-  final Passkeys passkeys;
+  final LoginBrowser browser;
   final Locale deviceLocale;
 
   Stage stage = Stage.none;
@@ -50,8 +32,11 @@ class Session extends ChangeNotifier {
   ServerConfig? config;
   bool ready = false;
 
-  /// Codes to show once after the TOTP enrollment
-  List<String>? pendingRecoveryCodes;
+  /// Why the last login failed (code of the backend or 'cancelled'), for the login screen
+  String? loginError;
+
+  /// Route of the web app to open after the login (set by the router)
+  String? returnRoute;
 
   bool get loggedIn => stage == Stage.full;
 
@@ -62,8 +47,12 @@ class Session extends ChangeNotifier {
     if (api.hasServer) {
       try {
         config = ServerConfig.fromJson(await api.get('/api/config') as Map<String, dynamic>);
-        final session = await api.get('/api/auth/session') as Map<String, dynamic>;
-        await _apply(session['stage'] as String?, session['user']);
+        // Web: back from the provider (the address is cleaned at once)
+        final back = browser.takeReturn();
+        if (back != null) await _finish(back);
+        // A page reloaded with a code already used: the session of the cookie is still valid
+        if (stage != Stage.full) await _refresh();
+        if (stage == Stage.full) loginError = null;
       } on ApiException catch (_) {
         stage = Stage.none;
       }
@@ -94,8 +83,13 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _refresh() async {
+    final session = await api.get('/api/auth/session') as Map<String, dynamic>;
+    await _apply(session['stage'] as String?, session['user']);
+  }
+
   Future<void> _apply(String? newStage, dynamic userJson) async {
-    stage = _stageOf(newStage);
+    stage = newStage == 'full' ? Stage.full : Stage.none;
     if (userJson is Map<String, dynamic>) user = User.fromJson(userJson);
     if (stage == Stage.full) {
       live.start();
@@ -126,71 +120,46 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _afterStep(Map<String, dynamic> response) async {
-    final token = response['token'] as String?;
-    if (token != null) await api.setToken(token);
-    if (response['recoveryCodes'] is List) {
-      pendingRecoveryCodes = (response['recoveryCodes'] as List).cast<String>();
-    }
-    final session = await api.get('/api/auth/session') as Map<String, dynamic>;
-    await _apply(session['stage'] as String?, session['user']);
-    notifyListeners();
-  }
-
-  Future<void> login(String email, String password) async {
-    final response = await api.post('/api/auth/login', {
-      'email': email.trim(),
-      'password': password,
-      'client': api.clientType,
+  /// Login at the provider. [fresh]: a new authentication even with a session open there
+  /// (confirmation of the deletion of the account). On the web the page leaves and the
+  /// login ends in [load] when the app starts again.
+  Future<void> login({bool fresh = false}) async {
+    loginError = null;
+    final verifier = newVerifier();
+    browser.saveVerifier(verifier);
+    final url = api.uri('/api/auth/oidc/start', {
+      'target': api.clientType,
+      'challenge': challengeOf(verifier),
+      if (api.web) 'return': returnRoute ?? '/',
+      if (fresh) 'fresh': '1',
     });
-    await _afterStep(response as Map<String, dynamic>);
-  }
-
-  Future<void> verifyTotp(String code) async {
-    await _afterStep(await api.post('/api/auth/totp', {'code': code.trim()}) as Map<String, dynamic>);
-  }
-
-  Future<int> verifyRecoveryCode(String code) async {
-    final response = await api.post('/api/auth/recovery', {'code': code.trim()}) as Map<String, dynamic>;
-    await _afterStep(response);
-    return response['recoveryCodesLeft'] as int? ?? 0;
-  }
-
-  Future<void> loginWithPasskey() async {
-    final options = await api.post('/api/auth/passkey/options') as Map<String, dynamic>;
-    final credential = await passkeys.authenticate(options);
-    final response = await api.post('/api/auth/passkey/verify', {'response': credential, 'client': api.clientType});
-    await _afterStep(response as Map<String, dynamic>);
-  }
-
-  Future<Map<String, dynamic>> invite(String token) async =>
-      await api.get('/api/auth/invites/$token') as Map<String, dynamic>;
-
-  Future<void> acceptInvite(String token, String password) async {
-    final response = await api.post('/api/auth/invites/$token', {'password': password, 'client': api.clientType});
-    await _afterStep(response as Map<String, dynamic>);
-  }
-
-  /// TOTP secret and otpauth:// uri to show as QR code
-  Future<({String secret, String uri})> startEnrollment() async {
-    final response = await api.post('/api/auth/enroll/start') as Map<String, dynamic>;
-    return (secret: response['secret'] as String, uri: response['uri'] as String);
-  }
-
-  Future<void> confirmEnrollment(String code) async {
-    await _afterStep(await api.post('/api/auth/enroll/confirm', {'code': code.trim()}) as Map<String, dynamic>);
-  }
-
-  void clearRecoveryCodes() {
-    pendingRecoveryCodes = null;
+    final back = await browser.open(url);
+    if (back != null) {
+      await _finish(back);
+    } else if (!api.web) {
+      loginError = 'cancelled';
+    }
     notifyListeners();
   }
 
-  /// New passkey of the current account. [code] is the TOTP when the login is not recent.
-  Future<void> addPasskey(String name, {String? code}) async {
-    final options = await api.post('/api/account/passkeys/options', {'code': ?code}) as Map<String, dynamic>;
-    final credential = await passkeys.register(options);
-    await api.post('/api/account/passkeys', {'name': name, 'response': credential});
+  /// Return of the provider: the one-time code exchanged for the session, or the reason of the failure
+  Future<void> _finish(Uri back) async {
+    final code = back.queryParameters['login_code'];
+    final verifier = browser.takeVerifier();
+    if (code == null || verifier == null) {
+      loginError = back.queryParameters['login_error'] ?? 'expired';
+      return;
+    }
+    try {
+      final response = await api.post('/api/auth/oidc/exchange', {'code': code, 'verifier': verifier, 'client': api.clientType});
+      final token = (response as Map<String, dynamic>)['token'] as String?;
+      if (token != null) await api.setToken(token);
+      await _refresh();
+    } on ApiException catch (error) {
+      // Code used or expired (page reloaded, login started twice)
+      if (error.code != 'invalid_login') rethrow;
+      loginError = 'expired';
+    }
   }
 
   Future<void> logout() async {
@@ -202,9 +171,10 @@ class Session extends ChangeNotifier {
     await _drop();
   }
 
-  /// Deletes the account and all its data; [email] confirms the intention
-  Future<void> deleteAccount(String email, {String? code}) async {
-    await api.delete('/api/account', {'email': email, 'code': ?code});
+  /// Deletes the account and all its data; [email] confirms the intention. Needs a recent
+  /// login: 'step_up_required' otherwise, then [login] with fresh and again
+  Future<void> deleteAccount(String email) async {
+    await api.delete('/api/account', {'email': email});
     await _drop();
   }
 

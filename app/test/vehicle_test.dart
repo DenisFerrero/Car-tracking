@@ -595,8 +595,7 @@ void main() {
       var verifyStale = false;
       final backend = fullBackend()
         ..on('GET', '/api/admin/users', (_) => [])
-        ..on('GET', '/api/admin/invites', (_) => [])
-        ..on('GET', '/api/admin/firmware', (_) => [])
+                ..on('GET', '/api/admin/firmware', (_) => [])
         ..on('GET', '/api/admin/backup', (_) => {
               'configured': true,
               'lastSuccess': iso(ago(const Duration(hours: 3))),

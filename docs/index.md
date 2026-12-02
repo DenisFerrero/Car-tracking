@@ -10,6 +10,9 @@ OpenStreetMap, nessun token Google.
 [Telefono Android] --HTTPS (posizioni del telefono)-----+
                                                         v
 [App Android / Browser] --HTTPS + WebSocket--> [Traefik, porta 443] --> [backend Node.js] --> [TimescaleDB]
+                                                    |  accesso (OpenID Connect)
+                                                    v
+                                          [Authelia + lldap]
                                                                                  API REST, realtime,
                                                                                  gateway dei tracker,
                                                                                  app web, push FCM
@@ -23,8 +26,8 @@ OpenStreetMap, nessun token Google.
 - **Telefono come localizzatore** ([telefono e veicoli](app/phone-vehicles.md)): senza
   hardware, il telefono condivide la posizione della persona oppure quella di un **veicolo**
   dell'utente, che ha viaggi, costi, contachilometri e scadenze come un tracker.
-- **Piattaforma**: utenti invitati dall'amministratore (nessuna registrazione pubblica),
-  passkey o password + TOTP, amici e condivisioni temporanee, aree di arrivo, notifiche push.
+- **Piattaforma**: utenti creati in lldap (nessuna registrazione pubblica), accesso con
+  Authelia (password e passkey, lo stesso degli altri servizi di casa), amici e condivisioni temporanee, aree di arrivo, notifiche push.
 - **Analisi** ([funzioni](app/features.md)): viaggi, registro viaggi per i rimborsi, costi con
   storico di prezzo, consumo e usura, prezzo medio nazionale dei carburanti, statistiche nel
   tempo, scadenze (tagliando, revisione, assicurazione, bollo).
@@ -41,10 +44,10 @@ OpenStreetMap, nessun token Google.
 | `app/` | App Flutter Android e web |
 | `hardware/` | Distinta della scheda di alimentazione, portachiavi del proprietario |
 | `docs/` | Questa documentazione (GitHub Pages) |
-| `docker-compose.yml`, `traefik/`, `backup/` | Stack di produzione |
+| `docker-compose.yml`, `edge/`, `backup/` | Stack di produzione; `edge/` è il kit di homelab-edge (Traefik, Authelia, lldap) |
 
-Un solo container applicativo più il database: niente broker, proxy di autenticazione o
-Redis separati.
+Un solo container applicativo più il database: niente broker o Redis separati. Traefik,
+Authelia e lldap sono quelli del kit, su questo server o condivisi con homelab-edge.
 
 ## Da dove cominciare
 

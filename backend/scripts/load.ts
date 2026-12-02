@@ -98,8 +98,8 @@ async function seed (): Promise<{ users: User[]; trackers: Tracker[] }> {
 	const result: User[] = [];
 	for (let n = 0; n < users; n++) {
 		const [user] = await sql<{ id: number }[]>`
-			INSERT INTO users (email, name, password_hash, locale) VALUES (${`load-${n}${EMAIL}`}, ${`Load ${n}`}, '-', 'it')
-			ON CONFLICT (email) DO UPDATE SET name = excluded.name RETURNING id`;
+			INSERT INTO users (email, name, locale, identity_checked_at) VALUES (${`load-${n}${EMAIL}`}, ${`Load ${n}`}, 'it', now())
+			ON CONFLICT (email) DO UPDATE SET name = excluded.name, identity_checked_at = now() RETURNING id`;
 		const token = randomToken();
 		await sql`
 			INSERT INTO sessions (token_hash, user_id, client, stage, user_agent, expires_at)

@@ -21,7 +21,7 @@ import 'support.dart';
 // trips, export and deletion of the account, firmware updates
 
 Map<String, dynamic> accountJson() =>
-    {'user': userJson(), 'passkeys': [], 'sessions': [], 'recoveryCodesLeft': 10, 'pushEnabled': true};
+    {'user': userJson(), 'sessions': [], 'pushEnabled': true};
 
 Map<String, dynamic> tripJson(Duration ago_, int minutes) => {
       'start': iso(ago(ago_)),
@@ -303,33 +303,48 @@ void main() {
   });
 
   group('account data', () {
-    testWidgets('export of the data, deletion with the email and the code', (tester) async {
+    testWidgets('export of the data, deletion with the email and a new login', (tester) async {
+      var fresh = false;
       final backend = fullBackend()
         ..on('GET', '/api/account', (_) => accountJson())
         ..on('GET', '/api/account/export', (_) => RawReply(utf8.encode('{}'), {'content-disposition': 'attachment; filename="car-tracking-2026-11-21.json"'}))
-        ..on('DELETE', '/api/account', (request) {
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-          return body['code'] == null ? Reply.error(401, 'step_up_required') : {'ok': true};
+        ..on('DELETE', '/api/account', (_) => fresh ? {'ok': true} : Reply.error(401, 'step_up_required'))
+        ..on('POST', '/api/auth/oidc/exchange', (_) {
+          fresh = true;
+          return {'stage': 'full', 'token': 'new'};
         });
-      final app = TestApp(backend);
+      final app = TestApp(backend, web: false, token: 'old');
       await app.start(tester);
       app.go(tester, '/account');
       await settle(tester);
       await tapAndSettle(tester, find.text(it.exportData));
       expect(app.saved.single.name, 'car-tracking-2026-11-21.json');
 
-      await tapAndSettle(tester, find.text(it.deleteAccount));
-      expect(find.text(it.deleteAccountTitle), findsOneWidget);
-      FilledButton confirm() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, it.deleteAccount));
-      expect(confirm().onPressed, isNull);
-      await tester.enterText(find.byKey(const Key('deleteEmail')), 'Anna@Example.com ');
-      await settle(tester, 2);
-      expect(confirm().onPressed, isNotNull);
-      await tapAndSettle(tester, find.widgetWithText(FilledButton, it.deleteAccount));
-      // Old login: the code of the authenticator app
-      await tester.enterText(find.byKey(const Key('totp')), '123456');
-      await tapAndSettle(tester, find.text(it.confirm));
-      expect(backend.lastBody('/api/account', 'DELETE'), {'email': 'Anna@Example.com', 'code': '123456'});
+      Future<void> delete() async {
+        await tapAndSettle(tester, find.text(it.deleteAccount));
+        expect(find.text(it.deleteAccountTitle), findsOneWidget);
+        expect(find.text(it.deleteAccountProvider), findsOneWidget);
+        FilledButton confirm() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, it.deleteAccount));
+        expect(confirm().onPressed, isNull);
+        await tester.enterText(find.byKey(const Key('deleteEmail')), 'Anna@Example.com ');
+        await settle(tester, 2);
+        expect(confirm().onPressed, isNotNull);
+        await tapAndSettle(tester, find.widgetWithText(FilledButton, it.deleteAccount));
+      }
+
+      // Login too old: a new login asked, refused
+      await delete();
+      expect(find.text(it.reloginTitle), findsOneWidget);
+      await tapAndSettle(tester, find.text(it.cancel));
+      expect(app.browser.opened, isEmpty);
+
+      // Accepted: a fresh login at the provider, then the deletion again
+      await delete();
+      await tapAndSettle(tester, find.byKey(const Key('relogin')));
+      expect(app.browser.opened.single.queryParameters['fresh'], '1');
+      expect(app.store.value, 'new');
+      await delete();
+      expect(backend.lastBody('/api/account', 'DELETE'), {'email': 'Anna@Example.com'});
       expect(find.byType(LoginScreen), findsOneWidget);
     });
 
@@ -456,8 +471,7 @@ void main() {
         ..on('GET', '/api/devices/1/firmware', (_) => state(available: false))
         ..on('GET', '/api/account', (_) => accountJson())
         ..on('GET', '/api/admin/users', (_) => [])
-        ..on('GET', '/api/admin/invites', (_) => [])
-        ..on('GET', '/api/admin/firmware', (_) => images)
+                ..on('GET', '/api/admin/firmware', (_) => images)
         ..on('DELETE', '/api/admin/firmware/4', (_) {
           images = [];
           return {'ok': true};

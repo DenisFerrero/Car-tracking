@@ -326,7 +326,7 @@ describe("friends and phones", { skip: !process.env.TEST_DATABASE_URL && "TEST_D
 		const phone = exported.body.devices[0].id;
 		assert.equal((await h.api("POST", `/api/devices/${phone}/shares`, { token: carla.token, body: { userId: bruno.id, expiresAt: null } })).status, 200);
 		assert.equal((await h.api("DELETE", "/api/account", { token: carla.token, body: { email: "other@example.com" } })).body.error, "email_mismatch");
-		// Not a recent login: the TOTP code is needed
+		// Not a recent login: the app logs in again at the provider first
 		const old = await h.session(carla.id, "app", 3600e3);
 		assert.equal((await h.api("DELETE", "/api/account", { token: old, body: { email: "carla@example.com" } })).body.error, "step_up_required");
 

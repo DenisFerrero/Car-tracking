@@ -100,12 +100,10 @@ void main() {
 
     test('error texts by code', () {
       const codes = [
-        'network', 'invalid_credentials', 'locked', 'invalid_code', 'enroll_expired', 'step_up_required',
-        'invalid_password', 'email_taken', 'self', 'invalid_pairing', 'already_claimed', 'owner_only', 'share_self',
-        'too_many_shares', 'owner_cannot_leave', 'too_many_areas', 'live_too_long', 'period_too_long', 'rate_limited',
-        'not_found', 'validation', 'bad_request', 'invalid_passkey', 'challenge_expired', 'unauthorized',
-        'stage_enroll', 'stage_mfa_pending', 'forbidden', 'bad_origin', 'too_many_phones', 'not_a_tracker', 'friend_self',
-        'too_many_friends',
+        'network', 'unavailable', 'step_up_required', 'invalid_login', 'self', 'invalid_pairing', 'already_claimed',
+        'owner_only', 'share_self', 'too_many_shares', 'owner_cannot_leave', 'too_many_areas', 'live_too_long',
+        'period_too_long', 'rate_limited', 'not_found', 'validation', 'bad_request', 'unauthorized', 'forbidden',
+        'bad_origin', 'too_many_phones', 'not_a_tracker', 'friend_self', 'too_many_friends', 'email_mismatch', 'last_admin',
       ];
       for (final code in codes) {
         expect(errorText(it, ApiException(400, code, code)), isNot(it.errGeneric(400)), reason: code);
@@ -380,7 +378,7 @@ void main() {
     Session build(FakeBackend backend, {String locale = 'it', bool web = false, String server = 'https://t'}) {
       final api = ApiClient(server, null, client: backend.client, store: MemoryTokenStore(), web: web);
       return Session(api, LiveChannel(api, connector: (uri, headers) => FakeSocket(uri, headers)),
-          passkeys: FakePasskeys(), deviceLocale: Locale(locale));
+          browser: FakeLoginBrowser(), deviceLocale: Locale(locale));
     }
 
     test('detects the language of the device', () {
@@ -452,43 +450,22 @@ void main() {
       expect((session.api.hasServer, session.config), (false, null));
     });
 
-    test('authentication flows', () async {
+    test('login flows', () async {
       final backend = fullBackend(stage: 'none');
       final session = build(backend);
-      backend.on('POST', '/api/auth/login', (_) => {'token': 't1'});
-      backend.on('POST', '/api/auth/totp', (_) => {'token': 't2'});
-      backend.on('POST', '/api/auth/recovery', (_) => {'token': 't3', 'recoveryCodesLeft': 2});
-      backend.on('POST', '/api/auth/passkey/options', (_) => {'challenge': 'c'});
-      backend.on('POST', '/api/auth/passkey/verify', (_) => {'token': 't4'});
-      backend.on('GET', '/api/auth/invites/abc', (_) => {'email': 'a@x', 'name': 'A'});
-      backend.on('POST', '/api/auth/invites/abc', (_) => {'token': 't5'});
-      backend.on('POST', '/api/auth/enroll/start', (_) => {'secret': 'S', 'uri': 'otpauth://x'});
-      backend.on('POST', '/api/auth/enroll/confirm', (_) => {'token': 't6', 'recoveryCodes': ['a', 'b']});
-      backend.on('POST', '/api/account/passkeys/options', (_) => {'challenge': 'c'});
-      backend.on('POST', '/api/account/passkeys', (_) => {'ok': true});
+      final browser = session.browser as FakeLoginBrowser;
+      backend.on('POST', '/api/auth/oidc/exchange', (_) => {'stage': 'full', 'token': 't1'});
+      backend.on('GET', '/api/auth/session', (_) => {'stage': session.api.token == null ? 'none' : 'full', 'user': userJson()});
 
-      await session.login(' anna@example.com ', 'pw');
-      expect(backend.lastBody('/api/auth/login'), {'email': 'anna@example.com', 'password': 'pw', 'client': 'app'});
-      expect(session.api.token, 't1');
-      await session.verifyTotp(' 123456 ');
-      expect(backend.lastBody('/api/auth/totp'), {'code': '123456'});
-      expect(await session.verifyRecoveryCode('AAAA'), 2);
-      backend.on('POST', '/api/auth/recovery', (_) => {});
-      expect(await session.verifyRecoveryCode('AAAA'), 0);
-      await session.loginWithPasskey();
-      expect(backend.lastBody('/api/auth/passkey/verify')['response'], {'id': 'cred', 'type': 'public-key'});
-      expect(await session.invite('abc'), {'email': 'a@x', 'name': 'A'});
-      await session.acceptInvite('abc', 'password');
-      expect(await session.startEnrollment(), (secret: 'S', uri: 'otpauth://x'));
-      await session.confirmEnrollment('111111');
-      expect(session.pendingRecoveryCodes, ['a', 'b']);
-      session.clearRecoveryCodes();
-      expect(session.pendingRecoveryCodes, isNull);
-      await session.addPasskey('Phone', code: '222222');
-      expect(backend.lastBody('/api/account/passkeys/options'), {'code': '222222'});
-      await session.addPasskey('Phone');
-      expect(backend.lastBody('/api/account/passkeys/options'), isEmpty);
-      expect(backend.lastBody('/api/account/passkeys'), {'name': 'Phone', 'response': {'id': 'new', 'type': 'public-key'}});
+      await session.login(fresh: true);
+      expect(browser.opened.last.queryParameters['fresh'], '1');
+      expect((session.api.token, session.stage, session.loginError), ('t1', Stage.full, null));
+      expect(browser.takeVerifier(), isNull);
+      session.live.stop();
+
+      // A failure of the backend different from a used code reaches the screen
+      backend.on('POST', '/api/auth/oidc/exchange', (_) => Reply.error(500, 'internal'));
+      await expectLater(session.login(), throwsA(isA<ApiException>()));
 
       backend.offline = true;
       await session.logout();
@@ -496,7 +473,7 @@ void main() {
     });
 
     test('stages of the backend', () async {
-      for (final (value, stage) in [('mfa_pending', Stage.mfaPending), ('enroll', Stage.enroll), ('full', Stage.full), ('x', Stage.none)]) {
+      for (final (value, stage) in [('full', Stage.full), ('mfa_pending', Stage.none), ('x', Stage.none)]) {
         final session = build(fullBackend(stage: value));
         await session.load();
         expect(session.stage, stage);

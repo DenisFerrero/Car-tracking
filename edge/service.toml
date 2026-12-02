@@ -1,0 +1,28 @@
+# Car Tracking as a service of homelab-edge (Authelia + lldap), with OpenID Connect: read by the kit of this folder
+# in standalone mode (EDGE_SERVICES=edge/service.toml) and by homelab-edge with "include" in its services.toml.
+# Fields: services.toml of homelab-edge. Guide: docs/server/access.md.
+#
+# Groups in lldap: "car-tracking" can enter, "car-tracking-admin" is administrator (both needed). Authelia asks for
+# password and passkey (two_factor) and stops the users outside the group before they reach the backend.
+
+[services.car-tracking]
+name = "Car Tracking"
+type = "oidc"
+group = "car-tracking"
+admin_group = "car-tracking-admin"
+policy = "two_factor"
+# Callback of the backend: PUBLIC_URL/api/auth/oidc/callback (production: https://DOMAIN; development: the backend
+# on localhost:4000, which also serves the web app built with WEB_ROOT)
+redirect_uris = ["https://{CAR_TRACKING_HOST}/api/auth/oidc/callback"]
+dev_redirect_uris = ["http://localhost:4000/api/auth/oidc/callback"]
+scopes = ["openid", "profile", "email", "groups"]
+token_endpoint_auth_method = "client_secret_basic"
+pkce = true
+id_token_claims = ["groups", "email", "email_verified", "preferred_username", "name"]
+# Monitoring of homelab-edge (ignored by the kit in standalone mode): the backend on the network "edge", healthy when
+# the database answers; when it stops answering the members of car-tracking-admin get an email
+health = ["http://car-tracking-backend-1:4000/healthz"]
+# Also emails when a container of the project is unhealthy (dump older than 26 hours) or keeps restarting
+compose_project = "car-tracking"
+# Copy off the server by homelab-edge (its single restic job): the dumps of the service "backup"
+backup = ["../volumes/backups"]

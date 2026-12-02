@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Run by run.sh: BASE_URL is the backend with the web app, INVITE_URL the invite of the
-// first administrator. One worker: the tests share the account and follow each other.
+// Run by run.sh: BASE_URL is the backend with the web app, the login goes through the fake
+// OpenID Connect provider. One worker: the tests share the account and follow each other.
 export default defineConfig({
 	testDir: "tests",
 	fullyParallel: false,

@@ -50,8 +50,7 @@ essere aggiornato da quelli successivi.
 | `ANDROID_KEY_PASSWORD` | La password della chiave (`-keypass`; con i keystore PKCS12 è la stessa del keystore) |
 
 Creare il keystore **una sola volta** e conservarlo (con le password) in un gestore di password:
-se si perde, l'app installata non si aggiorna più e le passkey dell'app vanno registrate di
-nuovo.
+se si perde, l'app installata non si aggiorna più.
 
 Passo per passo:
 
@@ -79,7 +78,7 @@ base64 -w0 car-tracking-release.jks            # Linux
 base64 -i car-tracking-release.jks | tr -d '\n' # macOS
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("car-tracking-release.jks"))  # PowerShell
 
-# Impronta per ANDROID_CERT_SHA256 del backend (passkey nell'app): la riga "SHA256:"
+# Impronta per ANDROID_CERT_SHA256 del backend (Digital Asset Links, facoltativa): la riga "SHA256:"
 keytool -list -v -keystore car-tracking-release.jks -alias car-tracking
 ```
 

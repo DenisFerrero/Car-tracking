@@ -13,6 +13,9 @@ The documentation is in Italian and English.*
 [Telefono Android] --HTTPS (posizioni del telefono)-----+
                                                         v
 [App Android / Browser] --HTTPS + WebSocket--> [Traefik, porta 443] --> [backend Node.js] --> [TimescaleDB]
+                                                    |  accesso (OpenID Connect)
+                                                    v
+                                          [Authelia + lldap]
 ```
 
 ## Documentazione
@@ -22,7 +25,7 @@ La documentazione completa è pubblicata su GitHub Pages dalla cartella [`docs/`
 
 | Sezione | Contenuto |
 | :--- | :--- |
-| [Installazione del server](docs/server/install.md) | Variabili d'ambiente, esposizione con una sola porta (Traefik), avvio, utenti |
+| [Installazione del server](docs/server/install.md) | Variabili d'ambiente, esposizione con una sola porta (Traefik), avvio da solo o dietro homelab-edge, [accesso con Authelia](docs/server/access.md) |
 | [Aggiornamenti](docs/server/updates.md) | Immagine delle release su GHCR, aggiornamento automatico con Watchtower, ritorno alla versione precedente |
 | [Backup](docs/server/backup.md) | Backup giornalieri, copia cifrata fuori dal server, ripristino |
 | [Log della piattaforma](docs/server/logs.md) | Errori, avvisi, richieste e query lente conservati 30 giorni, consultabili dagli amministratori |
@@ -38,8 +41,8 @@ La documentazione completa è pubblicata su GitHub Pages dalla cartella [`docs/`
 
 ```sh
 cp .env.example .env        # e sostituisci tutti i valori
-docker compose --profile traefik up -d --build
-docker compose exec backend node scripts/create-admin.ts admin@mydomain.com "Nome"
+bash edge/setup.sh          # Traefik, Authelia e lldap del kit, primo amministratore
+docker compose up -d --build
 ```
 
 ## Repository
@@ -51,6 +54,6 @@ docker compose exec backend node scripts/create-admin.ts admin@mydomain.com "Nom
 | `app/` | App Flutter Android e web |
 | `hardware/` | Distinta della scheda di alimentazione, portachiavi del proprietario |
 | `docs/`, `mkdocs.yml` | Documentazione (GitHub Pages) |
-| `docker-compose.yml`, `traefik/`, `backup/` | Stack di produzione |
+| `docker-compose.yml`, `edge/`, `backup/` | Stack di produzione; `edge/` è il kit di homelab-edge (Traefik, Authelia, lldap) |
 
 Le regole per chi contribuisce (anche con assistenti AI) sono in [`CLAUDE.md`](CLAUDE.md).

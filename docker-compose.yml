@@ -1,34 +1,53 @@
 # Car Tracking: TimescaleDB + backend (API, realtime, tracker gateway, web app).
-# Exposure: docker compose --profile traefik up -d   TLS certificates from Let's Encrypt.
+# Exposure, login and database (docs/server/install.md), two modes with the same labels:
+#   standalone          COMPOSE_PROFILES=standalone, EDGE_EXTERNAL=false: edge/setup.sh, then
+#                       docker compose up -d (Traefik, Authelia, lldap and their backup of the
+#                       homelab-edge kit in edge/, and the TimescaleDB of this file start here)
+#   behind homelab-edge COMPOSE_PROFILES=, EDGE_EXTERNAL=true, DATABASE_EXTERNAL=true: network
+#                       "edge" and login of homelab-edge (edge/service.toml included in its
+#                       services.toml), database car_tracking on its shared PostgreSQL
+# The backend and the backups use the dedicated account POSTGRES_USER, owner of the database
+# and nothing else; the superuser "postgres" only prepares the standalone database.
 #   Only port 443 must be reachable from Internet (forwarded by the router): the certificate
 #   comes from the TLS-ALPN challenge on 443, port 80 only redirects to HTTPS.
-# First administrator: docker compose exec backend node scripts/create-admin.ts <email> "<name>"
+# Users: in lldap, groups car-tracking (access) and car-tracking-admin (administrators).
 # Backups: service "backup" (daily dump in ./volumes/backups), copy off the server with the
 # profile "offsite" (restic). See backup/ and the documentation.
 # Updates from the releases: BACKEND_IMAGE=ghcr.io/<owner>/<repository>:<major> in .env, then
 #   docker compose pull backend && docker compose up -d     (by hand)
-#   docker compose --profile autoupdate up -d               (Watchtower, every night)
+#   COMPOSE_PROFILES=standalone,autoupdate in .env          (Watchtower, every night)
+#   behind homelab-edge: its single Watchtower updates the backend (no profile autoupdate here)
 
 name: car-tracking
 
+include:
+  - edge/compose.edge.yml
+
 services:
+  # Standalone only: behind homelab-edge the database is on its shared PostgreSQL
   timescaledb:
-    image: timescale/timescaledb:2.24.0-pg17
+    image: timescale/timescaledb:2.32.2-pg17
+    profiles: [standalone]
     # Statistics of the queries for the slow queries of the platform log
     command: postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-car_tracking}
-      POSTGRES_USER: ${POSTGRES_USER:-car_tracking}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      # Superuser, used only by database/init.sh at the first start
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-}
+      # Database and dedicated account of the backend (database/init.sh)
+      APP_DB: ${POSTGRES_DB:-car_tracking}
+      APP_USER: ${POSTGRES_USER:-car_tracking}
+      APP_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       # No telemetry to Timescale
       TIMESCALEDB_TELEMETRY: "off"
     volumes:
       - ./volumes/timescaledb:/var/lib/postgresql/data
+      - ./database/init.sh:/docker-entrypoint-initdb.d/100_app_account.sh:ro
     networks:
       - db
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $${APP_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -40,10 +59,18 @@ services:
       dockerfile: backend/Dockerfile
     image: ${BACKEND_IMAGE:-car-tracking-backend}
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-car_tracking}:${POSTGRES_PASSWORD}@timescaledb:5432/${POSTGRES_DB:-car_tracking}
+      DATABASE_URL: postgres://${POSTGRES_USER:-car_tracking}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-timescaledb}:5432/${POSTGRES_DB:-car_tracking}
       CRYPTO_MASTER_KEY: ${CRYPTO_MASTER_KEY:?CRYPTO_MASTER_KEY is required}
       PUBLIC_URL: https://${DOMAIN:?DOMAIN is required}
       APP_NAME: ${APP_NAME:-Car Tracking}
+      # Login with OpenID Connect: Authelia reached on its public address (inside the network
+      # "edge" it leads to Traefik), secret of the client from the kit
+      OIDC_ISSUER: https://${AUTH_HOST:-auth.${BASE_DOMAIN:?BASE_DOMAIN is required}}
+      OIDC_CLIENT_SECRET_FILE: /run/oidc/client_secret
+      OIDC_ACCESS_GROUP: ${OIDC_ACCESS_GROUP:-car-tracking}
+      OIDC_ADMIN_GROUP: ${OIDC_ADMIN_GROUP:-car-tracking-admin}
+      OIDC_REAUTH_DAYS: ${OIDC_REAUTH_DAYS:-30}
+      USERS_ADMIN_URL: https://${USERS_HOST:-utenti.${BASE_DOMAIN}}
       # Traefik on the docker network
       TRUST_PROXY: uniquelocal
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -71,36 +98,51 @@ services:
       # Optional Firebase service account (FCM_SERVICE_ACCOUNT_FILE=/run/secrets/fcm.json)
       - ./secrets:/run/secrets:ro
       - ./volumes/backups:/backups:ro
+      # Secret of the OpenID Connect client: from the kit here (standalone) or from homelab-edge
+      - ${OIDC_CLIENT_SECRET_FILE:-./edge/data/prod/secrets/oidc_client_car_tracking}:/run/oidc/client_secret:ro
     networks:
       - db
       - edge
     depends_on:
+      # Not started behind homelab-edge (profile standalone): its database is already running
       timescaledb:
         condition: service_healthy
+        required: false
     restart: unless-stopped
     labels:
       # The only container Watchtower updates: database and backups stay as they are
       - com.centurylinklabs.watchtower.enable=true
+      # Traefik of the kit or of homelab-edge: TLS modern@file (TLS 1.2+ with the ECDHE-AES-GCM
+      # ciphers of the A7670 modem and of mbedTLS), no read timeout on websecure (WebSockets of
+      # the trackers), idle connections closed after 3 minutes
       - traefik.enable=true
-      - traefik.docker.network=car-tracking_edge
+      - traefik.docker.network=edge
       - traefik.http.routers.car-tracking.rule=Host(`${DOMAIN}`)
       - traefik.http.routers.car-tracking.entrypoints=websecure
       - traefik.http.routers.car-tracking.tls.certresolver=letsencrypt
-      - traefik.http.routers.car-tracking.middlewares=ct-ratelimit@file,ct-inflight@file,ct-compress@file
+      # First line against floods per client address (the backend has its own limits per
+      # address and route); the web app is already precompressed by the backend
+      - traefik.http.routers.car-tracking.middlewares=security-headers@file,ratelimit@file,ct-inflight@docker,compress@file
       - traefik.http.routers.car-tracking.service=car-tracking
+      - traefik.http.middlewares.ct-inflight.inflightreq.amount=40
       # Trackers: own router, limited new connections, no compression
       - traefik.http.routers.car-tracking-tracker.rule=Host(`${DOMAIN}`) && Path(`/tracker`)
       - traefik.http.routers.car-tracking-tracker.entrypoints=websecure
       - traefik.http.routers.car-tracking-tracker.tls.certresolver=letsencrypt
-      - traefik.http.routers.car-tracking-tracker.middlewares=ct-tracker-ratelimit@file
+      - traefik.http.routers.car-tracking-tracker.middlewares=ct-tracker-ratelimit@docker
       - traefik.http.routers.car-tracking-tracker.service=car-tracking
+      # Trackers reconnect rarely: a few new connections per minute and address
+      - traefik.http.middlewares.ct-tracker-ratelimit.ratelimit.average=10
+      - traefik.http.middlewares.ct-tracker-ratelimit.ratelimit.period=1m
+      - traefik.http.middlewares.ct-tracker-ratelimit.ratelimit.burst=20
       - traefik.http.services.car-tracking.loadbalancer.server.port=4000
 
   # Daily dump with the pg_dump of the same image as the database
   backup:
-    image: timescale/timescaledb:2.24.0-pg17
+    image: timescale/timescaledb:2.32.2-pg17
     entrypoint: ["sh", "/scripts/backup.sh"]
     environment:
+      PGHOST: ${POSTGRES_HOST:-timescaledb}
       POSTGRES_DB: ${POSTGRES_DB:-car_tracking}
       POSTGRES_USER: ${POSTGRES_USER:-car_tracking}
       PGPASSWORD: ${POSTGRES_PASSWORD}
@@ -118,6 +160,7 @@ services:
     depends_on:
       timescaledb:
         condition: service_healthy
+        required: false
     restart: unless-stopped
     healthcheck:
       # Unhealthy when the last good dump is older than 26 hours
@@ -166,52 +209,23 @@ services:
     volumes:
       - ./backup:/scripts:ro
       - ./volumes/backups:/backups
+      # Archives of Authelia and lldap (standalone: EDGE_BACKUP_DIR of the kit)
+      - ./edge/backups:/edge-backups:ro
       - ./volumes/restic-cache:/root/.cache/restic
       # SFTP repository: key and known_hosts of the destination
       - ./secrets/ssh:/root/.ssh:ro
-    # The off-site destination is on Internet
+    # The off-site destination is on Internet: own network, not the one shared with the
+    # services of the server
     networks:
-      - edge
+      - outbound
     restart: unless-stopped
 
-  traefik:
-    profiles: [traefik]
-    image: traefik:v3.7.14
-    command:
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
-      - --entrypoints.web.address=:80
-      - --entrypoints.web.http.redirections.entrypoint.to=websecure
-      - --entrypoints.web.http.redirections.entrypoint.scheme=https
-      - --entrypoints.websecure.address=:443
-      # Trackers keep the connection open: no read timeout on the WebSocket. Slow requests
-      # are cut by the backend (30 s per request); idle keep-alive connections after 3 min
-      - --entrypoints.websecure.transport.respondingtimeouts.readtimeout=0
-      - --entrypoints.websecure.transport.respondingtimeouts.idletimeout=180s
-      - --entrypoints.websecure.http2.maxconcurrentstreams=100
-      - --entrypoints.websecure.http.tls.options=modern@file
-      - --providers.file.filename=/etc/traefik/dynamic.yml
-      # TLS-ALPN challenge: only port 443 must be reachable from Internet
-      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-}
-      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
-      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
-      - --log.level=WARN
-      - --accesslog=false
-      - --api.dashboard=false
-    ports:
-      # Redirect to HTTPS only: it can stay closed on the router
-      - "80:80"
-      - "443:443"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
-      - ./volumes/letsencrypt:/letsencrypt
-    networks:
-      - edge
-    restart: unless-stopped
-
+# The network "edge" is declared by edge/compose.edge.yml (external with EDGE_EXTERNAL=true)
 networks:
-  # Database not reachable from the proxy
+  # Database not reachable from the proxy. Behind homelab-edge the network of its shared
+  # PostgreSQL: DATABASE_EXTERNAL=true, DATABASE_NETWORK=homelab-db
   db:
+    name: ${DATABASE_NETWORK:-car-tracking_db}
+    external: ${DATABASE_EXTERNAL:-false}
     internal: true
-  edge:
+  outbound:

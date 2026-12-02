@@ -51,7 +51,7 @@ void main() {
   testWidgets('summary of the month: totals, vehicles, deadlines, months', (tester) async {
     final month = lastMonth();
     final backend = fullBackend()
-      ..on('GET', '/api/account', (_) => {'user': userJson(), 'passkeys': [], 'sessions': [], 'recoveryCodesLeft': 10, 'monthlySummary': true})
+      ..on('GET', '/api/account', (_) => {'user': userJson(), 'sessions': [], 'monthlySummary': true})
       ..on('GET', '/api/summary/$month', (_) => summaryJson(month))
       ..on('GET', '/api/summary/${shiftMonth(month, -1)}', (_) => summaryJson(shiftMonth(month, -1), empty: true))
       ..on('GET', '/api/summary/${shiftMonth(month, 1)}', (_) => summaryJson(shiftMonth(month, 1), complete: false));
@@ -92,7 +92,7 @@ void main() {
   testWidgets('switch of the notification, errors; the notification opens the summary', (tester) async {
     final month = lastMonth();
     final backend = fullBackend()
-      ..on('GET', '/api/account', (_) => {'user': userJson(), 'passkeys': [], 'sessions': [], 'recoveryCodesLeft': 10, 'monthlySummary': true})
+      ..on('GET', '/api/account', (_) => {'user': userJson(), 'sessions': [], 'monthlySummary': true})
       ..on('GET', '/api/summary/$month', (_) => Reply.error(400, 'month_out_of_range'))
       ..on('GET', '/api/notifications', (_) => {
             'notifications': [

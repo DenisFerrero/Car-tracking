@@ -16,9 +16,12 @@
   UPDATE_CHECK ed EXTRA con l'id del dispositivo autenticato (un altro tipo di frame chiude la connessione); frame
   massimo 1 KB, coda limitata, una sola connessione per tracker (la nuova sostituisce la
   vecchia).
-- **Web e app**: password argon2id, TOTP obbligatorio (anti-replay, segreto cifrato
-  AES-GCM), passkey WebAuthn, blocco temporaneo dopo tentativi falliti e rate limit.
-  Sessioni opache (solo l'hash nel database): cookie `HttpOnly`/`Secure`/`SameSite=Strict`
+- **Web e app**: accesso con [Authelia](../server/access.md) (OpenID Connect, codice con
+  PKCE, client confidenziale, id_token verificato con firma, `iss`, `aud`, `nonce`), password
+  e secondo fattore obbligatorio (passkey o TOTP) gestiti da Authelia e lldap; gruppi letti a
+  ogni accesso, nuovo accesso ogni `OIDC_REAUTH_DAYS` giorni, blocco immediato
+  dall'amministrazione. L'app riceve solo un codice monouso di 2 minuti legato al suo
+  verificatore (un'altra app che intercetta `cartracking://auth` non lo può usare). Sessioni opache (solo l'hash nel database): cookie `HttpOnly`/`Secure`/`SameSite=Strict`
   con controllo dell'Origin nel browser, token bearer nell'app. CSP restrittiva,
   HSTS. Ogni API controlla l'accesso al singolo dispositivo (404 per quelli altrui) e
   il realtime arriva solo agli utenti del dispositivo.
@@ -41,14 +44,17 @@
   email né utenti, e le richieste compaiono solo come schema del percorso.
 - **Rate limit e DoS**: limite globale per IP (`RATE_LIMIT`, 300/min) applicato **prima**
   dell'autenticazione, così anche le richieste anonime e i token falsi lo consumano;
-  limiti stretti su login, TOTP, recupero, inviti e codici amico (`AUTH_RATE_LIMIT`; i codici
-  hanno 50 bit casuali).
+  limiti stretti su accesso e codici amico (`AUTH_RATE_LIMIT`; i codici hanno 50 bit
+  casuali); Authelia ha i suoi limiti sui tentativi falliti.
   Body massimo 64 KB, timeout di richiesta e connessione, limite di connessioni realtime
   per utente, rifiuto di `__proto__`/`constructor` nel JSON. Davanti, Traefik limita
   richieste al secondo e richieste contemporanee per IP, e a parte le connessioni a
   `/tracker` (10/min per IP); il gateway accetta 30 connessioni al minuto per IP e banna
   per 30 minuti chi manda 10 HELLO non validi.
-- **Database**: hypertable TimescaleDB compresse dopo 7 giorni, retention
+- **Database**: backend e backup con un account dedicato, proprietario del solo database
+  dell'applicazione, non superutente e unico a poterlo aprire (anche sul database condiviso di
+  homelab-edge); il superutente serve solo a crearlo ([Database](../server/install.md#database)).
+  Hypertable TimescaleDB compresse dopo 7 giorni, retention
   `RETENTION_DAYS` (`PHONE_RETENTION_DAYS` per le posizioni personali dei telefoni). Le hypertable (`positions`, `traffic`) non hanno chiave esterna verso
   `devices`: la creazione di un nuovo chunk aggiungerebbe il trigger della chiave
   bloccando `devices` e andrebbe in deadlock con l'invio dei comandi. La pulizia dei dati

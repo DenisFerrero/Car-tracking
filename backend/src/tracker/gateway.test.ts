@@ -299,11 +299,11 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 		}
 		assert.equal((await h.api("GET", "/api/nothing", { token: user.token })).status, 404);
 		// Malformed and oversized bodies
-		const malformed = await fetch(`${h.base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
+		const malformed = await fetch(`${h.base}/api/auth/oidc/exchange`, { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
 		assert.equal(malformed.status, 400);
-		const huge = await fetch(`${h.base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "x".repeat(70000) }) });
+		const huge = await fetch(`${h.base}/api/auth/oidc/exchange`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "x".repeat(70000) }) });
 		assert.equal(huge.status, 413);
-		const poisoned = await fetch(`${h.base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"__proto__":{"admin":true}}' });
+		const poisoned = await fetch(`${h.base}/api/auth/oidc/exchange`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"__proto__":{"admin":true}}' });
 		assert.equal(poisoned.status, 400);
 
 		// Web app: precompressed copy when accepted, plain otherwise, SPA fallback
@@ -329,8 +329,8 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 	test("rate limits per client address", async () => {
 		const strict = await Harness.start({ RATE_LIMIT: "5", AUTH_RATE_LIMIT: "2" }, false);
 		try {
-			for (let i = 0; i < 2; i++) await strict.api("POST", "/api/auth/login", { body: { email: "a@example.com", password: "x" } });
-			const limited = await strict.api("POST", "/api/auth/login", { body: { email: "a@example.com", password: "x" } });
+			for (let i = 0; i < 2; i++) await strict.api("POST", "/api/auth/oidc/exchange", { body: { code: "x", verifier: "y", client: "app" } });
+			const limited = await strict.api("POST", "/api/auth/oidc/exchange", { body: { code: "x", verifier: "y", client: "app" } });
 			assert.equal(limited.status, 429);
 			assert.equal(limited.body.error, "rate_limited");
 			let last = 0;

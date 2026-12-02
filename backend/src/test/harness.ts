@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
-import { Secret, TOTP } from "otpauth";
 import pino from "pino";
 import { WebSocket } from "ws";
 import type { FastifyBaseLogger } from "fastify";
 import { loadConfig } from "../config.ts";
 import { connect } from "../db.ts";
-import { hashToken, randomToken } from "../auth/secrets.ts";
+import { hashToken, pkceChallenge, randomToken } from "../auth/secrets.ts";
 import { DIRECTION_DOWNLINK, RESULT, STATUS, TYPE, decodeAck, decodeCommand, decodeFirmwareOffer, decryptFrame, encodeCommandResult,
 	encodeHello, encodeTelemetry, parseFrame } from "../protocol/protocol.ts";
 import type { Command, FirmwareOffer, Point } from "../protocol/protocol.ts";
 import { startServer } from "../server.ts";
 import type { Server } from "../server.ts";
 import type { GatewayTimeouts } from "../tracker/gateway.ts";
+import type { FakeOidcProvider, FakeUser } from "./oidc-provider.ts";
 
 // Shared helpers of the end to end tests: a backend on a clean TimescaleDB, e.g.
-//   docker run -d --rm --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.24.0-pg17
+//   docker run -d --rm --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.32.2-pg17
 //   TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/ct_test npm test
 // Every test file empties the database at the start (the files run one at a time).
 
@@ -22,10 +22,7 @@ export const DATABASE_URL = process.env.TEST_DATABASE_URL;
 export const SKIP = !DATABASE_URL && "TEST_DATABASE_URL not set";
 export const MASTER_KEY = "integration-test-master-key-0123456789";
 export const PUBLIC_URL = "http://localhost:4999";
-export const PASSWORD = "una password lunga e sicura";
-
-export const totp = (secret: string, offset = 0) =>
-	new TOTP({ algorithm: "SHA1", digits: 6, period: 30, secret: Secret.fromBase32(secret) }).generate({ timestamp: Date.now() + offset });
+export const OIDC_SECRET = "fake-oidc-client-secret-0123456789abcdef";
 
 export interface Response {
 	status: number;
@@ -42,8 +39,14 @@ export interface ApiOptions {
 export interface User {
 	id: number;
 	token: string;
-	secret: string;
-	recoveryCodes: string[];
+}
+
+/** Result of a login through the provider: where the backend sent the browser */
+export interface LoginResult {
+	location: URL;
+	code: string | null;
+	error: string | null;
+	verifier: string;
 }
 
 export async function resetDatabase (): Promise<void> {
@@ -71,6 +74,9 @@ export class Harness {
 			AUTH_RATE_LIMIT: "100000",
 			// No public data from the internet in the tests
 			FUEL_PRICES_URL: "",
+			// No provider unless the test starts one (the client contacts it only at the login)
+			OIDC_ISSUER: "http://127.0.0.1:9",
+			OIDC_CLIENT_SECRET: OIDC_SECRET,
 			...env
 		});
 		harness.server = await startServer(config, pino({ level: process.env.TEST_LOG_LEVEL ?? "silent" }) as FastifyBaseLogger, trackerTimeouts);
@@ -106,27 +112,43 @@ export class Harness {
 		return { status: response.status, body, headers: response.headers };
 	}
 
-	async invite (email: string, name: string, isAdmin = false): Promise<string> {
-		const token = randomToken();
-		await this.sql`
-			INSERT INTO invites (token_hash, email, name, is_admin, expires_at)
-			VALUES (${hashToken(token)}, ${email}, ${name}, ${isAdmin}, now() + interval '1 hour')`;
-		return token;
-	}
-
-	/** Invite accepted and TOTP enrolled: full app session */
+	/** Account as after a login at the provider, with a full app session */
 	async onboard (email: string, name: string, isAdmin = false): Promise<User> {
-		const token = await this.invite(email, name, isAdmin);
-		const accepted = await this.api("POST", `/api/auth/invites/${token}`, { body: { password: PASSWORD, client: "app" } });
-		assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
-		const enroll = await this.api("POST", "/api/auth/enroll/start", { token: accepted.body.token });
-		const confirmed = await this.api("POST", "/api/auth/enroll/confirm", { token: accepted.body.token, body: { code: totp(enroll.body.secret) } });
-		assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
-		const [row] = await this.sql<{ id: number }[]>`SELECT id FROM users WHERE email = ${email}`;
-		return { id: row!.id, token: confirmed.body.token, secret: enroll.body.secret, recoveryCodes: confirmed.body.recoveryCodes };
+		const [row] = await this.sql<{ id: number }[]>`
+			INSERT INTO users (email, name, is_admin, oidc_subject, identity_checked_at)
+			VALUES (${email}, ${name}, ${isAdmin}, ${`sub-${email}`}, now()) RETURNING id`;
+		await this.sql`INSERT INTO auth_events (user_id, event) VALUES (${row!.id}, 'login')`;
+		return { id: row!.id, token: await this.session(row!.id) };
 	}
 
-	/** Extra full session of a user, without waiting for a new TOTP step */
+	/**
+	 * Login through the provider, the browser played by the test: start -> provider ->
+	 * callback. deny: the provider refuses the user (access_denied).
+	 */
+	async oidcLogin (provider: FakeOidcProvider, user: FakeUser | "deny", options: { target?: "web" | "app"; returnPath?: string; fresh?: boolean } = {}): Promise<LoginResult> {
+		const verifier = randomToken(48);
+		const query = new URLSearchParams({ target: options.target ?? "app", challenge: pkceChallenge(verifier), ...(options.returnPath ? { return: options.returnPath } : {}),
+			...(options.fresh ? { fresh: "1" } : {}) });
+		const start = await fetch(`${this.base}/api/auth/oidc/start?${query}`, { redirect: "manual" });
+		assert.equal(start.status, 303, await start.text());
+		const authorize = start.headers.get("location")!;
+		const callback = user === "deny" ? provider.deny(authorize) : provider.authorize(authorize, user);
+		const back = await fetch(callback.replace(PUBLIC_URL, this.base), { redirect: "manual" });
+		assert.equal(back.status, 303, await back.text());
+		const location = new URL(back.headers.get("location")!);
+		return { location, code: location.searchParams.get("login_code"), error: location.searchParams.get("login_error"), verifier };
+	}
+
+	/** Login through the provider and exchange of the code: session token of the app */
+	async oidcSession (provider: FakeOidcProvider, user: FakeUser): Promise<string> {
+		const login = await this.oidcLogin(provider, user);
+		assert.ok(login.code, login.location.toString());
+		const exchange = await this.api("POST", "/api/auth/oidc/exchange", { body: { code: login.code, verifier: login.verifier, client: "app" } });
+		assert.equal(exchange.status, 200, JSON.stringify(exchange.body));
+		return exchange.body.token;
+	}
+
+	/** Extra full session of a user */
 	async session (userId: number, client: "app" | "web" = "app", authenticatedAgoMs = 0): Promise<string> {
 		const token = randomToken();
 		await this.sql`

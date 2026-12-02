@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
@@ -17,43 +15,6 @@ final _accountProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
 
 /// Names of the languages, each in its own language
 const languageNames = {'it': 'Italiano', 'en': 'English'};
-
-/// Asks the TOTP code: sensitive changes need it when the login is older than 15 minutes
-Future<String?> askTotp(BuildContext context, {String? title}) {
-  final l = context.l10n;
-  final controller = TextEditingController();
-  return showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title ?? l.confirmWithCode),
-      content: TextField(
-        key: const Key('totp'),
-        controller: controller,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-        decoration: InputDecoration(labelText: l.authenticatorCode),
-        onSubmitted: (value) => Navigator.pop(context, value),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(l.confirm)),
-      ],
-    ),
-  );
-}
-
-/// Runs an action, asking the TOTP code and retrying when the backend wants a step up
-Future<T?> withStepUp<T>(BuildContext context, Future<T> Function(String? code) action) async {
-  try {
-    return await action(null);
-  } on ApiException catch (error) {
-    if (error.code != 'step_up_required' || !context.mounted) rethrow;
-    final code = await askTotp(context);
-    if (code == null || code.isEmpty) return null;
-    return await action(code);
-  }
-}
 
 DateTime _date(Object? value) => DateTime.parse(value as String).toLocal();
 
@@ -85,9 +46,8 @@ class AccountScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text(errorText(l, error))),
         data: (data) {
-          final passkeys = (data['passkeys'] as List).cast<Map<String, dynamic>>();
           final sessions = (data['sessions'] as List).cast<Map<String, dynamic>>();
-          final recoveryLeft = data['recoveryCodesLeft'] as int;
+          final securityUrl = data['securityUrl'] as String?;
           return ListView(padding: readable(context), children: [
             ListTile(
               leading: const CircleAvatar(child: Icon(Icons.person)),
@@ -154,61 +114,14 @@ class AccountScreen extends ConsumerWidget {
                 onTap: () => context.go('/account/admin'),
               ),
             ],
-            _header(context, l.passkeys),
-            for (final passkey in passkeys)
-              ListTile(
-                leading: const Icon(Icons.fingerprint),
-                title: Text(passkey['name'] as String),
-                subtitle: Text([
-                  l.passkeyCreatedAgo(formatAgo(l, _date(passkey['created_at']))),
-                  if (passkey['last_used_at'] != null) l.passkeyUsedAgo(formatAgo(l, _date(passkey['last_used_at']))),
-                  if (passkey['backed_up'] == true) l.passkeySynced,
-                ].join()),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: l.delete,
-                  onPressed: () => guard(() async {
-                    await withStepUp(context, (code) => api.delete(
-                          '/api/account/passkeys/${Uri.encodeComponent(passkey['id'] as String)}',
-                          {'code': ?code},
-                        ));
-                  }, l.passkeyRemoved),
-                ),
-              ),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: Text(l.addPasskey),
-              subtitle: Text(l.addPasskeySub),
-              onTap: () async {
-                final name = await _prompt(context, l.passkeyName, api.web ? l.defaultPasskeyBrowser : l.defaultPasskeyPhone);
-                if (name == null || name.isEmpty || !context.mounted) return;
-                await guard(() async {
-                  await withStepUp(context, (code) => session.addPasskey(name, code: code));
-                }, l.passkeyAdded);
-              },
-            ),
             _header(context, l.security),
             ListTile(
-              leading: const Icon(Icons.password),
-              title: Text(l.changePassword),
-              onTap: () => _changePassword(context, ref),
-            ),
-            ListTile(
-              leading: const Icon(Icons.phonelink_lock),
-              title: Text(l.changeAuthenticator),
-              subtitle: Text(l.newPhone),
-              onTap: () => _changeTotp(context, ref),
-            ),
-            ListTile(
-              leading: Icon(Icons.key, color: recoveryLeft <= 3 ? Colors.orange : null),
-              title: Text(l.recoveryTitle),
-              subtitle: Text(l.recoveryLeft(recoveryLeft)),
-              onTap: () => guard(() async {
-                final result = await withStepUp(context, (code) => api.post('/api/account/recovery-codes', {'code': ?code}));
-                if (result != null && context.mounted) {
-                  await _showCodes(context, ((result as Map)['recoveryCodes'] as List).cast<String>());
-                }
-              }),
+              key: const Key('securitySettings'),
+              leading: const Icon(Icons.key),
+              title: Text(l.securityAccess),
+              subtitle: Text(l.securityAccessSub),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: securityUrl == null ? null : () => openLink(context, ref, Uri.parse(securityUrl)),
             ),
             _header(context, l.activeSessions),
             for (final s in sessions)
@@ -263,7 +176,15 @@ class AccountScreen extends ConsumerWidget {
               onTap: () async {
                 final email = await _confirmDeletion(context, session.user?.email ?? '');
                 if (email == null || !context.mounted) return;
-                await guard(() async => withStepUp(context, (code) => session.deleteAccount(email, code: code)));
+                await guard(() async {
+                  try {
+                    await session.deleteAccount(email);
+                  } on ApiException catch (error) {
+                    // Login too old: a new login at the provider, then the deletion again
+                    if (error.code != 'step_up_required' || !context.mounted) rethrow;
+                    if (await _confirmRelogin(context)) await session.login(fresh: true);
+                  }
+                });
               },
             ),
             const SizedBox(height: 24),
@@ -284,6 +205,8 @@ class AccountScreen extends ConsumerWidget {
           title: Text(l.deleteAccountTitle),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(l.deleteAccountBody),
+            const SizedBox(height: 8),
+            Text(l.deleteAccountProvider),
             const SizedBox(height: 12),
             TextField(
               key: const Key('deleteEmail'),
@@ -339,113 +262,20 @@ class AccountScreen extends ConsumerWidget {
     );
   }
 
-  static Future<void> _showCodes(BuildContext context, List<String> codes) {
+  /// A new login is needed to confirm: true when the user agrees
+  static Future<bool> _confirmRelogin(BuildContext context) async {
     final l = context.l10n;
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.newRecoveryCodes),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(l.newRecoveryHint),
-          const SizedBox(height: 12),
-          SelectableText(codes.join('\n'), style: const TextStyle(fontFamily: 'monospace', height: 1.6)),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: codes.join('\n'))), child: Text(l.copy)),
-          FilledButton(onPressed: () => Navigator.pop(context), child: Text(l.done)),
-        ],
-      ),
-    );
-  }
-
-  static Future<void> _changePassword(BuildContext context, WidgetRef ref) async {
-    final l = context.l10n;
-    final current = TextEditingController();
-    final next = TextEditingController();
-    final code = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.changePassword),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(key: const Key('current'), controller: current, obscureText: true, decoration: InputDecoration(labelText: l.currentPassword)),
-          TextField(
-            key: const Key('next'),
-            controller: next,
-            obscureText: true,
-            decoration: InputDecoration(labelText: l.newPassword, helperText: l.passwordMin),
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(l.reloginTitle),
+            content: Text(l.reloginBody),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.cancel)),
+              FilledButton(key: const Key('relogin'), onPressed: () => Navigator.pop(context, true), child: Text(l.login)),
+            ],
           ),
-          TextField(
-            key: const Key('code'),
-            controller: code,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: l.authenticatorCode),
-          ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l.change)),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    try {
-      await ref.read(apiProvider).post('/api/account/password', {
-        'current': current.text,
-        'password': next.text,
-        if (code.text.isNotEmpty) 'code': code.text,
-      });
-      if (context.mounted) showMessage(context, l.passwordChanged);
-    } on ApiException catch (error) {
-      if (context.mounted) showError(context, error);
-    }
-  }
-
-  static Future<void> _changeTotp(BuildContext context, WidgetRef ref) async {
-    final l = context.l10n;
-    final api = ref.read(apiProvider);
-    try {
-      final setup = await withStepUp(
-        context,
-        (code) => api.post('/api/account/totp/start', {'code': ?code}),
-      ) as Map<String, dynamic>?;
-      if (setup == null || !context.mounted) return;
-      final code = TextEditingController();
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(l.newAuthenticator),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.all(8),
-                // Fixed size: the dialog measures its content and the QR code cannot be measured
-                child: SizedBox.square(
-                  dimension: 180,
-                  child: QrImageView(data: setup['uri'] as String, size: 180, backgroundColor: Colors.white),
-                ),
-              ),
-              SelectableText(setup['secret'] as String, style: const TextStyle(fontFamily: 'monospace')),
-              TextField(
-                key: const Key('newCode'),
-                controller: code,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: l.newAppCode),
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l.confirm)),
-          ],
-        ),
-      );
-      if (ok != true) return;
-      await api.post('/api/account/totp/confirm', {'code': code.text});
-      if (context.mounted) showMessage(context, l.authenticatorUpdated);
-    } on ApiException catch (error) {
-      if (context.mounted) showError(context, error);
-    }
+        ) ==
+        true;
   }
 }

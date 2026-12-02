@@ -69,7 +69,7 @@ il backend legge le statistiche delle query del proprio database e le azzera.
 
 Il log è la tabella `platform_log` (hypertable): `time`, `kind` (`error`, `warning`,
 `slow_request`, `slow_query`), `source`, `message`, `count`, `duration_ms` (la più lunga),
-`details` (JSON). Qualche esempio (`docker compose exec timescaledb psql -U car_tracking`):
+`details` (JSON). Qualche esempio (in standalone `docker compose exec timescaledb psql -U car_tracking`):
 
 ```sql
 -- Errori più frequenti degli ultimi 7 giorni
