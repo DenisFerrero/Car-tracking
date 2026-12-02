@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:car_tracking/app.dart';
 import 'package:car_tracking/core/api.dart';
 import 'package:car_tracking/core/live.dart';
+import 'package:car_tracking/core/login_browser.dart';
 import 'package:car_tracking/core/phone_tracker.dart';
 import 'package:car_tracking/core/phone_uploader.dart';
 import 'package:car_tracking/core/providers.dart';
@@ -333,23 +334,38 @@ class MemoryTokenStore extends TokenStore {
   Future<void> write(String? token) async => value = token;
 }
 
-/// Platform passkeys replaced by canned answers (or a failure: dialog closed)
-class FakePasskeys extends Passkeys {
-  bool fail = false;
-  final calls = <String>[];
+/// Browser of the login at the provider: the test decides the return of each opening
+/// (Android) or puts the return in the address of the page (web, [pendingReturn]).
+/// The verifier survives like the sessionStorage of the tab when shared by two apps.
+class FakeLoginBrowser extends LoginBrowser {
+  final opened = <Uri>[];
+  Uri? pendingReturn;
+  String? verifier;
+
+  /// Return of the next openings; null: the user closed the tab (or the page left, on the web)
+  Uri? Function(Uri url) answer = (_) => Uri.parse('cartracking://auth?login_code=c1');
 
   @override
-  Future<Map<String, dynamic>> register(Map<String, dynamic> options) async {
-    calls.add('register');
-    if (fail) throw Exception('cancelled');
-    return {'id': 'new', 'type': 'public-key'};
+  Future<Uri?> open(Uri url) async {
+    opened.add(url);
+    return answer(url);
   }
 
   @override
-  Future<Map<String, dynamic>> authenticate(Map<String, dynamic> options) async {
-    calls.add('authenticate');
-    if (fail) throw Exception('cancelled');
-    return {'id': 'cred', 'type': 'public-key'};
+  Uri? takeReturn() {
+    final back = pendingReturn;
+    pendingReturn = null;
+    return back;
+  }
+
+  @override
+  void saveVerifier(String value) => verifier = value;
+
+  @override
+  String? takeVerifier() {
+    final value = verifier;
+    verifier = null;
+    return value;
   }
 }
 
@@ -403,22 +419,24 @@ Future<void> initFormats() async {
 
 /// The whole app on a fake backend
 class TestApp {
-  TestApp(this.backend, {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token})
-      : store = MemoryTokenStore(token) {
+  TestApp(this.backend,
+      {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token, FakeLoginBrowser? browser})
+      : store = MemoryTokenStore(token),
+        browser = browser ?? FakeLoginBrowser() {
     api = ApiClient(web ? 'https://tracking.test' : server, token, client: backend.client, store: store, web: web);
     live = LiveChannel(api, connector: (uri, headers) {
       final socket = FakeSocket(uri, headers);
       sockets.add(socket);
       return socket;
     });
-    session = Session(api, live, passkeys: passkeys, deviceLocale: locale);
+    session = Session(api, live, browser: this.browser, deviceLocale: locale);
     phoneService = FakePhoneService(backend.client, supported: !web);
     phone = PhoneTracker(api, session, phoneService);
   }
 
   final FakeBackend backend;
   final MemoryTokenStore store;
-  final passkeys = FakePasskeys();
+  final FakeLoginBrowser browser;
   final sockets = <FakeSocket>[];
   late final ApiClient api;
   late final LiveChannel live;

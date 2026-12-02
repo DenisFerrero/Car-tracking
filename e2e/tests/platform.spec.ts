@@ -1,19 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickCanvas, fill, nextStep, open, press, semantics, t, tap, totp, type } from "./support.ts";
+import { clickCanvas, fill, login, open, press, semantics, t, tap } from "./support.ts";
 
-// The platform from the browser, as a user goes through it: the invite of the first
-// administrator (password, authenticator app, recovery codes), a vehicle, its refuels and
-// the real consumption, a polygon area, the summary of the month, a temporary link to the
-// position opened without an account, logout and login with the second factor. The steps
-// follow each other on the same account.
-
-const PASSWORD = "e2e-Password-2026!";
-const EMAIL = "admin@e2e.invalid";
+// The platform from the browser, as a user goes through it: the login of the administrator
+// at the provider (fake OpenID Connect, in place of Authelia) and a reload of the page, a
+// vehicle, its refuels and the real consumption, a polygon area, the summary of the month, a
+// temporary link to the position opened without an account, logout, a user outside the group
+// refused and a user of the group. The steps follow each other on the same account.
 
 test.describe.configure({ mode: "serial" });
 
 let page: Page;
-let secret = "";
 let vehicle = 0;
 
 test.beforeAll(async ({ browser }) => {
@@ -23,25 +19,19 @@ test.afterAll(async () => {
 	await page.close();
 });
 
-test("invite: password, authenticator app, recovery codes", async () => {
-	const invite = new URL(process.env.INVITE_URL!);
-	await open(page, invite.hash.slice(1));
-	await expect(page.getByText(t("welcome", { name: "Amministratore" }))).toBeVisible();
-	await fill(page, t("newPassword"), PASSWORD);
-	await fill(page, t("repeatPassword"), PASSWORD);
-
-	// The secret of the authenticator from the answer of the backend, as an app scans the QR
-	const enrollment = page.waitForResponse(response => response.url().endsWith("/api/auth/enroll/start"));
-	await tap(page, t("continueLabel"));
-	secret = ((await (await enrollment).json()) as { secret: string }).secret;
-	await expect(page.getByRole("button", { name: t("activate") })).toBeVisible();
-	await type(page, page.getByRole("textbox", { name: "000000" }), totp(secret));
-	await tap(page, t("activate"));
-
-	await expect(page.getByText(t("recoveryTitle"))).toBeVisible();
-	await page.getByRole("checkbox", { name: t("codesSaved") }).click();
-	await tap(page, t("later"));
+test("login at the provider, the page reloaded keeps the session", async () => {
+	await open(page, "/");
+	await login(page, "amministratore");
 	await expect(page.getByRole("button", { name: t("navMap") })).toBeVisible();
+	// The one-time code is gone from the address: a reload doesn't send it again
+	expect(new URL(page.url()).search).toBe("");
+	await page.reload();
+	await semantics(page);
+	await expect(page.getByRole("button", { name: t("navMap") })).toBeVisible();
+	await expect(page.getByText(t("loginErrExpired"))).toHaveCount(0);
+	// Administrator from the group of the provider
+	await page.getByRole("button", { name: t("navAccount") }).click();
+	await expect(page.getByRole("button", { name: new RegExp(t("administration")) })).toBeVisible();
 });
 
 test("vehicle without a tracker, from the devices", async () => {
@@ -127,20 +117,19 @@ test("temporary link: created in the settings, opened without an account, revoke
 	await visitor.close();
 });
 
-test("logout, then login with password and the second factor", async () => {
+test("logout, a user outside the group refused, a user of the group back on the page asked", async () => {
 	await open(page, "/account");
 	await page.getByRole("button", { name: new RegExp(t("logout")) }).last().click();
-	await expect(page.getByLabel(t("emailLabel"), { exact: true })).toBeVisible();
-	await fill(page, t("emailLabel"), EMAIL);
-	await fill(page, t("passwordLabel"), PASSWORD);
-	await tap(page, t("loginPassword"));
-	await expect(page.getByText(t("mfaTitle"))).toBeVisible();
-	// The code of the enrollment can't be used again
-	await nextStep(page);
-	// The field sends the code at the sixth digit; typed like a screen reader user, right
-	// after the login (no autofill form in the browser: the keys reach the field)
-	const verified = page.waitForResponse(response => response.url().endsWith("/api/auth/totp"));
-	await type(page, page.getByRole("textbox", { name: new RegExp(`^${t("mfaCode")}`) }), totp(secret));
-	expect((await verified).status()).toBe(200);
-	await expect(page.getByRole("button", { name: new RegExp(`^${t("navMap")}`) })).toBeVisible();
+	await expect(page.getByRole("button", { name: t("login"), exact: true })).toBeVisible();
+
+	await login(page, "ospite");
+	await expect(page.getByText(t("loginErrUnauthorized"))).toBeVisible();
+	expect(new URL(page.url()).search).toBe("");
+
+	await open(page, "/notifications");
+	await login(page, "bea");
+	await expect(page.getByText(t("notificationsTitle")).first()).toBeVisible();
+	expect(new URL(page.url()).hash).toBe("#/notifications");
+	await page.getByRole("button", { name: t("navAccount") }).click();
+	await expect(page.getByRole("button", { name: new RegExp(t("administration")) })).toHaveCount(0);
 });

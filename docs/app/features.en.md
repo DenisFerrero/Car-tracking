@@ -154,4 +154,6 @@ every field and readings with date and time, no charts.
 *Export my data* downloads a JSON with profile, sign-ins, friends, devices with positions,
 areas, notifications, costs, refuels, parkings, temporary links and extra data. *Delete account* deletes phones, vehicles,
 positions, shares, friends, areas and notifications; trackers become free again and can be
-paired again with the code on their label.
+paired again with the code on their label. It needs a login of the last 15 minutes (otherwise
+the app asks to log in again at Authelia). The lldap user stays: the administrator of the user
+management deletes it, or removes it from the group.

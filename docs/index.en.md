@@ -10,6 +10,9 @@ OpenStreetMap maps, no Google token.
 [Android phone] --HTTPS (positions of the phone)----------+
                                                           v
 [Android app / Browser] --HTTPS + WebSocket--> [Traefik, port 443] --> [Node.js backend] --> [TimescaleDB]
+                                                    |  login (OpenID Connect)
+                                                    v
+                                          [Authelia + lldap]
                                                                                   REST API, realtime,
                                                                                   tracker gateway,
                                                                                   web app, FCM push
@@ -23,8 +26,8 @@ OpenStreetMap maps, no Google token.
 - **Phone as a tracker** ([phone and vehicles](app/phone-vehicles.md)): without hardware, the
   phone shares the position of the person or of a **vehicle** of the user, which has trips,
   costs, odometer and deadlines like a tracker.
-- **Platform**: users invited by the administrator (no public sign-up), passkeys or password +
-  TOTP, friends and temporary shares, arrival areas, push notifications.
+- **Platform**: users created in lldap (no public sign-up), login with Authelia (password and
+  passkeys, the same as the other home services), friends and temporary shares, arrival areas, push notifications.
 - **Analysis** ([features](app/features.md)): trips, trip log for reimbursements, costs with
   the history of price, consumption and wear, national average fuel prices, statistics over
   time, deadlines (service, inspection, insurance, road tax).
@@ -41,10 +44,10 @@ OpenStreetMap maps, no Google token.
 | `app/` | Flutter app, Android and web |
 | `hardware/` | Bill of materials of the power board, owner key fob |
 | `docs/` | This documentation (GitHub Pages) |
-| `docker-compose.yml`, `traefik/`, `backup/` | Production stack |
+| `docker-compose.yml`, `edge/`, `backup/` | Production stack; `edge/` is the homelab-edge kit (Traefik, Authelia, lldap) |
 
-One application container plus the database: no separate broker, authentication proxy or
-Redis.
+One application container plus the database: no separate broker or Redis. Traefik, Authelia
+and lldap are those of the kit, on this server or shared with homelab-edge.
 
 ## Where to start
 

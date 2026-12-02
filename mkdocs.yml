@@ -62,6 +62,7 @@ plugins:
             Panoramica: Overview
             Server: Server
             Installazione: Installation
+            Accesso con Authelia: Login with Authelia
             Aggiornamenti: Updates
             Backup: Backups
             Log della piattaforma: Platform log
@@ -98,6 +99,7 @@ nav:
   - Panoramica: index.md
   - Server:
       - Installazione: server/install.md
+      - Accesso con Authelia: server/access.md
       - Aggiornamenti: server/updates.md
       - Backup: server/backup.md
       - Log della piattaforma: server/logs.md

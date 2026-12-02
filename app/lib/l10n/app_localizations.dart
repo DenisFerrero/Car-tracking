@@ -212,12 +212,6 @@ abstract class AppLocalizations {
   /// **'Email'**
   String get emailLabel;
 
-  /// No description provided for @passwordLabel.
-  ///
-  /// In it, this message translates to:
-  /// **'Password'**
-  String get passwordLabel;
-
   /// No description provided for @notAvailable.
   ///
   /// In it, this message translates to:
@@ -470,47 +464,11 @@ abstract class AppLocalizations {
   /// **'Servizio momentaneamente non disponibile, riprova tra poco'**
   String get errUnavailable;
 
-  /// No description provided for @errInvalidCredentials.
-  ///
-  /// In it, this message translates to:
-  /// **'Email o password errate'**
-  String get errInvalidCredentials;
-
-  /// No description provided for @errLocked.
-  ///
-  /// In it, this message translates to:
-  /// **'Troppi tentativi: account bloccato temporaneamente'**
-  String get errLocked;
-
-  /// No description provided for @errInvalidCode.
-  ///
-  /// In it, this message translates to:
-  /// **'Codice non valido'**
-  String get errInvalidCode;
-
-  /// No description provided for @errEnrollExpired.
-  ///
-  /// In it, this message translates to:
-  /// **'Configurazione scaduta: ricomincia'**
-  String get errEnrollExpired;
-
   /// No description provided for @errStepUp.
   ///
   /// In it, this message translates to:
-  /// **'Serve il codice dell\'app di autenticazione'**
+  /// **'Per confermare accedi di nuovo'**
   String get errStepUp;
-
-  /// No description provided for @errInvalidPassword.
-  ///
-  /// In it, this message translates to:
-  /// **'Password attuale errata'**
-  String get errInvalidPassword;
-
-  /// No description provided for @errEmailTaken.
-  ///
-  /// In it, this message translates to:
-  /// **'Esiste già un account con questa email'**
-  String get errEmailTaken;
 
   /// No description provided for @errSelf.
   ///
@@ -620,18 +578,6 @@ abstract class AppLocalizations {
   /// **'Dati non validi'**
   String get errValidation;
 
-  /// No description provided for @errInvalidPasskey.
-  ///
-  /// In it, this message translates to:
-  /// **'Passkey non valida'**
-  String get errInvalidPasskey;
-
-  /// No description provided for @errChallengeExpired.
-  ///
-  /// In it, this message translates to:
-  /// **'Richiesta scaduta: riprova'**
-  String get errChallengeExpired;
-
   /// No description provided for @errUnauthorized.
   ///
   /// In it, this message translates to:
@@ -668,197 +614,11 @@ abstract class AppLocalizations {
   /// **'Server non raggiungibile o non compatibile'**
   String get serverUnreachable;
 
-  /// No description provided for @loginPasskey.
+  /// No description provided for @login.
   ///
   /// In it, this message translates to:
-  /// **'Accedi con passkey'**
-  String get loginPasskey;
-
-  /// No description provided for @loginPassword.
-  ///
-  /// In it, this message translates to:
-  /// **'Accedi con password'**
-  String get loginPassword;
-
-  /// No description provided for @or.
-  ///
-  /// In it, this message translates to:
-  /// **'oppure'**
-  String get or;
-
-  /// No description provided for @passkeyNotCompleted.
-  ///
-  /// In it, this message translates to:
-  /// **'Accesso con passkey non completato'**
-  String get passkeyNotCompleted;
-
-  /// No description provided for @serverChange.
-  ///
-  /// In it, this message translates to:
-  /// **'Server: {host} · cambia'**
-  String serverChange(String host);
-
-  /// No description provided for @mfaTitle.
-  ///
-  /// In it, this message translates to:
-  /// **'Verifica in due passaggi'**
-  String get mfaTitle;
-
-  /// No description provided for @mfaTotpHint.
-  ///
-  /// In it, this message translates to:
-  /// **'Inserisci il codice a 6 cifre dell\'app di autenticazione'**
-  String get mfaTotpHint;
-
-  /// No description provided for @mfaRecoveryHint.
-  ///
-  /// In it, this message translates to:
-  /// **'Inserisci uno dei codici di recupero salvati'**
-  String get mfaRecoveryHint;
-
-  /// No description provided for @useAuthenticator.
-  ///
-  /// In it, this message translates to:
-  /// **'Usa l\'app di autenticazione'**
-  String get useAuthenticator;
-
-  /// No description provided for @useRecoveryCode.
-  ///
-  /// In it, this message translates to:
-  /// **'Usa un codice di recupero'**
-  String get useRecoveryCode;
-
-  /// No description provided for @recoveryCodesLeft.
-  ///
-  /// In it, this message translates to:
-  /// **'{n, plural, =1{Ti resta 1 codice di recupero} other{Ti restano {n} codici di recupero}}: generane di nuovi dal tuo account'**
-  String recoveryCodesLeft(int n);
-
-  /// No description provided for @inviteInvalid.
-  ///
-  /// In it, this message translates to:
-  /// **'Invito non valido'**
-  String get inviteInvalid;
-
-  /// No description provided for @goToLogin.
-  ///
-  /// In it, this message translates to:
-  /// **'Vai all\'accesso'**
-  String get goToLogin;
-
-  /// No description provided for @resetTitle.
-  ///
-  /// In it, this message translates to:
-  /// **'Ripristino accesso'**
-  String get resetTitle;
-
-  /// No description provided for @welcome.
-  ///
-  /// In it, this message translates to:
-  /// **'Benvenuto, {name}'**
-  String welcome(String name);
-
-  /// No description provided for @inviteHint.
-  ///
-  /// In it, this message translates to:
-  /// **'{email}\nScegli una password di almeno 12 caratteri, poi configurerai l\'app di autenticazione.'**
-  String inviteHint(String email);
-
-  /// No description provided for @newPassword.
-  ///
-  /// In it, this message translates to:
-  /// **'Nuova password'**
-  String get newPassword;
-
-  /// No description provided for @repeatPassword.
-  ///
-  /// In it, this message translates to:
-  /// **'Ripeti password'**
-  String get repeatPassword;
-
-  /// No description provided for @passwordTooShort.
-  ///
-  /// In it, this message translates to:
-  /// **'La password deve avere almeno 12 caratteri'**
-  String get passwordTooShort;
-
-  /// No description provided for @passwordsDiffer.
-  ///
-  /// In it, this message translates to:
-  /// **'Le password non coincidono'**
-  String get passwordsDiffer;
-
-  /// No description provided for @sessionExpired.
-  ///
-  /// In it, this message translates to:
-  /// **'Sessione scaduta'**
-  String get sessionExpired;
-
-  /// No description provided for @loginAgain.
-  ///
-  /// In it, this message translates to:
-  /// **'Accedi di nuovo'**
-  String get loginAgain;
-
-  /// No description provided for @enrollTitle.
-  ///
-  /// In it, this message translates to:
-  /// **'Configura la verifica in due passaggi'**
-  String get enrollTitle;
-
-  /// No description provided for @enrollHint.
-  ///
-  /// In it, this message translates to:
-  /// **'Obbligatoria. Inquadra il codice con un\'app di autenticazione (Aegis, Google Authenticator, 2FAS...) e inserisci il codice generato.'**
-  String get enrollHint;
-
-  /// No description provided for @keyCopied.
-  ///
-  /// In it, this message translates to:
-  /// **'Chiave copiata'**
-  String get keyCopied;
-
-  /// No description provided for @copyKey.
-  ///
-  /// In it, this message translates to:
-  /// **'Copia la chiave'**
-  String get copyKey;
-
-  /// No description provided for @activate.
-  ///
-  /// In it, this message translates to:
-  /// **'Attiva'**
-  String get activate;
-
-  /// No description provided for @recoveryTitle.
-  ///
-  /// In it, this message translates to:
-  /// **'Codici di recupero'**
-  String get recoveryTitle;
-
-  /// No description provided for @recoveryHint.
-  ///
-  /// In it, this message translates to:
-  /// **'Conservali in un posto sicuro: ognuno permette un accesso se perdi il telefono. Non verranno mostrati di nuovo.'**
-  String get recoveryHint;
-
-  /// No description provided for @codesCopied.
-  ///
-  /// In it, this message translates to:
-  /// **'Codici copiati'**
-  String get codesCopied;
-
-  /// No description provided for @codesSaved.
-  ///
-  /// In it, this message translates to:
-  /// **'Ho salvato i codici'**
-  String get codesSaved;
-
-  /// No description provided for @createPasskey.
-  ///
-  /// In it, this message translates to:
-  /// **'Crea una passkey (impronta)'**
-  String get createPasskey;
+  /// **'Accedi'**
+  String get login;
 
   /// No description provided for @later.
   ///
@@ -866,29 +626,53 @@ abstract class AppLocalizations {
   /// **'Più tardi'**
   String get later;
 
-  /// No description provided for @passkeyCreated.
+  /// No description provided for @loginHint.
   ///
   /// In it, this message translates to:
-  /// **'Passkey creata: potrai accedere con l\'impronta'**
-  String get passkeyCreated;
+  /// **'L\'accesso avviene sulla pagina comune dei servizi di casa, con password e passkey.'**
+  String get loginHint;
 
-  /// No description provided for @passkeyNotCreated.
+  /// No description provided for @loginErrUnauthorized.
   ///
   /// In it, this message translates to:
-  /// **'Passkey non creata'**
-  String get passkeyNotCreated;
+  /// **'Il tuo utente non è abilitato a questo servizio: chiedi all\'amministratore.'**
+  String get loginErrUnauthorized;
 
-  /// No description provided for @defaultPasskeyBrowser.
+  /// No description provided for @loginErrDisabled.
   ///
   /// In it, this message translates to:
-  /// **'Browser'**
-  String get defaultPasskeyBrowser;
+  /// **'Account bloccato dall\'amministratore.'**
+  String get loginErrDisabled;
 
-  /// No description provided for @defaultPasskeyPhone.
+  /// No description provided for @loginErrExpired.
   ///
   /// In it, this message translates to:
-  /// **'Telefono'**
-  String get defaultPasskeyPhone;
+  /// **'L\'accesso è scaduto: riprova.'**
+  String get loginErrExpired;
+
+  /// No description provided for @loginErrUnavailable.
+  ///
+  /// In it, this message translates to:
+  /// **'Pagina di accesso non raggiungibile: riprova tra poco.'**
+  String get loginErrUnavailable;
+
+  /// No description provided for @loginErrFailed.
+  ///
+  /// In it, this message translates to:
+  /// **'Accesso non riuscito: riprova.'**
+  String get loginErrFailed;
+
+  /// No description provided for @loginCancelled.
+  ///
+  /// In it, this message translates to:
+  /// **'Accesso annullato.'**
+  String get loginCancelled;
+
+  /// No description provided for @serverChange.
+  ///
+  /// In it, this message translates to:
+  /// **'Server: {host} · cambia'**
+  String serverChange(String host);
 
   /// No description provided for @devicesTitle.
   ///
@@ -2231,62 +2015,8 @@ abstract class AppLocalizations {
   /// No description provided for @administrationSub.
   ///
   /// In it, this message translates to:
-  /// **'Utenti, inviti, ripristino accessi'**
+  /// **'Utenti, blocchi, log, backup'**
   String get administrationSub;
-
-  /// No description provided for @passkeys.
-  ///
-  /// In it, this message translates to:
-  /// **'Passkey'**
-  String get passkeys;
-
-  /// No description provided for @passkeyCreatedAgo.
-  ///
-  /// In it, this message translates to:
-  /// **'Creata {ago}'**
-  String passkeyCreatedAgo(String ago);
-
-  /// No description provided for @passkeyUsedAgo.
-  ///
-  /// In it, this message translates to:
-  /// **' · usata {ago}'**
-  String passkeyUsedAgo(String ago);
-
-  /// No description provided for @passkeySynced.
-  ///
-  /// In it, this message translates to:
-  /// **' · sincronizzata'**
-  String get passkeySynced;
-
-  /// No description provided for @passkeyRemoved.
-  ///
-  /// In it, this message translates to:
-  /// **'Passkey rimossa'**
-  String get passkeyRemoved;
-
-  /// No description provided for @addPasskey.
-  ///
-  /// In it, this message translates to:
-  /// **'Aggiungi una passkey'**
-  String get addPasskey;
-
-  /// No description provided for @addPasskeySub.
-  ///
-  /// In it, this message translates to:
-  /// **'Accesso con impronta o blocco schermo'**
-  String get addPasskeySub;
-
-  /// No description provided for @passkeyName.
-  ///
-  /// In it, this message translates to:
-  /// **'Nome della passkey'**
-  String get passkeyName;
-
-  /// No description provided for @passkeyAdded.
-  ///
-  /// In it, this message translates to:
-  /// **'Passkey aggiunta'**
-  String get passkeyAdded;
 
   /// No description provided for @security.
   ///
@@ -2294,95 +2024,35 @@ abstract class AppLocalizations {
   /// **'Sicurezza'**
   String get security;
 
-  /// No description provided for @changePassword.
+  /// No description provided for @securityAccess.
   ///
   /// In it, this message translates to:
-  /// **'Cambia password'**
-  String get changePassword;
+  /// **'Password e passkey'**
+  String get securityAccess;
 
-  /// No description provided for @currentPassword.
+  /// No description provided for @securityAccessSub.
   ///
   /// In it, this message translates to:
-  /// **'Password attuale'**
-  String get currentPassword;
+  /// **'Si gestiscono sulla pagina di accesso comune'**
+  String get securityAccessSub;
 
-  /// No description provided for @passwordMin.
+  /// No description provided for @reloginTitle.
   ///
   /// In it, this message translates to:
-  /// **'Almeno 12 caratteri'**
-  String get passwordMin;
+  /// **'Conferma la tua identità'**
+  String get reloginTitle;
 
-  /// No description provided for @change.
+  /// No description provided for @reloginBody.
   ///
   /// In it, this message translates to:
-  /// **'Cambia'**
-  String get change;
+  /// **'Per eliminare l\'account serve un accesso recente: accedi di nuovo, poi ripeti l\'eliminazione.'**
+  String get reloginBody;
 
-  /// No description provided for @passwordChanged.
+  /// No description provided for @deleteAccountProvider.
   ///
   /// In it, this message translates to:
-  /// **'Password cambiata: le altre sessioni sono state chiuse'**
-  String get passwordChanged;
-
-  /// No description provided for @changeAuthenticator.
-  ///
-  /// In it, this message translates to:
-  /// **'Cambia app di autenticazione'**
-  String get changeAuthenticator;
-
-  /// No description provided for @newPhone.
-  ///
-  /// In it, this message translates to:
-  /// **'Nuovo telefono'**
-  String get newPhone;
-
-  /// No description provided for @newAuthenticator.
-  ///
-  /// In it, this message translates to:
-  /// **'Nuova app di autenticazione'**
-  String get newAuthenticator;
-
-  /// No description provided for @newAppCode.
-  ///
-  /// In it, this message translates to:
-  /// **'Codice della nuova app'**
-  String get newAppCode;
-
-  /// No description provided for @authenticatorUpdated.
-  ///
-  /// In it, this message translates to:
-  /// **'App di autenticazione aggiornata'**
-  String get authenticatorUpdated;
-
-  /// No description provided for @authenticatorCode.
-  ///
-  /// In it, this message translates to:
-  /// **'Codice dell\'app di autenticazione'**
-  String get authenticatorCode;
-
-  /// No description provided for @confirmWithCode.
-  ///
-  /// In it, this message translates to:
-  /// **'Conferma con il codice'**
-  String get confirmWithCode;
-
-  /// No description provided for @recoveryLeft.
-  ///
-  /// In it, this message translates to:
-  /// **'{n, plural, =1{1 rimasto} other{{n} rimasti}} · genera nuovi codici'**
-  String recoveryLeft(int n);
-
-  /// No description provided for @newRecoveryCodes.
-  ///
-  /// In it, this message translates to:
-  /// **'Nuovi codici di recupero'**
-  String get newRecoveryCodes;
-
-  /// No description provided for @newRecoveryHint.
-  ///
-  /// In it, this message translates to:
-  /// **'I codici precedenti non sono più validi. Conservali in un posto sicuro.'**
-  String get newRecoveryHint;
+  /// **'Il tuo utente della pagina di accesso resta: chiedi all\'amministratore di toglierlo dal gruppo del servizio, altrimenti al prossimo accesso ritroverai un account vuoto.'**
+  String get deleteAccountProvider;
 
   /// No description provided for @activeSessions.
   ///
@@ -2462,12 +2132,6 @@ abstract class AppLocalizations {
   /// **'App Android'**
   String get androidApp;
 
-  /// No description provided for @invite.
-  ///
-  /// In it, this message translates to:
-  /// **'Invita'**
-  String get invite;
-
   /// No description provided for @users.
   ///
   /// In it, this message translates to:
@@ -2477,56 +2141,44 @@ abstract class AppLocalizations {
   /// No description provided for @userSummary.
   ///
   /// In it, this message translates to:
-  /// **'{email} · {devices, plural, =1{1 dispositivo} other{{devices} dispositivi}} · {passkeys} passkey'**
-  String userSummary(String email, int devices, int passkeys);
+  /// **'{email} · {devices, plural, =1{1 dispositivo} other{{devices} dispositivi}}'**
+  String userSummary(String email, int devices);
 
-  /// No description provided for @twoFactorPending.
+  /// No description provided for @notLinked.
   ///
   /// In it, this message translates to:
-  /// **' · 2FA da configurare'**
-  String get twoFactorPending;
+  /// **' · non ancora entrato con l\'accesso comune'**
+  String get notLinked;
+
+  /// No description provided for @blockUser.
+  ///
+  /// In it, this message translates to:
+  /// **'Blocca (subito fuori)'**
+  String get blockUser;
+
+  /// No description provided for @unblockUser.
+  ///
+  /// In it, this message translates to:
+  /// **'Sblocca'**
+  String get unblockUser;
+
+  /// No description provided for @accessManagedTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Utenti e gruppi'**
+  String get accessManagedTitle;
+
+  /// No description provided for @accessManagedHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Gli utenti si creano nella gestione utenti (lldap): entra chi è nel gruppo {group}, amministra chi è anche in {admin}. Il ruolo si aggiorna a ogni accesso; un nuovo accesso è richiesto ogni {days} giorni.'**
+  String accessManagedHint(String group, String admin, int days);
 
   /// No description provided for @lastLogin.
   ///
   /// In it, this message translates to:
   /// **' · accesso {ago}'**
   String lastLogin(String ago);
-
-  /// No description provided for @resetAccess.
-  ///
-  /// In it, this message translates to:
-  /// **'Ripristina accesso (nuova password e 2FA)'**
-  String get resetAccess;
-
-  /// No description provided for @resetLink.
-  ///
-  /// In it, this message translates to:
-  /// **'Link di ripristino'**
-  String get resetLink;
-
-  /// No description provided for @enable.
-  ///
-  /// In it, this message translates to:
-  /// **'Riattiva'**
-  String get enable;
-
-  /// No description provided for @disable.
-  ///
-  /// In it, this message translates to:
-  /// **'Disattiva'**
-  String get disable;
-
-  /// No description provided for @removeAdmin.
-  ///
-  /// In it, this message translates to:
-  /// **'Togli amministratore'**
-  String get removeAdmin;
-
-  /// No description provided for @makeAdmin.
-  ///
-  /// In it, this message translates to:
-  /// **'Rendi amministratore'**
-  String get makeAdmin;
 
   /// No description provided for @deleteUserTitle.
   ///
@@ -2540,65 +2192,11 @@ abstract class AppLocalizations {
   /// **'I suoi dispositivi restano senza proprietario e le sue condivisioni terminano.'**
   String get deleteUserBody;
 
-  /// No description provided for @pendingInvites.
-  ///
-  /// In it, this message translates to:
-  /// **'Inviti in attesa'**
-  String get pendingInvites;
-
   /// No description provided for @none.
   ///
   /// In it, this message translates to:
   /// **'Nessuno'**
   String get none;
-
-  /// No description provided for @expires.
-  ///
-  /// In it, this message translates to:
-  /// **'Scade {date}'**
-  String expires(String date);
-
-  /// No description provided for @cancelInvite.
-  ///
-  /// In it, this message translates to:
-  /// **'Annulla invito'**
-  String get cancelInvite;
-
-  /// No description provided for @inviteUser.
-  ///
-  /// In it, this message translates to:
-  /// **'Invita un utente'**
-  String get inviteUser;
-
-  /// No description provided for @administrator.
-  ///
-  /// In it, this message translates to:
-  /// **'Amministratore'**
-  String get administrator;
-
-  /// No description provided for @createInvite.
-  ///
-  /// In it, this message translates to:
-  /// **'Crea invito'**
-  String get createInvite;
-
-  /// No description provided for @inviteCreated.
-  ///
-  /// In it, this message translates to:
-  /// **'Invito creato'**
-  String get inviteCreated;
-
-  /// No description provided for @linkHint.
-  ///
-  /// In it, this message translates to:
-  /// **'Invia questo link alla persona: vale 72 ore e si può usare una sola volta.'**
-  String get linkHint;
-
-  /// No description provided for @linkCopied.
-  ///
-  /// In it, this message translates to:
-  /// **'Link copiato'**
-  String get linkCopied;
 
   /// No description provided for @addChooseTitle.
   ///
@@ -5887,12 +5485,6 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'{n, plural, =1{Errore nuovo nel log} other{{n} errori nuovi nel log}}'**
   String platformErrorTitle(int n);
-
-  /// No description provided for @mfaCode.
-  ///
-  /// In it, this message translates to:
-  /// **'Codice'**
-  String get mfaCode;
 }
 
 class _AppLocalizationsDelegate

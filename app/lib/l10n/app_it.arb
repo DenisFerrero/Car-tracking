@@ -19,7 +19,6 @@
   "you": "tu",
   "nameLabel": "Nome",
   "emailLabel": "Email",
-  "passwordLabel": "Password",
   "notAvailable": "n/d",
   "navMap": "Mappa",
   "navDevices": "Dispositivi",
@@ -144,13 +143,7 @@
   "noNotifications": "Nessuna notifica",
   "errNetwork": "Server non raggiungibile",
   "errUnavailable": "Servizio momentaneamente non disponibile, riprova tra poco",
-  "errInvalidCredentials": "Email o password errate",
-  "errLocked": "Troppi tentativi: account bloccato temporaneamente",
-  "errInvalidCode": "Codice non valido",
-  "errEnrollExpired": "Configurazione scaduta: ricomincia",
-  "errStepUp": "Serve il codice dell'app di autenticazione",
-  "errInvalidPassword": "Password attuale errata",
-  "errEmailTaken": "Esiste già un account con questa email",
+  "errStepUp": "Per confermare accedi di nuovo",
   "errSelf": "Non puoi farlo sul tuo account",
   "errInvalidPairing": "IMEI o codice di abbinamento errati",
   "errAlreadyClaimed": "Il tracker appartiene a un altro account",
@@ -169,8 +162,6 @@
   "errRateLimited": "Troppe richieste: riprova tra poco",
   "errNotFound": "Non trovato",
   "errValidation": "Dati non validi",
-  "errInvalidPasskey": "Passkey non valida",
-  "errChallengeExpired": "Richiesta scaduta: riprova",
   "errUnauthorized": "Sessione scaduta: accedi di nuovo",
   "errForbidden": "Operazione non consentita",
   "errGeneric": "Errore {status}",
@@ -184,10 +175,15 @@
   "serverAddress": "Indirizzo della tua piattaforma",
   "serverLabel": "Server",
   "serverUnreachable": "Server non raggiungibile o non compatibile",
-  "loginPasskey": "Accedi con passkey",
-  "loginPassword": "Accedi con password",
-  "or": "oppure",
-  "passkeyNotCompleted": "Accesso con passkey non completato",
+  "login": "Accedi",
+  "later": "Più tardi",
+  "loginHint": "L'accesso avviene sulla pagina comune dei servizi di casa, con password e passkey.",
+  "loginErrUnauthorized": "Il tuo utente non è abilitato a questo servizio: chiedi all'amministratore.",
+  "loginErrDisabled": "Account bloccato dall'amministratore.",
+  "loginErrExpired": "L'accesso è scaduto: riprova.",
+  "loginErrUnavailable": "Pagina di accesso non raggiungibile: riprova tra poco.",
+  "loginErrFailed": "Accesso non riuscito: riprova.",
+  "loginCancelled": "Accesso annullato.",
   "serverChange": "Server: {host} · cambia",
   "@serverChange": {
     "placeholders": {
@@ -196,59 +192,6 @@
       }
     }
   },
-  "mfaTitle": "Verifica in due passaggi",
-  "mfaTotpHint": "Inserisci il codice a 6 cifre dell'app di autenticazione",
-  "mfaRecoveryHint": "Inserisci uno dei codici di recupero salvati",
-  "useAuthenticator": "Usa l'app di autenticazione",
-  "useRecoveryCode": "Usa un codice di recupero",
-  "recoveryCodesLeft": "{n, plural, =1{Ti resta 1 codice di recupero} other{Ti restano {n} codici di recupero}}: generane di nuovi dal tuo account",
-  "@recoveryCodesLeft": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "inviteInvalid": "Invito non valido",
-  "goToLogin": "Vai all'accesso",
-  "resetTitle": "Ripristino accesso",
-  "welcome": "Benvenuto, {name}",
-  "@welcome": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "inviteHint": "{email}\nScegli una password di almeno 12 caratteri, poi configurerai l'app di autenticazione.",
-  "@inviteHint": {
-    "placeholders": {
-      "email": {
-        "type": "String"
-      }
-    }
-  },
-  "newPassword": "Nuova password",
-  "repeatPassword": "Ripeti password",
-  "passwordTooShort": "La password deve avere almeno 12 caratteri",
-  "passwordsDiffer": "Le password non coincidono",
-  "sessionExpired": "Sessione scaduta",
-  "loginAgain": "Accedi di nuovo",
-  "enrollTitle": "Configura la verifica in due passaggi",
-  "enrollHint": "Obbligatoria. Inquadra il codice con un'app di autenticazione (Aegis, Google Authenticator, 2FAS...) e inserisci il codice generato.",
-  "keyCopied": "Chiave copiata",
-  "copyKey": "Copia la chiave",
-  "activate": "Attiva",
-  "recoveryTitle": "Codici di recupero",
-  "recoveryHint": "Conservali in un posto sicuro: ognuno permette un accesso se perdi il telefono. Non verranno mostrati di nuovo.",
-  "codesCopied": "Codici copiati",
-  "codesSaved": "Ho salvato i codici",
-  "createPasskey": "Crea una passkey (impronta)",
-  "later": "Più tardi",
-  "passkeyCreated": "Passkey creata: potrai accedere con l'impronta",
-  "passkeyNotCreated": "Passkey non creata",
-  "defaultPasskeyBrowser": "Browser",
-  "defaultPasskeyPhone": "Telefono",
   "devicesTitle": "Dispositivi",
   "add": "Aggiungi",
   "noDevices": "Nessun dispositivo. Aggiungi il tuo tracker con il codice sull'etichetta.",
@@ -732,53 +675,13 @@
   "editName": "Modifica nome",
   "language": "Lingua",
   "administration": "Amministrazione",
-  "administrationSub": "Utenti, inviti, ripristino accessi",
-  "passkeys": "Passkey",
-  "passkeyCreatedAgo": "Creata {ago}",
-  "@passkeyCreatedAgo": {
-    "placeholders": {
-      "ago": {
-        "type": "String"
-      }
-    }
-  },
-  "passkeyUsedAgo": " · usata {ago}",
-  "@passkeyUsedAgo": {
-    "placeholders": {
-      "ago": {
-        "type": "String"
-      }
-    }
-  },
-  "passkeySynced": " · sincronizzata",
-  "passkeyRemoved": "Passkey rimossa",
-  "addPasskey": "Aggiungi una passkey",
-  "addPasskeySub": "Accesso con impronta o blocco schermo",
-  "passkeyName": "Nome della passkey",
-  "passkeyAdded": "Passkey aggiunta",
+  "administrationSub": "Utenti, blocchi, log, backup",
   "security": "Sicurezza",
-  "changePassword": "Cambia password",
-  "currentPassword": "Password attuale",
-  "passwordMin": "Almeno 12 caratteri",
-  "change": "Cambia",
-  "passwordChanged": "Password cambiata: le altre sessioni sono state chiuse",
-  "changeAuthenticator": "Cambia app di autenticazione",
-  "newPhone": "Nuovo telefono",
-  "newAuthenticator": "Nuova app di autenticazione",
-  "newAppCode": "Codice della nuova app",
-  "authenticatorUpdated": "App di autenticazione aggiornata",
-  "authenticatorCode": "Codice dell'app di autenticazione",
-  "confirmWithCode": "Conferma con il codice",
-  "recoveryLeft": "{n, plural, =1{1 rimasto} other{{n} rimasti}} · genera nuovi codici",
-  "@recoveryLeft": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "newRecoveryCodes": "Nuovi codici di recupero",
-  "newRecoveryHint": "I codici precedenti non sono più validi. Conservali in un posto sicuro.",
+  "securityAccess": "Password e passkey",
+  "securityAccessSub": "Si gestiscono sulla pagina di accesso comune",
+  "reloginTitle": "Conferma la tua identità",
+  "reloginBody": "Per eliminare l'account serve un accesso recente: accedi di nuovo, poi ripeti l'eliminazione.",
+  "deleteAccountProvider": "Il tuo utente della pagina di accesso resta: chiedi all'amministratore di toglierlo dal gruppo del servizio, altrimenti al prossimo accesso ritroverai un account vuoto.",
   "activeSessions": "Sessioni attive",
   "thisSession": " (questa)",
   "sessionActive": "{ip} · attiva {ago}",
@@ -802,9 +705,8 @@
   "logout": "Esci",
   "unknownAgent": "Sconosciuto",
   "androidApp": "App Android",
-  "invite": "Invita",
   "users": "Utenti",
-  "userSummary": "{email} · {devices, plural, =1{1 dispositivo} other{{devices} dispositivi}} · {passkeys} passkey",
+  "userSummary": "{email} · {devices, plural, =1{1 dispositivo} other{{devices} dispositivi}}",
   "@userSummary": {
     "placeholders": {
       "email": {
@@ -812,13 +714,27 @@
       },
       "devices": {
         "type": "int"
+      }
+    }
+  },
+  "notLinked": " · non ancora entrato con l'accesso comune",
+  "blockUser": "Blocca (subito fuori)",
+  "unblockUser": "Sblocca",
+  "accessManagedTitle": "Utenti e gruppi",
+  "accessManagedHint": "Gli utenti si creano nella gestione utenti (lldap): entra chi è nel gruppo {group}, amministra chi è anche in {admin}. Il ruolo si aggiorna a ogni accesso; un nuovo accesso è richiesto ogni {days} giorni.",
+  "@accessManagedHint": {
+    "placeholders": {
+      "group": {
+        "type": "String"
       },
-      "passkeys": {
+      "admin": {
+        "type": "String"
+      },
+      "days": {
         "type": "int"
       }
     }
   },
-  "twoFactorPending": " · 2FA da configurare",
   "lastLogin": " · accesso {ago}",
   "@lastLogin": {
     "placeholders": {
@@ -827,12 +743,6 @@
       }
     }
   },
-  "resetAccess": "Ripristina accesso (nuova password e 2FA)",
-  "resetLink": "Link di ripristino",
-  "enable": "Riattiva",
-  "disable": "Disattiva",
-  "removeAdmin": "Togli amministratore",
-  "makeAdmin": "Rendi amministratore",
   "deleteUserTitle": "Eliminare {name}?",
   "@deleteUserTitle": {
     "placeholders": {
@@ -842,23 +752,7 @@
     }
   },
   "deleteUserBody": "I suoi dispositivi restano senza proprietario e le sue condivisioni terminano.",
-  "pendingInvites": "Inviti in attesa",
   "none": "Nessuno",
-  "expires": "Scade {date}",
-  "@expires": {
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "cancelInvite": "Annulla invito",
-  "inviteUser": "Invita un utente",
-  "administrator": "Amministratore",
-  "createInvite": "Crea invito",
-  "inviteCreated": "Invito creato",
-  "linkHint": "Invia questo link alla persona: vale 72 ore e si può usare una sola volta.",
-  "linkCopied": "Link copiato",
   "addChooseTitle": "Cosa vuoi aggiungere?",
   "addTrackerOption": "Tracker GPS",
   "addTrackerOptionSub": "Con il codice sull'etichetta",
@@ -2376,6 +2270,5 @@
         "type": "int"
       }
     }
-  },
-  "mfaCode": "Codice"
+  }
 }

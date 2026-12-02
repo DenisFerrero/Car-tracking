@@ -5,19 +5,29 @@ The backend needs **Node.js 24** (`engines`, LTS). With another local version us
 
 ```bash
 # Database
-docker run -d --name ct-db -p 5432:5432 -e POSTGRES_PASSWORD=dev timescale/timescaledb:2.24.0-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
+docker run -d --name ct-db -p 5432:5432 -e POSTGRES_PASSWORD=dev timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
 
-# Backend (reads ../.env: DATABASE_URL, CRYPTO_MASTER_KEY, PUBLIC_URL=http://localhost:4000)
+# Authelia, lldap and Mailpit for development (kit in edge/): https://127.0.0.1:9091, users
+# amministratore / bea / ospite with password travelplanner-dev, email on http://localhost:8026
+EDGE_SERVICES=edge/service.toml bash edge/dev.sh
+
+# Backend (reads ../.env: DATABASE_URL, CRYPTO_MASTER_KEY, PUBLIC_URL=http://localhost:4000,
+# OIDC_ISSUER=https://127.0.0.1:9091, OIDC_CA_FILE=../edge/data/dev/secrets/tls.crt,
+# OIDC_CLIENT_SECRET_FILE=../edge/data/dev/secrets/oidc_client_car_tracking)
 cd backend && npm ci
-npm run migrate && npm run create-admin -- admin@example.com Admin
 npm run dev
 
 # App (web on http://localhost:8080, API on the local backend)
 cd app && flutter run -d web-server --web-port 8080 --dart-define=API_URL=http://localhost:4000
 ```
 
-With an `http://` `PUBLIC_URL` cookies aren't `Secure` and passkeys work only on `localhost`.
-To serve the app from the backend: `flutter build web` and `WEB_ROOT=../app/build/web`.
+The return address registered in the development Authelia is
+`http://localhost:4000/api/auth/oidc/callback`: login works with the app served by the backend
+(`flutter build web --no-web-resources-cdn` and `WEB_ROOT=../app/build/web`, then http://localhost:4000). With an
+`http://` `PUBLIC_URL` cookies aren't `Secure`. Authelia uses a self-signed certificate: the
+backend accepts it only with `OIDC_CA_FILE`, which is refused in production. The same
+development Authelia (same cookie on 127.0.0.1) serves the other projects of the kit too:
+`DEV_POLICY=two_factor` to try the passkeys.
 
 ## Database migrations
 
@@ -54,7 +64,7 @@ by `npm run provision -- 356938035643809`.
 
 ```bash
 # Backend: end-to-end tests on a dedicated empty database (the schema is recreated)
-docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.24.0-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
+docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
 cd backend && npm run typecheck
 TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/ct_test npm run test:coverage   # 98% line threshold
 
@@ -63,10 +73,11 @@ cd app && flutter analyze && flutter test --coverage && python tool/coverage.py 
 ```
 
 The backend tests start the real server (HTTP, app and tracker WebSockets) with a simulated
-tracker, a software WebAuthn authenticator and fake servers for FCM and cells. The app tests
-run on the real router with simulated backend, realtime channel, passkeys and map tiles. The
+tracker, a fake OpenID Connect provider (`src/test/oidc-provider.ts`: signature, key
+rotation, userinfo, errors) and fake servers for FCM and cells. The app tests run on the real
+router with simulated backend, realtime channel, login browser and map tiles. The
 app coverage excludes generated code (`lib/l10n`) and code that runs only on a device or in
-the browser (`main.dart`, `push.dart`, `phone_service.dart`, `ws_connect_*`).
+the browser (`main.dart`, `push.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
 
 Firmware ↔ backend cross test (the same C++ encoder as the firmware, built on the PC with MSVC
 or g++, decoded by the TypeScript code of the backend):
@@ -91,13 +102,14 @@ arduino-cli compile --fqbn esp32:esp32:esp32 firmware --library <LilyGo-Modem-Se
 ## End-to-end tests on the web
 
 `e2e/run.sh` tries the web app as a person uses it: it builds the image of the backend (backend
-and web app, as the release), starts a TimescaleDB, creates the first administrator with
-`create-admin` and runs Playwright (Chromium, official image) on the same Docker network. The
-scenarios, one after the other on the same account: invite with password, authenticator app
-and recovery codes; vehicle without a tracker; two full tanks and the real consumption;
-polygon area drawn on the map; monthly summary; temporary link to the position opened from
-another browser without an account and revoked; logout and login with the second factor (the
-code typed into the field as with a screen reader). The
+and web app, as the release), starts a TimescaleDB and a fake OpenID Connect provider in place
+of Authelia (same image, a page with one button per user) and runs Playwright (Chromium,
+official image) on the same Docker network. The scenarios, one after the other on the same
+account: login of the administrator and page reloaded (the one-time code doesn't stay in the
+address); vehicle without a tracker; two full tanks and the real consumption; polygon area
+drawn on the map; monthly summary; temporary link to the position opened from another browser
+without an account and revoked; logout, user without the group refused and user of the group
+brought back to the page asked. The
 maps use tiles of the backend itself (no requests to the OSM servers).
 
 ```sh
@@ -110,6 +122,21 @@ Flutter draws on a canvas: the tests turn on the semantics (the accessibility tr
 DOM texts, buttons and fields) and look for the elements by role and label, with the Italian
 texts read from `app/lib/l10n/app_it.arb`. Screenshots and traces of the failed tests in
 `e2e/results/`, report in `e2e/report/`; the CI attaches them to the `e2e` job.
+
+
+### Login with the real Authelia
+
+`e2e/authelia/run.sh` (by hand, not in the CI) tries the login with the development Authelia in
+the Chrome installed on the PC (Playwright, `channel: "chrome"`): it starts `edge/dev.sh`, a
+TimescaleDB on port 55433 and the backend on http://localhost:4000 with the web app of
+`app/build/web`. Scenarios: user of the group (`bea`) not administrator and page reloaded,
+administrator from the `car-tracking-admin` group, user without the group (`ospite`) refused,
+new login with `fresh=1` that makes Authelia ask for the password again.
+
+```sh
+cd app && flutter build web --no-web-resources-cdn && cd ..
+sh e2e/authelia/run.sh
+```
 
 ## Load test
 

@@ -223,7 +223,7 @@ void main() {
 
   testWidgets('administrators: alerts of new errors in the account', (tester) async {
     final backend = fullBackend()
-      ..on('GET', '/api/account', (_) => {'passkeys': [], 'sessions': [], 'recoveryCodesLeft': 10, 'monthlySummary': true, 'adminAlerts': true});
+      ..on('GET', '/api/account', (_) => {'sessions': [], 'monthlySummary': true, 'adminAlerts': true});
     final app = TestApp(backend);
     await app.start(tester);
     await tapAndSettle(tester, find.text(it.navAccount));

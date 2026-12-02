@@ -15,7 +15,7 @@ import type { Sql } from "../src/db.ts";
 // dedicated database whose name ends with _upgrade: it is emptied).
 
 const MASTER_KEY = "upgrade-check-master-key-0123456789abcdef";
-const IMAGE = "timescale/timescaledb:2.24.0-pg17";
+const IMAGE = "timescale/timescaledb:2.32.2-pg17";
 const CONTAINER = "ct-upgrade-db";
 const BACKEND = path.join(import.meta.dirname, "..");
 

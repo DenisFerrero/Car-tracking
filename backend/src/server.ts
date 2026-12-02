@@ -5,8 +5,7 @@ import type { Config } from "./config.ts";
 import type { Context } from "./context.ts";
 import { allowDecompression, connect, migrate } from "./db.ts";
 import type { Sql } from "./db.ts";
-import { SecretBox } from "./auth/secrets.ts";
-import { WebAuthn } from "./auth/webauthn.ts";
+import { oidcSettings, OidcClient } from "./auth/oidc.ts";
 import { DeviceSecrets } from "./crypto/device.ts";
 import { Sessions } from "./http/session.ts";
 import { Cells } from "./services/cells.ts";
@@ -106,8 +105,7 @@ export async function runJobs (ctx: Context): Promise<void> {
 	}
 	await ctx.sql`UPDATE devices SET paused_until = NULL WHERE paused_until < now()`;
 	await ctx.sql`DELETE FROM sessions WHERE expires_at < now()`;
-	await ctx.sql`DELETE FROM invites WHERE expires_at < now() - interval '30 days'`;
-	await ctx.sql`DELETE FROM webauthn_challenges WHERE expires_at < now()`;
+	await ctx.sql`DELETE FROM oidc_logins WHERE expires_at < now() - interval '1 day'`;
 	await ctx.sql`DELETE FROM auth_events WHERE created_at < now() - interval '1 year'`;
 	await ctx.sql`DELETE FROM notifications WHERE created_at < now() - interval '1 year'`;
 }
@@ -117,6 +115,8 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 	// Warnings and errors of every service (and of the requests) also in the platform log
 	const platformLog = new PlatformLog(config.LOG_SLOW_REQUEST_MS, config.LOG_SLOW_QUERY_MS);
 	const log = capturing(output, platformLog);
+	// Missing client secret or certificate: stop before touching the database
+	const oidc = new OidcClient(oidcSettings(config));
 	const sql = connect(config.DATABASE_URL);
 	await migrate(sql, message => log.info(message));
 	await applyRetention(sql, config.RETENTION_DAYS, config.LOG_RETENTION_DAYS);
@@ -145,8 +145,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		sql,
 		log,
 		secrets,
-		box: new SecretBox(config.CRYPTO_MASTER_KEY),
-		webauthn: new WebAuthn(sql, config),
+		oidc,
 		sessions: new Sessions(sql, config),
 		hub,
 		commands,

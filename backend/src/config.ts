@@ -14,19 +14,35 @@ const schema = z.object({
 	DATABASE_URL: z.string().url(),
 
 	// Secret of the platform (min 32 characters): device keys and pairing codes are
-	// derived from it, TOTP secrets are encrypted with it. Changing it means
-	// reprogramming every tracker and enrolling every TOTP again.
+	// derived from it. Changing it means reprogramming every tracker.
 	CRYPTO_MASTER_KEY: z.string().min(32),
 
-	// Public address of the platform, e.g. https://tracking.example.com: WebAuthn relying
-	// party (passkeys are bound to this domain) and allowed origin of the browser requests
+	// Public address of the platform, e.g. https://tracking.example.com: allowed origin of the
+	// browser requests, address of the web app and of the login callback
 	PUBLIC_URL: z.string().url().transform(value => value.replace(/\/+$/, "")),
+
+	// Login with OpenID Connect (Authelia of homelab-edge or of the kit in edge/): issuer,
+	// client id and secret (file mounted read-only, or the value), groups of the users and of
+	// the administrators (read at every login). The callback is PUBLIC_URL/api/auth/oidc/callback
+	OIDC_ISSUER: z.string().url().transform(value => value.replace(/\/+$/, "")),
+	OIDC_CLIENT_ID: z.string().min(1).default("car-tracking"),
+	OIDC_CLIENT_SECRET_FILE: z.string().default(""),
+	OIDC_CLIENT_SECRET: z.string().default(""),
+	OIDC_ACCESS_GROUP: z.string().min(1).default("car-tracking"),
+	OIDC_ADMIN_GROUP: z.string().min(1).default("car-tracking-admin"),
+	// The sessions end when the last login at the provider is older: groups checked again,
+	// users removed in lldap out
+	OIDC_REAUTH_DAYS: z.coerce.number().int().min(1).max(180).default(30),
+	// Development only: certificate (PEM) of the self-signed Authelia to trust
+	OIDC_CA_FILE: z.string().default(""),
+	// Page of the users and groups (lldap), linked from the administration page
+	USERS_ADMIN_URL: z.string().default(""),
 	APP_NAME: z.string().default("Car Tracking"),
 	// Proxies in front of the backend (Traefik): the client address comes from X-Forwarded-For
 	TRUST_PROXY: z.string().default("loopback,uniquelocal"),
 
-	// Android app: package name and SHA-256 fingerprints of the signing certificates, for
-	// the passkeys in the app (Digital Asset Links, /.well-known/assetlinks.json)
+	// Android app: package name and SHA-256 fingerprints of the signing certificates
+	// (Digital Asset Links, /.well-known/assetlinks.json)
 	ANDROID_PACKAGE: z.string().default("com.cartracking.app"),
 	ANDROID_CERT_SHA256: list.default([]),
 
@@ -92,8 +108,16 @@ const schema = z.object({
 
 export type Config = z.infer<typeof schema>;
 
+/** Production: login only over TLS with the certificates of the system */
+function production (config: Config, context: z.RefinementCtx): void {
+	if (config.NODE_ENV !== "production") return;
+	if (!config.OIDC_ISSUER.startsWith("https://")) context.addIssue({ code: "custom", path: ["OIDC_ISSUER"], message: "must be https in production" });
+	if (!config.PUBLIC_URL.startsWith("https://")) context.addIssue({ code: "custom", path: ["PUBLIC_URL"], message: "must be https in production" });
+	if (config.OIDC_CA_FILE) context.addIssue({ code: "custom", path: ["OIDC_CA_FILE"], message: "development only" });
+}
+
 export function loadConfig (env: NodeJS.ProcessEnv = process.env): Config {
-	const result = schema.safeParse(env);
+	const result = schema.superRefine(production).safeParse(env);
 	if (!result.success) {
 		const issues = result.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n  ");
 		throw new Error(`Invalid configuration:\n  ${issues}`);

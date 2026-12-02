@@ -157,4 +157,6 @@ valore di ogni campo e letture con data e ora, senza grafici.
 *Esporta i miei dati* scarica un JSON con profilo, accessi, amici, dispositivi con posizioni,
 aree, notifiche, costi, rifornimenti, soste, link temporanei e dati aggiuntivi. *Elimina account* elimina telefoni, veicoli,
 posizioni, condivisioni, amici, aree e notifiche; i tracker tornano liberi e si riabbinano con
-il codice dell'etichetta.
+il codice dell'etichetta. Serve un accesso degli ultimi 15 minuti (altrimenti l'app chiede di
+accedere di nuovo ad Authelia). L'utente di lldap resta: lo elimina l'amministratore della
+gestione utenti, che può anche toglierlo dal gruppo.

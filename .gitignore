@@ -25,3 +25,7 @@ mosquitto/log
 
 # Documentation site (mkdocs build)
 /site/
+
+# Data and backups of the homelab-edge kit (secrets, users, passkeys)
+edge/data/
+edge/backups/

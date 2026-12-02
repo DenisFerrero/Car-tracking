@@ -1,3 +1,4 @@
+import 'package:car_tracking/core/login_browser.dart';
 import 'package:car_tracking/screens/auth.dart';
 import 'package:car_tracking/screens/map_overview.dart';
 import 'package:car_tracking/screens/server_setup.dart';
@@ -6,20 +7,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-/// Backend whose session stage changes with the steps of the user
+/// Backend whose session becomes complete when the one-time code of the login is exchanged
 class AuthBackend {
   AuthBackend([this.stage = 'none']) {
-    backend.on('GET', '/api/auth/session', (_) => {'stage': stage, 'user': userJson()});
+    backend.on('GET', '/api/auth/session', (_) => {'stage': stage, 'user': stage == 'full' ? userJson() : null});
+    backend.on('POST', '/api/auth/oidc/exchange', (request) {
+      if (used) return Reply.error(401, 'invalid_login');
+      used = true;
+      stage = 'full';
+      return {'stage': 'full', if (backend.lastBody('/api/auth/oidc/exchange')['client'] == 'app') 'token': 'app-token'};
+    });
   }
 
   String stage;
+  bool used = false;
   final backend = fullBackend();
-
-  void step(String method, String path, String next, [Map<String, dynamic> body = const {}]) =>
-      backend.on(method, path, (_) {
-        stage = next;
-        return body;
-      });
 }
 
 void main() {
@@ -41,258 +43,135 @@ void main() {
     await settle(tester);
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text('Tracker'), findsOneWidget);
+    expect(find.text(it.loginHint), findsOneWidget);
 
     await tapAndSettle(tester, find.text(it.serverChange('tracking.test')));
     expect(find.byType(ServerSetupScreen), findsOneWidget);
   });
 
-  testWidgets('password, wrong and right TOTP code', (tester) async {
+  testWidgets('mobile: closed tab, refused user, then login with the token', (tester) async {
     final auth = AuthBackend();
-    final app = TestApp(auth.backend);
+    final app = TestApp(auth.backend, web: false);
     await app.start(tester);
-    expect(find.text(it.serverChange('tracking.test')), findsNothing);
 
-    auth.backend.on('POST', '/api/auth/login', (_) => Reply.error(401, 'invalid_credentials'));
-    await tester.enterText(find.byKey(const Key('email')), 'anna@example.com');
-    await tester.enterText(find.byKey(const Key('password')), 'wrong');
-    await tapAndSettle(tester, find.text(it.loginPassword));
-    expect(find.text(it.errInvalidCredentials), findsOneWidget);
+    app.browser.answer = (_) => null;
+    await tapAndSettle(tester, find.byKey(const Key('login')));
+    expect(find.text(it.loginCancelled), findsOneWidget);
 
-    auth.step('POST', '/api/auth/login', 'mfa_pending');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-    expect(find.byType(MfaScreen), findsOneWidget);
-    expect(find.text(it.mfaTotpHint), findsOneWidget);
+    app.browser.answer = (_) => Uri.parse('cartracking://auth?login_error=unauthorized');
+    await tapAndSettle(tester, find.byKey(const Key('login')));
+    expect(find.text(it.loginErrUnauthorized), findsOneWidget);
+    expect(auth.backend.calls('/api/auth/oidc/exchange'), isEmpty);
 
-    auth.backend.on('POST', '/api/auth/totp', (_) => Reply.error(400, 'invalid_code'));
-    await tester.enterText(find.byKey(const Key('code')), '123456');
-    await settle(tester);
-    expect(find.text(it.errInvalidCode), findsOneWidget);
-
-    auth.step('POST', '/api/auth/totp', 'full');
-    // Six digits are sent without the button
-    await tester.enterText(find.byKey(const Key('code')), '654321');
-    await settle(tester);
+    app.browser.answer = (_) => Uri.parse('cartracking://auth?login_code=c1');
+    await tapAndSettle(tester, find.byKey(const Key('login')));
     expect(find.byType(MapOverviewScreen), findsOneWidget);
     expect(app.live.active, isTrue);
+    expect(app.store.value, 'app-token');
+
+    // The start of the login: the app, its challenge, no return route
+    final start = app.browser.opened.last;
+    expect(start.path, '/api/auth/oidc/start');
+    expect(start.queryParameters['target'], 'app');
+    expect(start.queryParameters.containsKey('return'), isFalse);
+    final body = auth.backend.lastBody('/api/auth/oidc/exchange');
+    expect(body['code'], 'c1');
+    expect(challengeOf(body['verifier'] as String), start.queryParameters['challenge']);
   });
 
-  testWidgets('recovery code, expired pending session and cancel', (tester) async {
-    final auth = AuthBackend('mfa_pending');
-    final app = TestApp(auth.backend);
+  testWidgets('mobile: code already used, unreachable backend', (tester) async {
+    final auth = AuthBackend()..used = true;
+    final app = TestApp(auth.backend, web: false);
     await app.start(tester);
+    await tapAndSettle(tester, find.byKey(const Key('login')));
+    expect(find.text(it.loginErrExpired), findsOneWidget);
 
-    await tapAndSettle(tester, find.text(it.useRecoveryCode));
-    expect(find.text(it.mfaRecoveryHint), findsOneWidget);
-    await tapAndSettle(tester, find.text(it.useAuthenticator));
-    await tapAndSettle(tester, find.text(it.useRecoveryCode));
-
-    // The pending session lasts 10 minutes: back to the password
-    auth.backend.on('POST', '/api/auth/recovery', (_) {
-      auth.stage = 'none';
-      return Reply.error(401, 'unauthorized');
-    });
-    await tester.enterText(find.byKey(const Key('code')), 'AAAA-BBBB-CCCC');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-    expect(find.byType(LoginScreen), findsOneWidget);
-
-    auth.stage = 'mfa_pending';
-    await app.session.load();
-    await settle(tester);
-    await tapAndSettle(tester, find.text(it.useRecoveryCode));
-    auth.backend.on('POST', '/api/auth/recovery', (_) => Reply.error(400, 'invalid_code'));
-    await tester.enterText(find.byKey(const Key('code')), 'AAAA-BBBB-CCCC');
-    await tapAndSettle(tester, find.text(it.verify));
-    expect(find.text(it.errInvalidCode), findsOneWidget);
-
-    auth.step('POST', '/api/auth/recovery', 'full', {'recoveryCodesLeft': 2});
-    await tester.enterText(find.byKey(const Key('code')), 'AAAA-BBBB-CCCC');
-    await tapAndSettle(tester, find.text(it.verify));
-    expect(find.text(it.recoveryCodesLeft(2)), findsOneWidget);
-    expect(find.byType(MapOverviewScreen), findsOneWidget);
-
-    await app.session.logout();
-    auth.stage = 'mfa_pending';
-    await app.session.load();
-    await settle(tester);
-    await tapAndSettle(tester, find.text(it.cancel));
-    expect(find.byType(LoginScreen), findsOneWidget);
-  });
-
-  testWidgets('passkey login: success, closed dialog, backend error', (tester) async {
-    final auth = AuthBackend();
-    final app = TestApp(auth.backend);
-    await app.start(tester);
-
-    auth.backend.on('POST', '/api/auth/passkey/options', (_) => Reply.error(429, 'rate_limited'));
-    await tapAndSettle(tester, find.text(it.loginPasskey));
+    auth.backend.on('POST', '/api/auth/oidc/exchange', (_) => Reply.error(429, 'rate_limited'));
+    await tapAndSettle(tester, find.byKey(const Key('login')));
     expect(find.text(it.errRateLimited), findsOneWidget);
 
-    auth.backend.on('POST', '/api/auth/passkey/options', (_) => {'challenge': 'c'});
-    app.passkeys.fail = true;
-    await tapAndSettle(tester, find.text(it.loginPasskey));
-    expect(find.text(it.passkeyNotCompleted), findsOneWidget);
-
-    app.passkeys.fail = false;
-    auth.step('POST', '/api/auth/passkey/verify', 'full');
-    await tapAndSettle(tester, find.text(it.loginPasskey));
-    expect(find.byType(MapOverviewScreen), findsOneWidget);
-  });
-
-  testWidgets('invite: password rules, then enrollment', (tester) async {
-    final auth = AuthBackend();
-    auth.backend.on('GET', '/api/auth/invites/abc', (_) => {'email': 'new@example.com', 'name': 'Nuovo', 'reset': false});
-    auth.step('POST', '/api/auth/invites/abc', 'enroll', {'token': 'x'});
-    auth.backend.on('POST', '/api/auth/enroll/start', (_) => {'secret': 'ABCDEFGHIJKLMNOP', 'uri': 'otpauth://totp/x'});
-    final app = TestApp(auth.backend);
-    await app.start(tester);
-    app.go(tester, '/invite/abc');
-    await settle(tester);
-    expect(find.text(it.welcome('Nuovo')), findsOneWidget);
-    expect(find.text(it.inviteHint('new@example.com')), findsOneWidget);
-
-    await tester.enterText(find.byKey(const Key('password')), 'short');
-    await tapAndSettle(tester, find.text(it.continueLabel));
-    expect(find.text(it.passwordTooShort), findsOneWidget);
-
-    await tester.enterText(find.byKey(const Key('password')), 'a long password');
-    await tester.enterText(find.byKey(const Key('confirm')), 'another password');
-    await tapAndSettle(tester, find.text(it.continueLabel));
-    expect(find.text(it.passwordsDiffer), findsOneWidget);
-
-    auth.backend.on('POST', '/api/auth/invites/abc', (_) => Reply.error(400, 'invalid_password'));
-    await tester.enterText(find.byKey(const Key('confirm')), 'a long password');
-    await tapAndSettle(tester, find.text(it.continueLabel));
-    expect(find.text(it.errInvalidPassword), findsOneWidget);
-
-    auth.step('POST', '/api/auth/invites/abc', 'enroll', {'token': 'x'});
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-    expect(find.byType(EnrollScreen), findsOneWidget);
-    expect(find.text('ABCD EFGH IJKL MNOP'), findsOneWidget);
-  });
-
-  testWidgets('invalid invite and access reset', (tester) async {
-    final auth = AuthBackend();
-    auth.backend.on('GET', '/api/auth/invites/old', (_) => Reply.error(404, 'not_found'));
-    auth.backend.on('GET', '/api/auth/invites/reset', (_) => {'email': 'anna@example.com', 'name': 'Anna', 'reset': true});
-    final app = TestApp(auth.backend);
-    await app.start(tester);
-    app.go(tester, '/invite/old');
-    await settle(tester);
-    expect(find.text(it.inviteInvalid), findsOneWidget);
-    expect(find.text(it.errNotFound), findsOneWidget);
-    await tapAndSettle(tester, find.text(it.goToLogin));
-    expect(find.byType(LoginScreen), findsOneWidget);
-
-    app.go(tester, '/invite/reset');
-    await settle(tester);
-    expect(find.text(it.resetTitle), findsOneWidget);
-  });
-
-  testWidgets('enrollment: wrong code, expired setup, recovery codes, passkey', (tester) async {
-    final auth = AuthBackend('enroll');
-    var starts = 0;
-    auth.backend.on('POST', '/api/auth/enroll/start', (_) => {'secret': 'SECRET${starts++}', 'uri': 'otpauth://totp/x'});
-    final app = TestApp(auth.backend, web: false, token: 't');
-    await app.start(tester);
-    expect(find.text(it.enrollTitle), findsOneWidget);
-
-    await tapAndSettle(tester, find.text(it.copyKey));
-    expect(find.text(it.keyCopied), findsOneWidget);
-
-    auth.backend.on('POST', '/api/auth/enroll/confirm', (_) => Reply.error(400, 'invalid_code'));
-    await tester.enterText(find.byKey(const Key('code')), '111111');
-    await tapAndSettle(tester, find.text(it.activate));
-    expect(find.text(it.errInvalidCode), findsOneWidget);
-
-    auth.backend.on('POST', '/api/auth/enroll/confirm', (_) => Reply.error(400, 'enroll_expired'));
-    await tester.enterText(find.byKey(const Key('code')), '111111');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-    expect(starts, 2);
-
-    auth.step('POST', '/api/auth/enroll/confirm', 'full', {'recoveryCodes': ['AAAA-1111', 'BBBB-2222']});
-    await tester.enterText(find.byKey(const Key('code')), '222222');
-    await tapAndSettle(tester, find.text(it.activate));
-    expect(find.byType(RecoveryCodesScreen), findsOneWidget);
-    expect(find.text('AAAA-1111\nBBBB-2222'), findsOneWidget);
-
-    await tapAndSettle(tester, find.text(it.copy));
-    expect(find.text(it.codesCopied), findsOneWidget);
-    await tapAndSettle(tester, find.byType(CheckboxListTile));
-
-    auth.backend.on('POST', '/api/account/passkeys/options', (_) => Reply.error(403, 'step_up_required'));
-    await tapAndSettle(tester, find.text(it.createPasskey));
-    expect(find.text(it.errStepUp), findsOneWidget);
-
-    auth.backend.on('POST', '/api/account/passkeys/options', (_) => {'challenge': 'c'});
-    auth.backend.on('POST', '/api/account/passkeys', (_) => {'ok': true});
-    app.passkeys.fail = true;
-    await tapAndSettle(tester, find.text(it.createPasskey));
-    expect(find.text(it.passkeyNotCreated), findsOneWidget);
-
-    app.passkeys.fail = false;
-    await tapAndSettle(tester, find.text(it.createPasskey));
-    expect(auth.backend.lastBody('/api/account/passkeys')['name'], it.defaultPasskeyPhone);
-    expect(find.byType(MapOverviewScreen), findsOneWidget);
-  });
-
-  testWidgets('enrollment: later, failed setup, cancel', (tester) async {
-    final auth = AuthBackend('enroll');
-    auth.backend.on('POST', '/api/auth/enroll/start', (_) => {'secret': 'S', 'uri': 'otpauth://totp/x'});
-    auth.step('POST', '/api/auth/enroll/confirm', 'full', {'recoveryCodes': ['A']});
-    final app = TestApp(auth.backend);
-    await app.start(tester);
-    expect(find.text(it.copyKey), findsNothing);
-    await tester.enterText(find.byKey(const Key('code')), '222222');
-    await tapAndSettle(tester, find.text(it.activate));
-    await tapAndSettle(tester, find.byType(CheckboxListTile));
-    await tapAndSettle(tester, find.text(it.later));
-    expect(find.byType(MapOverviewScreen), findsOneWidget);
-
-    await app.session.logout();
-    auth.stage = 'enroll';
-    auth.backend.on('POST', '/api/auth/enroll/start', (_) => Reply.error(401, 'unauthorized'));
-    await app.session.load();
-    await settle(tester);
-    expect(find.text(it.sessionExpired), findsOneWidget);
-    await tapAndSettle(tester, find.text(it.loginAgain));
-    expect(find.byType(LoginScreen), findsOneWidget);
-
-    auth.stage = 'enroll';
-    auth.backend.on('POST', '/api/auth/enroll/start', (_) => {'secret': 'S', 'uri': 'otpauth://totp/x'});
-    await app.session.load();
-    await settle(tester);
-    await tapAndSettle(tester, find.text(it.cancel));
+    app.browser.answer = (_) => throw StateError('no browser');
+    await tapAndSettle(tester, find.byKey(const Key('login')));
+    expect(find.text(it.loginErrFailed), findsOneWidget);
     expect(find.byType(LoginScreen), findsOneWidget);
   });
 
-  testWidgets('an invite opened while the session loads: no login', (tester) async {
+  testWidgets('web: the page leaves, comes back with the code, a reload keeps the session', (tester) async {
     final auth = AuthBackend();
-    auth.backend.on('GET', '/api/auth/invites/abc', (_) => {'email': 'new@example.com', 'name': 'Nuovo', 'reset': false});
-    final app = TestApp(auth.backend);
-    await app.start(tester);
-    // The link opened in a new browser: the session isn't known yet
-    app.session.ready = false;
-    app.go(tester, '/invite/abc');
-    await settle(tester);
-    await app.session.load();
-    await settle(tester);
-    expect(find.text(it.inviteHint('new@example.com')), findsOneWidget);
-  });
-
-  testWidgets('a page asked before the login opens after it', (tester) async {
-    final auth = AuthBackend();
-    final app = TestApp(auth.backend);
-    await app.start(tester);
-    app.go(tester, '/notifications');
+    final browser = FakeLoginBrowser()..answer = (_) => null;
+    final first = TestApp(auth.backend, browser: browser);
+    await first.start(tester);
+    first.go(tester, '/notifications');
     await settle(tester);
     expect(find.byType(LoginScreen), findsOneWidget);
-    auth.step('POST', '/api/auth/passkey/verify', 'full');
-    auth.backend.on('POST', '/api/auth/passkey/options', (_) => {'challenge': 'c'});
-    await tapAndSettle(tester, find.text(it.loginPasskey));
-    expect(find.text(it.notificationsTitle), findsWidgets);
+    await tapAndSettle(tester, find.byKey(const Key('login')));
+    // Nothing to show: the page is leaving for the provider
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text(it.loginCancelled), findsNothing);
+    final start = browser.opened.single;
+    expect(start.queryParameters['target'], 'web');
+    expect(start.queryParameters['return'], '/notifications');
+    expect(start.queryParameters.containsKey('fresh'), isFalse);
+
+    // The app starts again on the return address: the verifier was kept by the tab
+    browser.pendingReturn = Uri.parse('https://tracking.test/?login_code=c1#/notifications');
+    // A new page: nothing of the previous app stays
+    await tester.pumpWidget(const SizedBox());
+    final second = TestApp(auth.backend, browser: browser);
+    await second.start(tester);
+    expect(auth.backend.lastBody('/api/auth/oidc/exchange')['client'], 'web');
+    expect(second.store.value, isNull);
+    expect(second.session.loggedIn, isTrue);
+    expect(find.byType(LoginScreen), findsNothing);
+
+    // Reload: the code is gone from the address, the cookie session is still there
+    await tester.pumpWidget(const SizedBox());
+    final third = TestApp(auth.backend, browser: browser);
+    await third.start(tester);
+    expect(auth.backend.calls('/api/auth/oidc/exchange'), hasLength(1));
+    expect(third.session.loggedIn, isTrue);
+    expect(third.session.loginError, isNull);
+  });
+
+  testWidgets('web: return with an error or without the verifier', (tester) async {
+    final auth = AuthBackend();
+    final browser = FakeLoginBrowser()..pendingReturn = Uri.parse('https://tracking.test/?login_error=disabled#/');
+    final app = TestApp(auth.backend, browser: browser);
+    await app.start(tester);
+    expect(find.text(it.loginErrDisabled), findsOneWidget);
+
+    // Another tab: the code comes without the verifier of this one
+    browser.pendingReturn = Uri.parse('https://tracking.test/?login_code=c1#/');
+    await tester.pumpWidget(const SizedBox());
+    final other = TestApp(auth.backend, browser: browser);
+    await other.start(tester);
+    expect(find.text(it.loginErrExpired), findsOneWidget);
+    expect(auth.backend.calls('/api/auth/oidc/exchange'), isEmpty);
+  });
+
+  test('texts of the failures', () {
+    for (final (code, text) in [
+      ('unauthorized', it.loginErrUnauthorized),
+      ('disabled', it.loginErrDisabled),
+      ('expired', it.loginErrExpired),
+      ('unavailable', it.loginErrUnavailable),
+      ('cancelled', it.loginCancelled),
+      ('failed', it.loginErrFailed),
+      ('other', it.loginErrFailed),
+    ]) {
+      expect(loginErrorText(it, code), text);
+    }
+  });
+
+  test('return address cleaned, verifier and challenge', () {
+    expect(withoutLoginReturn(Uri.parse('https://t.test/app/?login_code=a&x=1&x=2&login_error=b#/devices/1?tab=2')).toString(),
+        'https://t.test/app/?x=1&x=2#/devices/1?tab=2');
+    expect(withoutLoginReturn(Uri.parse('https://t.test/?login_code=a')).toString(), 'https://t.test/');
+    expect(withoutLoginReturn(Uri.parse('http://localhost:4000/?a=b%20c')).toString(), 'http://localhost:4000/?a=b+c');
+    final verifier = newVerifier();
+    expect(verifier, hasLength(43));
+    expect(verifier, isNot(newVerifier()));
+    // RFC 7636, appendix B
+    expect(challengeOf('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
   });
 }

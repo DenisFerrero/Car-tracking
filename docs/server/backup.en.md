@@ -33,6 +33,10 @@ For SFTP the SSH key goes in `secrets/ssh/` (mounted read-only). **Keep `RESTIC_
 `CRYPTO_MASTER_KEY` in a password manager off the server**: without the first the repository
 can't be read, without the second the trackers no longer connect to the restored server.
 
+Behind homelab-edge the `offsite` profile stays off: the dumps of `volumes/backups` are copied
+off the server by the single restic job of homelab-edge (field `backup` of
+`edge/service.toml`), together with those of the other services.
+
 ## Automatic restore test
 
 A backup never restored is only a hope. Every week, on day `BACKUP_VERIFY_DAY` (1 Monday ... 7
@@ -53,7 +57,11 @@ database takes the same space as the one in use: keep it in mind on the disk.
 
 ## Restore
 
-Verified: dump and full restore with hypertables and aggregates.
+Verified: dump and full restore with hypertables and aggregates, compressed chunks and jobs of
+TimescaleDB too, with the dedicated account of the backend and not with the superuser
+([Database](install.md#database)): the database created again comes from `template1`, which
+already has extensions and grants, and the script starts the compression and retention jobs
+again at once (`start_background_workers()`). The dump loads only with the same TimescaleDB version it comes from.
 
 ```sh
 # Try on a separate database, without touching the one in use
@@ -65,3 +73,21 @@ docker compose start backend
 # From restic, on another server: get the files first
 docker compose run --rm --entrypoint restic offsite restore latest --target /backups/restored
 ```
+
+## Authelia and lldap
+
+In standalone mode the `edge-backup` service of the kit saves every night at
+`EDGE_BACKUP_HOUR` an archive `edge-YYYYMMDD-HHMMSS.tar.gz` in `edge/backups/`
+(`EDGE_BACKUP_DIR`, kept `EDGE_BACKUP_KEEP_DAYS` days) with users, groups and passwords of
+lldap, passkeys and sessions of Authelia and the secrets of the kit (the one of the
+`car-tracking` client included). The `offsite` service copies it with the dumps; the archive
+holds secrets: off the server only encrypted, as restic does.
+
+```sh
+docker compose exec edge-backup sh /scripts/backup.sh now               # archive now
+bash edge/restore.sh edge/backups/edge-<date>.tar.gz            # restore (moves the current data, doesn't delete it)
+```
+
+Behind homelab-edge, Authelia and lldap are saved by the homelab-edge backup. The platform
+accounts stay in the database: after a restore of lldap the users with the same email are
+linked again by themselves at their first login.

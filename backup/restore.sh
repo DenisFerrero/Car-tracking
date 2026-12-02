@@ -23,10 +23,21 @@ fi
 psql_db () { psql -h "$PGHOST" -U "$POSTGRES_USER" -v ON_ERROR_STOP=1 -q "$@"; }
 
 echo "Restoring $file into $target"
+# The dedicated account of the database (database/init.sh, or homelab-edge), not a superuser
 psql_db -d postgres -c "DROP DATABASE IF EXISTS \"$target\" WITH (FORCE)"
-psql_db -d postgres -c "CREATE DATABASE \"$target\""
-psql_db -d "$target" -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()" > /dev/null
-pg_restore -h "$PGHOST" -U "$POSTGRES_USER" -d "$target" --no-owner "$file"
-psql_db -d "$target" -c "SELECT timescaledb_post_restore()" > /dev/null
+# From template1: extensions and grants already there; closed to the other accounts at once
+psql_db -d postgres -c "CREATE DATABASE \"$target\"" -c "REVOKE ALL ON DATABASE \"$target\" FROM PUBLIC"
+# timescaledb_pre_restore() and _post_restore() without their stop and restart of the background
+# workers, which only a superuser can do: timescaledb.restoring (granted to the account) for the
+# connections of pg_restore, then start_background_workers() for the jobs of the database
+# (compression, retention): the launcher of TimescaleDB doesn't start them for a new database
+psql_db -d "$target" -c "ALTER DATABASE \"$target\" SET timescaledb.restoring = 'on'"
+# Everything but the extensions (owned by the superuser, already in the database)
+list=$(mktemp)
+pg_restore --list "$file" | grep -vE ' EXTENSION - | COMMENT - EXTENSION |FUNCTION pg_stat_statements_reset' > "$list"
+pg_restore -h "$PGHOST" -U "$POSTGRES_USER" -d "$target" --no-owner -L "$list" "$file"
+rm -f "$list"
+psql_db -d "$target" -c "ALTER DATABASE \"$target\" RESET timescaledb.restoring"
+psql_db -d "$target" -c "SELECT _timescaledb_functions.start_background_workers()" > /dev/null
 psql_db -d "$target" -t -c "SELECT 'users: ' || count(*) FROM users" -c "SELECT 'positions: ' || count(*) FROM positions"
 echo "Done"

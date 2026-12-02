@@ -2,16 +2,15 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.ts";
 import type { Sql } from "../db.ts";
 import { hashToken, randomToken } from "../auth/secrets.ts";
-import { ApiError, forbidden, unauthorized } from "./errors.ts";
+import { forbidden, unauthorized } from "./errors.ts";
 
-// Sessions: opaque random tokens, stored hashed. The browser keeps the token in an
-// HttpOnly cookie (not readable by scripts), the Android app in the encrypted storage and
-// sends it as a bearer token.
-//
-// Stages: 'mfa_pending' (password verified, TOTP required), 'enroll' (password verified,
-// TOTP to configure: the 2FA is mandatory), 'full'.
+// Sessions: opaque random tokens, stored hashed, created after a login with OpenID Connect
+// (routes/auth.ts). The browser keeps the token in an HttpOnly cookie (not readable by
+// scripts), the Android app in the encrypted storage and sends it as a bearer token.
+// A session ends when the last login at the provider is older than OIDC_REAUTH_DAYS.
 
-export type Stage = "mfa_pending" | "enroll" | "full";
+// The stages 'mfa_pending' and 'enroll' of the old local login are no longer created
+export type Stage = "full";
 export type Client = "web" | "app";
 
 export interface AuthUser {
@@ -36,7 +35,7 @@ declare module "fastify" {
 		auth: Auth | null;
 	}
 	interface FastifyContextConfig {
-		// Stage required by the route, 'full' when missing; 'none' for public routes
+		// Session required by the route: "full" (default) or "none" for public routes
 		auth?: Stage | "none";
 	}
 }
@@ -48,10 +47,9 @@ const LIFETIME = {
 	web: { idle: 7 * 86400e3, max: 30 * 86400e3 },
 	app: { idle: 30 * 86400e3, max: 180 * 86400e3 }
 };
-const PENDING_LIFETIME = 10 * 60e3;
 const RENEW_EVERY = 5 * 60e3;
 
-// Password changes and new passkeys require an authentication younger than this
+// Deleting the account requires a login at the provider younger than this
 export const RECENT_AUTH = 15 * 60e3;
 
 interface SessionRow {
@@ -61,12 +59,13 @@ interface SessionRow {
 	is_admin: boolean;
 	locale: string | null;
 	disabled: boolean;
-	stage: Stage;
+	stage: string;
 	client: Client;
 	created_at: Date;
 	last_seen_at: Date;
 	authenticated_at: Date;
 	expires_at: Date;
+	identity_checked_at: Date | null;
 }
 
 export class Sessions {
@@ -78,22 +77,14 @@ export class Sessions {
 		this.#config = config;
 	}
 
-	async create (request: FastifyRequest, reply: FastifyReply, userId: number, stage: Stage, client: Client): Promise<string> {
+	async create (request: FastifyRequest, reply: FastifyReply, userId: number, client: Client): Promise<string> {
 		const token = randomToken();
-		const now = Date.now();
-		const expires = new Date(now + (stage === "full" ? LIFETIME[client].idle : PENDING_LIFETIME));
+		const expires = new Date(Date.now() + LIFETIME[client].idle);
 		await this.#sql`
 			INSERT INTO sessions (token_hash, user_id, client, stage, user_agent, ip, expires_at)
-			VALUES (${hashToken(token)}, ${userId}, ${client}, ${stage}, ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires})`;
+			VALUES (${hashToken(token)}, ${userId}, ${client}, 'full', ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires})`;
 		if (client === "web") this.#setCookie(reply, token, expires);
 		return token;
-	}
-
-	/** Moves the current session to a new stage with a new token (no session fixation) */
-	async upgrade (request: FastifyRequest, reply: FastifyReply, stage: Stage): Promise<string> {
-		const auth = request.auth!;
-		await this.#sql`DELETE FROM sessions WHERE token_hash = ${auth.tokenHash}`;
-		return this.create(request, reply, auth.user.id, stage, auth.client);
 	}
 
 	async destroy (request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -131,18 +122,21 @@ export class Sessions {
 		const tokenHash = hashToken(found.token);
 		const [row] = await this.#sql<SessionRow[]>`
 			SELECT s.user_id, u.email, u.name, u.is_admin, u.locale, u.disabled, s.stage, s.client, s.created_at,
-				s.last_seen_at, s.authenticated_at, s.expires_at
+				s.last_seen_at, s.authenticated_at, s.expires_at, u.identity_checked_at
 			FROM sessions s JOIN users u ON u.id = s.user_id
 			WHERE s.token_hash = ${tokenHash}`;
 		const now = Date.now();
-		if (!row || row.disabled || row.expires_at.getTime() <= now) {
+		// Sessions of the old local login (other stages, no login at the provider yet) end too
+		const reauth = this.#config.OIDC_REAUTH_DAYS * 86400e3;
+		if (!row || row.disabled || row.expires_at.getTime() <= now || row.stage !== "full" ||
+			!row.identity_checked_at || now - row.identity_checked_at.getTime() > reauth) {
 			if (found.viaCookie) reply.clearCookie(COOKIE, { path: "/" });
 			return null;
 		}
 		// A cookie session can't be used with a bearer header and vice versa
 		if ((row.client === "web") !== found.viaCookie) return null;
 
-		if (row.stage === "full" && now - row.last_seen_at.getTime() > RENEW_EVERY) {
+		if (now - row.last_seen_at.getTime() > RENEW_EVERY) {
 			const lifetime = LIFETIME[row.client];
 			const expires = new Date(Math.min(now + lifetime.idle, row.created_at.getTime() + lifetime.max));
 			await this.#sql`UPDATE sessions SET last_seen_at = now(), expires_at = ${expires}, ip = ${request.ip} WHERE token_hash = ${tokenHash}`;
@@ -151,16 +145,13 @@ export class Sessions {
 
 		return {
 			user: { id: row.user_id, email: row.email, name: row.name, isAdmin: row.is_admin, locale: row.locale },
-			stage: row.stage,
+			stage: "full",
 			client: row.client,
 			tokenHash,
 			authenticatedAt: row.authenticated_at
 		};
 	}
 
-	async markAuthenticated (tokenHash: Buffer): Promise<void> {
-		await this.#sql`UPDATE sessions SET authenticated_at = now() WHERE token_hash = ${tokenHash}`;
-	}
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -186,9 +177,6 @@ export function registerAuth (app: FastifyInstance, sessions: Sessions, config: 
 		request.auth = await sessions.resolve(request, reply);
 		if (required === "none") return;
 		if (!request.auth) throw unauthorized();
-		if (request.auth.stage !== required) {
-			throw new ApiError(401, `stage_${request.auth.stage}`, "Complete the authentication");
-		}
 	});
 }
 
