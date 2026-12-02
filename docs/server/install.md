@@ -130,63 +130,13 @@ I dump di TimescaleDB si caricano solo con la stessa versione dell'estensione: l
 servizio `backup` (`timescale/timescaledb:2.32.2-pg17`), la CI e i test usano la stessa versione
 del database di homelab-edge (`timescaledb-ha:pg17.12-ts2.32.2`).
 
-### Passare a homelab-edge
+### Aggiornare dalla versione con il kit
 
-Fino alla versione con il kit in `edge/`, car-tracking poteva avviare da solo Traefik,
-Authelia, lldap, TimescaleDB, Watchtower e la copia `offsite` (modalità standalone). Utenti,
-password, passkey e dati passano a homelab-edge senza ricrearli (guida di homelab-edge
-*Migrazione dei progetti*, «Da un progetto con il kit copiato»).
-
-**Già dietro homelab-edge** (`EDGE_EXTERNAL=true`, `DATABASE_EXTERNAL=true`): `git pull` (o la
-nuova immagine), poi nel `.env` togli le variabili che non ci sono più in `.env.example`
-(`COMPOSE_PROFILES`, `EDGE_*`, `DATABASE_EXTERNAL`…) e `docker compose up -d`.
-
-**Standalone**:
-
-1. **Prima di aggiornare**, con la versione attuale ancora avviata: dump del database e
-   archivio di Authelia e lldap, poi spegnimento (i dati restano nelle cartelle):
-
-    ```sh
-    docker compose run --rm backup now                        # dump in volumes/backups/daily
-    docker compose run --rm edge-backup now                   # edge/backups/edge-<data>.tar.gz
-    docker compose --profile standalone --profile autoupdate --profile offsite down
-    ```
-
-    Il dump si carica solo con TimescaleDB 2.32.2: un'installazione ancora con il superutente
-    come account del backend o con una TimescaleDB più vecchia passa prima alla versione
-    precedente di car-tracking e segue lì *Passare all'account dedicato*.
-
-2. homelab-edge accanto a car-tracking come in [Avvio](#3-avvio), con gli stessi
-   `BASE_DOMAIN`, `AUTH_HOST`, `USERS_HOST` e `LDAP_BASE_DN` (se non era impostato:
-   `dc=homelab,dc=local`). Le passkey sono legate al dominio di `AUTH_HOST`. Su un
-   homelab-edge nuovo, senza utenti, prima di `kit/setup.sh` ripristina l'accesso (con utenti di
-   altri servizi il ripristino li sostituirebbe: segui la sua guida di migrazione, gli utenti si
-   ricreano in lldap con la stessa email):
-
-    ```sh
-    kit/restore.sh /srv/car-tracking/workspace/car-tracking/edge/backups/edge-<data>.tar.gz
-    kit/setup.sh
-    python3 database/database.py setup
-    ```
-
-3. In car-tracking: `git pull` (o la nuova immagine) e `.env` allineato a `.env.example` (via
-   modalità, variabili del kit, `POSTGRES_ADMIN_PASSWORD`, `WATCHTOWER_*`, `RESTIC_*`;
-   `POSTGRES_PASSWORD` quella di homelab-edge).
-4. Il dump nel database condiviso, con l'account dedicato, poi l'avvio:
-
-    ```sh
-    docker compose run --rm backup restore /backups/daily/<file>.dump --yes
-    docker compose up -d
-    ```
-
-Quando tutto funziona si cancellano `volumes/timescaledb`, `edge/data` e `edge/backups`. La copia
-fuori dal server la fa ora homelab-edge (sua guida *Copia dei backup fuori dal server*): il
-vecchio repository restic resta leggibile con la sua password.
-
-**Versioni con Traefik proprio** (profilo `traefik`, accesso con password e TOTP): dump del
-database come al passo 1, poi i passi 2–4 senza `kit/restore.sh`; gli utenti si creano in lldap
-con la stessa email dei loro account: vedi
-[Passare da password e TOTP ad Authelia](access.md#passare-da-password-e-totp-ad-authelia).
+Fino alla versione con il kit in `edge/` car-tracking poteva avviare da solo accesso, database,
+Watchtower e copia `offsite`; ora sono sempre di homelab-edge. Su un server già dietro
+homelab-edge (`EDGE_EXTERNAL=true`, `DATABASE_EXTERNAL=true`): `git pull` (o la nuova immagine),
+poi nel `.env` togli le variabili che non ci sono più in `.env.example` (`COMPOSE_PROFILES`,
+`EDGE_*`, `DATABASE_EXTERNAL`…) e `docker compose up -d`.
 
 ### Dopo l'avvio
 
