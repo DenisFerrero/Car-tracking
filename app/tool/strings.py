@@ -715,8 +715,6 @@ S = {
   "backups": ("Backup del database", "Database backups"),
   "backupLast": ("Ultimo: {time} · {size}", "Last: {time} · {size}"),
   "backupFiles": ("{n, plural, =1{1 copia} other{{n} copie}}, {size} in totale", "{n, plural, =1{1 copy} other{{n} copies}}, {size} in total"),
-  "backupOffsite": ("Copia fuori dal server: {time}", "Copy off the server: {time}"),
-  "backupNoOffsite": ("Nessuna copia fuori dal server", "No copy off the server"),
   "backupStale": ("Nessun backup riuscito nelle ultime 26 ore", "No successful backup in the last 26 hours"),
   "backupVerifyOk": ("Prova di ripristino riuscita: {time}", "Restore test passed: {time}"),
   "backupVerifyFailed": ("Prova di ripristino FALLITA: {time}", "Restore test FAILED: {time}"),

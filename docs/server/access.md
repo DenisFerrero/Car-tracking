@@ -2,8 +2,8 @@
 
 L'accesso al web e all'app passa da **Authelia** con gli utenti di **lldap**, gli stessi degli
 altri servizi di casa: un solo login, password e passkey gestite in un posto solo. Traefik,
-Authelia e lldap vengono dal kit di homelab-edge copiato in `edge/`
-(vedi [Installazione](install.md) per le due modalità). Restano fuori da Authelia, come prima,
+Authelia e lldap sono quelli di **homelab-edge**, comuni a tutti i servizi del server (vedi
+[Installazione](install.md#3-avvio)). Restano fuori da Authelia, come prima,
 i tracker (`/tracker`), i [link temporanei](../app/features.md) alla posizione, le notifiche
 push e l'invio delle posizioni dei telefoni.
 
@@ -79,15 +79,15 @@ l'accesso comune*).
 | :--- | :--- |
 | `OIDC_ISSUER` | Indirizzo di Authelia, `https://AUTH_HOST` (impostato da `docker-compose.yml`) |
 | `OIDC_CLIENT_ID` | Client del servizio, `car-tracking` |
-| `OIDC_CLIENT_SECRET_FILE` | File con il segreto del client, generato dal kit (`edge/data/prod/secrets/oidc_client_car_tracking`; dietro homelab-edge quello del suo kit) |
+| `OIDC_CLIENT_SECRET_FILE` | File con il segreto del client, generato da `kit/setup.sh` di homelab-edge (predefinito `<HOMELAB_EDGE_DIR>/kit/data/prod/secrets/oidc_client_car_tracking`) |
 | `OIDC_ACCESS_GROUP`, `OIDC_ADMIN_GROUP` | Gruppi di accesso e di amministrazione |
 | `OIDC_REAUTH_DAYS` | Giorni dopo i quali serve un nuovo accesso ad Authelia (1-180, 30) |
 | `USERS_HOST` | Pagina di lldap, linkata dall'amministrazione |
 
 Il servizio è dichiarato in `edge/service.toml` (gruppi, indirizzo di ritorno
-`https://CAR_TRACKING_HOST/api/auth/oidc/callback`, criterio `two_factor`, PKCE): il kit ne
-ricava la configurazione di Authelia. Dietro homelab-edge lo stesso file si include nel suo
-`services.toml`.
+`https://CAR_TRACKING_HOST/api/auth/oidc/callback`, criterio `two_factor`, PKCE), che il
+`services.toml` di homelab-edge legge con `optional_include`: `kit/setup.sh` ne ricava la
+configurazione di Authelia e i gruppi di lldap.
 
 ## Accessi rifiutati
 

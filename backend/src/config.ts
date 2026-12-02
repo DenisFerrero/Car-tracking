@@ -21,7 +21,7 @@ const schema = z.object({
 	// browser requests, address of the web app and of the login callback
 	PUBLIC_URL: z.string().url().transform(value => value.replace(/\/+$/, "")),
 
-	// Login with OpenID Connect (Authelia of homelab-edge or of the kit in edge/): issuer,
+	// Login with OpenID Connect (Authelia of homelab-edge): issuer,
 	// client id and secret (file mounted read-only, or the value), groups of the users and of
 	// the administrators (read at every login). The callback is PUBLIC_URL/api/auth/oidc/callback
 	OIDC_ISSUER: z.string().url().transform(value => value.replace(/\/+$/, "")),

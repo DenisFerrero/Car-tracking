@@ -44,10 +44,10 @@ OpenStreetMap maps, no Google token.
 | `app/` | Flutter app, Android and web |
 | `hardware/` | Bill of materials of the power board, owner key fob |
 | `docs/` | This documentation (GitHub Pages) |
-| `docker-compose.yml`, `edge/`, `backup/` | Production stack; `edge/` is the homelab-edge kit (Traefik, Authelia, lldap) |
+| `docker-compose.yml`, `edge/`, `backup/` | Production stack, behind homelab-edge; `edge/service.toml` declares the service to Authelia and lldap |
 
-One application container plus the database: no separate broker or Redis. Traefik, Authelia
-and lldap are those of the kit, on this server or shared with homelab-edge.
+One application container plus the database: no separate broker or Redis. Traefik, Authelia,
+lldap and the database are those of homelab-edge, shared with the other services.
 
 ## Where to start
 

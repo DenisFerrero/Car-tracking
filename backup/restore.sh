@@ -7,7 +7,7 @@
 # The backend must run with the same CRYPTO_MASTER_KEY of the backup (tracker keys, TOTP).
 set -eu
 
-: "${PGHOST:=timescaledb}"
+: "${PGHOST:=homelab-db}"
 file=${1:-}
 target=${RESTORE_DB:-$POSTGRES_DB}
 if [ ! -f "$file" ]; then
@@ -23,7 +23,7 @@ fi
 psql_db () { psql -h "$PGHOST" -U "$POSTGRES_USER" -v ON_ERROR_STOP=1 -q "$@"; }
 
 echo "Restoring $file into $target"
-# The dedicated account of the database (database/init.sh, or homelab-edge), not a superuser
+# The dedicated account of the database (databases.toml of homelab-edge), not a superuser
 psql_db -d postgres -c "DROP DATABASE IF EXISTS \"$target\" WITH (FORCE)"
 # From template1: extensions and grants already there; closed to the other accounts at once
 psql_db -d postgres -c "CREATE DATABASE \"$target\"" -c "REVOKE ALL ON DATABASE \"$target\" FROM PUBLIC"

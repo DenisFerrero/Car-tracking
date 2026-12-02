@@ -1,57 +1,22 @@
-# Car Tracking: TimescaleDB + backend (API, realtime, tracker gateway, web app).
-# Exposure, login and database (docs/server/install.md), two modes with the same labels:
-#   standalone          COMPOSE_PROFILES=standalone, EDGE_EXTERNAL=false: edge/setup.sh, then
-#                       docker compose up -d (Traefik, Authelia, lldap and their backup of the
-#                       homelab-edge kit in edge/, and the TimescaleDB of this file start here)
-#   behind homelab-edge COMPOSE_PROFILES=, EDGE_EXTERNAL=true, DATABASE_EXTERNAL=true: network
-#                       "edge" and login of homelab-edge (edge/service.toml included in its
-#                       services.toml), database car_tracking on its shared PostgreSQL
-# The backend and the backups use the dedicated account POSTGRES_USER, owner of the database
-# and nothing else; the superuser "postgres" only prepares the standalone database.
-#   Only port 443 must be reachable from Internet (forwarded by the router): the certificate
-#   comes from the TLS-ALPN challenge on 443, port 80 only redirects to HTTPS.
-# Users: in lldap, groups car-tracking (access) and car-tracking-admin (administrators).
-# Backups: service "backup" (daily dump in ./volumes/backups), copy off the server with the
-# profile "offsite" (restic). See backup/ and the documentation.
-# Updates from the releases: BACKEND_IMAGE=ghcr.io/<owner>/<repository>:<major> in .env, then
-#   docker compose pull backend && docker compose up -d     (by hand)
-#   COMPOSE_PROFILES=standalone,autoupdate in .env          (Watchtower, every night)
-#   behind homelab-edge: its single Watchtower updates the backend (no profile autoupdate here)
+# Car Tracking: backend (API, realtime, tracker gateway, web app) and its daily backups, behind
+# homelab-edge (docs/server/install.md). homelab-edge, cloned next to this repository on the
+# server (e.g. /srv/homelab-edge and /srv/car-tracking/workspace/car-tracking), provides:
+#   - Traefik (HTTPS, network "edge") and the login (Authelia + lldap): edge/service.toml is read
+#     by its services.toml (optional_include), which creates the client and the groups
+#     car-tracking (access) and car-tracking-admin (administrators);
+#   - the shared PostgreSQL with TimescaleDB (network "homelab-db"): database car_tracking, used
+#     by the backend and the backups with the dedicated account POSTGRES_USER, owner of the
+#     database and nothing else (never a superuser);
+#   - Watchtower (updates of the containers with the label below) and the encrypted copy of the
+#     dumps off the server (field "backup" of edge/service.toml).
+# Backups: service "backup" (daily dump in ./volumes/backups). See backup/ and the documentation.
+# Updates from the releases: BACKEND_IMAGE=ghcr.io/<owner>/<repository>:<major> in .env; then
+# the Watchtower of homelab-edge pulls them every night, or by hand:
+#   docker compose pull backend && docker compose up -d
 
 name: car-tracking
 
-include:
-  - edge/compose.edge.yml
-
 services:
-  # Standalone only: behind homelab-edge the database is on its shared PostgreSQL
-  timescaledb:
-    image: timescale/timescaledb:2.32.2-pg17
-    profiles: [standalone]
-    # Statistics of the queries for the slow queries of the platform log
-    command: postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
-    environment:
-      # Superuser, used only by database/init.sh at the first start
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-}
-      # Database and dedicated account of the backend (database/init.sh)
-      APP_DB: ${POSTGRES_DB:-car_tracking}
-      APP_USER: ${POSTGRES_USER:-car_tracking}
-      APP_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      # No telemetry to Timescale
-      TIMESCALEDB_TELEMETRY: "off"
-    volumes:
-      - ./volumes/timescaledb:/var/lib/postgresql/data
-      - ./database/init.sh:/docker-entrypoint-initdb.d/100_app_account.sh:ro
-    networks:
-      - db
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d $${APP_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   backend:
     # Built here by default; from the registry with BACKEND_IMAGE (release images)
     build:
@@ -59,12 +24,12 @@ services:
       dockerfile: backend/Dockerfile
     image: ${BACKEND_IMAGE:-car-tracking-backend}
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-car_tracking}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-timescaledb}:5432/${POSTGRES_DB:-car_tracking}
+      DATABASE_URL: postgres://${POSTGRES_USER:-car_tracking}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@${POSTGRES_HOST:-homelab-db}:5432/${POSTGRES_DB:-car_tracking}
       CRYPTO_MASTER_KEY: ${CRYPTO_MASTER_KEY:?CRYPTO_MASTER_KEY is required}
       PUBLIC_URL: https://${DOMAIN:?DOMAIN is required}
       APP_NAME: ${APP_NAME:-Car Tracking}
-      # Login with OpenID Connect: Authelia reached on its public address (inside the network
-      # "edge" it leads to Traefik), secret of the client from the kit
+      # Login with OpenID Connect: Authelia of homelab-edge reached on its public address (inside
+      # the network "edge" it leads to Traefik), secret of the client generated by homelab-edge
       OIDC_ISSUER: https://${AUTH_HOST:-auth.${BASE_DOMAIN:?BASE_DOMAIN is required}}
       OIDC_CLIENT_SECRET_FILE: /run/oidc/client_secret
       OIDC_ACCESS_GROUP: ${OIDC_ACCESS_GROUP:-car-tracking}
@@ -98,21 +63,17 @@ services:
       # Optional Firebase service account (FCM_SERVICE_ACCOUNT_FILE=/run/secrets/fcm.json)
       - ./secrets:/run/secrets:ro
       - ./volumes/backups:/backups:ro
-      # Secret of the OpenID Connect client: from the kit here (standalone) or from homelab-edge
-      - ${OIDC_CLIENT_SECRET_FILE:-./edge/data/prod/secrets/oidc_client_car_tracking}:/run/oidc/client_secret:ro
+      # Secret of the OpenID Connect client, generated by kit/setup.sh of homelab-edge
+      # (HOMELAB_EDGE_DIR relative to this folder)
+      - ${OIDC_CLIENT_SECRET_FILE:-${HOMELAB_EDGE_DIR:-../../../homelab-edge}/kit/data/prod/secrets/oidc_client_car_tracking}:/run/oidc/client_secret:ro
     networks:
       - db
       - edge
-    depends_on:
-      # Not started behind homelab-edge (profile standalone): its database is already running
-      timescaledb:
-        condition: service_healthy
-        required: false
     restart: unless-stopped
     labels:
-      # The only container Watchtower updates: database and backups stay as they are
+      # The only container the Watchtower of homelab-edge updates: the backups stay as they are
       - com.centurylinklabs.watchtower.enable=true
-      # Traefik of the kit or of homelab-edge: TLS modern@file (TLS 1.2+ with the ECDHE-AES-GCM
+      # Traefik of homelab-edge: TLS modern@file (TLS 1.2+ with the ECDHE-AES-GCM
       # ciphers of the A7670 modem and of mbedTLS), no read timeout on websecure (WebSockets of
       # the trackers), idle connections closed after 3 minutes
       - traefik.enable=true
@@ -137,12 +98,12 @@ services:
       - traefik.http.middlewares.ct-tracker-ratelimit.ratelimit.burst=20
       - traefik.http.services.car-tracking.loadbalancer.server.port=4000
 
-  # Daily dump with the pg_dump of the same image as the database
+  # Daily dump with the pg_dump of the same TimescaleDB version as the shared database
   backup:
     image: timescale/timescaledb:2.32.2-pg17
     entrypoint: ["sh", "/scripts/backup.sh"]
     environment:
-      PGHOST: ${POSTGRES_HOST:-timescaledb}
+      PGHOST: ${POSTGRES_HOST:-homelab-db}
       POSTGRES_DB: ${POSTGRES_DB:-car_tracking}
       POSTGRES_USER: ${POSTGRES_USER:-car_tracking}
       PGPASSWORD: ${POSTGRES_PASSWORD}
@@ -157,10 +118,6 @@ services:
       - ./volumes/backups:/backups
     networks:
       - db
-    depends_on:
-      timescaledb:
-        condition: service_healthy
-        required: false
     restart: unless-stopped
     healthcheck:
       # Unhealthy when the last good dump is older than 26 hours
@@ -168,64 +125,13 @@ services:
       interval: 30m
       start_period: 10m
 
-  # Nightly update of the backend from BACKEND_IMAGE, after the backup (BACKUP_TIME 03:30):
-  # pulls the tag, recreates the container (the migrations run at its start), removes the
-  # old image. Only the containers with the label above.
-  watchtower:
-    profiles: [autoupdate]
-    image: nickfedor/watchtower:1.24.0
-    environment:
-      TZ: ${TIMEZONE:-Europe/Rome}
-      WATCHTOWER_LABEL_ENABLE: "true"
-      WATCHTOWER_CLEANUP: "true"
-      WATCHTOWER_INCLUDE_RESTARTING: "true"
-      # Seconds minutes hours day month weekday
-      WATCHTOWER_SCHEDULE: ${WATCHTOWER_SCHEDULE:-0 0 4 * * *}
-      # Optional report of the updates (shoutrrr URL: telegram://, ntfy://, smtp://...)
-      WATCHTOWER_NOTIFICATION_URL: ${WATCHTOWER_NOTIFICATION_URL:-}
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    restart: unless-stopped
-
-  # Encrypted copy of the dumps off the server (restic): RESTIC_REPOSITORY, RESTIC_PASSWORD
-  offsite:
-    profiles: [offsite]
-    image: restic/restic:0.19.1
-    entrypoint: ["sh", "/scripts/offsite.sh"]
-    hostname: car-tracking
-    environment:
-      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
-      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
-      TZ: ${TIMEZONE:-Europe/Rome}
-      OFFSITE_TIME: ${OFFSITE_TIME:-04:30}
-      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
-      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
-      BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-6}
-      # S3 / Backblaze B2 credentials when the repository needs them
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
-      B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
-    volumes:
-      - ./backup:/scripts:ro
-      - ./volumes/backups:/backups
-      # Archives of Authelia and lldap (standalone: EDGE_BACKUP_DIR of the kit)
-      - ./edge/backups:/edge-backups:ro
-      - ./volumes/restic-cache:/root/.cache/restic
-      # SFTP repository: key and known_hosts of the destination
-      - ./secrets/ssh:/root/.ssh:ro
-    # The off-site destination is on Internet: own network, not the one shared with the
-    # services of the server
-    networks:
-      - outbound
-    restart: unless-stopped
-
-# The network "edge" is declared by edge/compose.edge.yml (external with EDGE_EXTERNAL=true)
+# Networks of homelab-edge, which must be already running
 networks:
-  # Database not reachable from the proxy. Behind homelab-edge the network of its shared
-  # PostgreSQL: DATABASE_EXTERNAL=true, DATABASE_NETWORK=homelab-db
+  # Traefik (and Authelia, lldap)
+  edge:
+    name: edge
+    external: true
+  # Its shared PostgreSQL (internal, no Internet, not reachable from the proxy)
   db:
-    name: ${DATABASE_NETWORK:-car-tracking_db}
-    external: ${DATABASE_EXTERNAL:-false}
-    internal: true
-  outbound:
+    name: ${DATABASE_NETWORK:-homelab-db}
+    external: true

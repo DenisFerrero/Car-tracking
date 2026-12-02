@@ -4106,18 +4106,6 @@ abstract class AppLocalizations {
   /// **'{n, plural, =1{1 copia} other{{n} copie}}, {size} in totale'**
   String backupFiles(int n, String size);
 
-  /// No description provided for @backupOffsite.
-  ///
-  /// In it, this message translates to:
-  /// **'Copia fuori dal server: {time}'**
-  String backupOffsite(String time);
-
-  /// No description provided for @backupNoOffsite.
-  ///
-  /// In it, this message translates to:
-  /// **'Nessuna copia fuori dal server'**
-  String get backupNoOffsite;
-
   /// No description provided for @backupStale.
   ///
   /// In it, this message translates to:

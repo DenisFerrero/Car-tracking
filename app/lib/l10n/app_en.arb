@@ -668,8 +668,6 @@
   "backups": "Database backups",
   "backupLast": "Last: {time} · {size}",
   "backupFiles": "{n, plural, =1{1 copy} other{{n} copies}}, {size} in total",
-  "backupOffsite": "Copy off the server: {time}",
-  "backupNoOffsite": "No copy off the server",
   "backupStale": "No successful backup in the last 26 hours",
   "backupVerifyOk": "Restore test passed: {time}",
   "backupVerifyFailed": "Restore test FAILED: {time}",

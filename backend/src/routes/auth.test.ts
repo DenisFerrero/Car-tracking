@@ -318,7 +318,7 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.ok(mario.identityCheckedAt);
 		assert.equal((await h.api("GET", "/api/admin/backup", { token: user.token })).status, 403);
 		assert.deepEqual((await h.api("GET", "/api/admin/backup", { token: admin.token })).body,
-			{ configured: false, lastSuccess: null, lastOffsite: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0 });
+			{ configured: false, lastSuccess: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0 });
 		// Invites and access resets are gone; the role follows the groups
 		assert.equal((await h.api("POST", "/api/admin/invites", { token: admin.token, body: { email: "x@example.com", name: "X" } })).status, 404);
 		assert.equal((await h.api("PATCH", `/api/admin/users/${user.id}`, { token: admin.token, body: { isAdmin: true } })).status, 400);

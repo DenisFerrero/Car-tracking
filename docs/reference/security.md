@@ -53,7 +53,7 @@
   per 30 minuti chi manda 10 HELLO non validi.
 - **Database**: backend e backup con un account dedicato, proprietario del solo database
   dell'applicazione, non superutente e unico a poterlo aprire (anche sul database condiviso di
-  homelab-edge); il superutente serve solo a crearlo ([Database](../server/install.md#database)).
+  homelab-edge); il superutente di homelab-edge serve solo a crearlo ([Database](../server/install.md#database)).
   Hypertable TimescaleDB compresse dopo 7 giorni, retention
   `RETENTION_DAYS` (`PHONE_RETENTION_DAYS` per le posizioni personali dei telefoni). Le hypertable (`positions`, `traffic`) non hanno chiave esterna verso
   `devices`: la creazione di un nuovo chunk aggiungerebbe il trigger della chiave

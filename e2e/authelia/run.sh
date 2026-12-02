@@ -1,11 +1,12 @@
 #!/bin/sh
-# Login with the real Authelia of development (edge/dev.sh: lldap, Authelia on
-# https://127.0.0.1:9091, users amministratore / bea / ospite with password DEV_PASSWORD) in
+# Login with the real Authelia of development (kit/dev.sh of homelab-edge, cloned next to the
+# car-tracking folder or in HOMELAB_EDGE_DIR: lldap, Authelia on https://127.0.0.1:9091, users
+# amministratore / bea / ospite with password DEV_PASSWORD) in
 # the Chrome installed on the PC (Playwright, channel "chrome"). Manual run, not in the CI:
 # a TimescaleDB on port 55433, the backend on http://localhost:4000 serving the web app of a
 # local flutter build (app/build/web: cd app && flutter build web --no-web-resources-cdn).
 # The database and the backend are removed at the end; Authelia keeps running (docker
-# compose -f docker-compose.dev.yml --profile standalone down). From the repository root:
+# compose -f <homelab-edge>/docker-compose.dev.yml stop). From the repository root:
 #   sh e2e/authelia/run.sh                     AUTHELIA_GREP=<title> for some tests only
 set -eu
 
@@ -16,11 +17,13 @@ command -v cygpath > /dev/null && ROOT=$(cygpath -m "$ROOT")
 DB=ct-authelia-db
 DB_PORT=55433
 WEB=${AUTHELIA_WEB:-app/build/web}
-SECRETS=$ROOT/edge/data/dev/secrets
+EDGE=${HOMELAB_EDGE_DIR:-$ROOT/../../../homelab-edge}
+SECRETS=$EDGE/kit/data/dev/secrets
 
 [ -f "$WEB/index.html" ] || { echo "No web app in $WEB: cd app && flutter build web --no-web-resources-cdn" >&2; exit 1; }
 
-EDGE_SERVICES=edge/service.toml bash edge/dev.sh
+[ -f "$EDGE/kit/dev.sh" ] || { echo "homelab-edge not found in $EDGE: clone it next to the car-tracking folder or set HOMELAB_EDGE_DIR" >&2; exit 1; }
+bash "$EDGE/kit/dev.sh"
 
 BACKEND=
 cleanup () {
