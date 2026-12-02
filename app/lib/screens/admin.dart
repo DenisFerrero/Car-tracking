@@ -184,7 +184,6 @@ class _BackupCard extends StatelessWidget {
     final stale = backup['stale'] == true || verifyStale;
     final latest = backup['latest'] as Map<String, dynamic>?;
     final last = backup['lastSuccess'] as String?;
-    final offsite = backup['lastOffsite'] as String?;
     String time(String value) => formatDayTime(DateTime.parse(value).toLocal());
     return Card(
       key: const Key('backupCard'),
@@ -196,7 +195,6 @@ class _BackupCard extends StatelessWidget {
           if (backup['stale'] == true) l.backupStale,
           if (last != null) l.backupLast(time(last), latest == null ? '-' : formatBytes(latest['size'] as num)),
           l.backupFiles(backup['files'] as int, formatBytes(backup['totalBytes'] as num)),
-          offsite == null ? l.backupNoOffsite : l.backupOffsite(time(offsite)),
           // Weekly restore of the newest dump into a separate database
           if (verify == null)
             l.backupNoVerify

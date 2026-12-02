@@ -36,27 +36,19 @@ configurazione) va letto nelle note di rilascio e applicato a mano.
 
 ## Aggiornamento automatico con Watchtower
 
-Il profilo `autoupdate` aggiunge [Watchtower](https://github.com/nicholas-fedor/watchtower)
-(il fork mantenuto: il progetto originale `containrrr/watchtower` è archiviato da dicembre
-2025):
+Il backend lo aggiorna l'unico [Watchtower](https://github.com/nicholas-fedor/watchtower) di
+homelab-edge (il fork mantenuto: il progetto originale `containrrr/watchtower` è archiviato da
+dicembre 2025), comune a tutti i servizi del server: car-tracking non ne ha uno suo, che
+aggiornerebbe lo stesso container una seconda volta. Basta `BACKEND_IMAGE` nel `.env`.
 
-```sh
-# .env: COMPOSE_PROFILES=standalone,autoupdate
-docker compose up -d
-```
-
-Dietro homelab-edge il profilo `autoupdate` resta spento: il backend lo aggiorna l'unico
-Watchtower di homelab-edge, che ricrea tutti i container con l'etichetta
-`com.centurylinklabs.watchtower.enable` del server (ogni notte alle 4:00, `UPDATES_SCHEDULE` nel
-suo `.env`). Due Watchtower aggiornerebbero lo stesso container due volte.
-
-- Ogni notte alle 4:00 (`WATCHTOWER_SCHEDULE`, formato cron con i secondi) controlla il tag di
+- Ogni notte alle 4:00 (`UPDATES_SCHEDULE` nel `.env` di homelab-edge, formato cron con i
+  secondi) controlla il tag di
   `BACKEND_IMAGE`; se è cambiato scarica la nuova immagine, ricrea **solo il backend** (unico
   container con l'etichetta `com.centurylinklabs.watchtower.enable`) e cancella la vecchia.
 - L'orario viene dopo il backup giornaliero delle 3:30 (`BACKUP_TIME`): c'è sempre un dump del
   database precedente all'aggiornamento.
 - Le migrazioni del database girano all'avvio del nuovo container.
-- `WATCHTOWER_NOTIFICATION_URL` (formato [shoutrrr](https://shoutrrr.nickfedor.com/):
+- `UPDATES_NOTIFICATION_URL` di homelab-edge (formato [shoutrrr](https://shoutrrr.nickfedor.com/):
   `telegram://`, `ntfy://`, `smtp://`...) manda un resoconto di ogni aggiornamento.
 
 ### Valutazione

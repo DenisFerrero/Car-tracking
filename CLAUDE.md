@@ -27,8 +27,8 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
 - **zod validation on every call** (body, query, params, WebSocket messages), strict schemas.
 - Migrations in `backend/migrations/NNN_name.sql`, applied at startup.
 - The backend and the backups run as a **dedicated database account**, not a superuser
-  (`database/init.sh` standalone, `databases.toml` of homelab-edge on its shared PostgreSQL):
-  migrations must not need a superuser. A new extension that isn't trusted goes in both files.
+  (`databases.toml` of homelab-edge on its shared PostgreSQL): migrations must not need a
+  superuser. A new extension that isn't trusted goes in `databases.toml` of homelab-edge.
   TimescaleDB image: same version in `docker-compose.yml`, CI, e2e and homelab-edge (dumps move
   between them only with the same version).
 - **Migrations are additive**: they must upgrade a populated production database without

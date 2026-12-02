@@ -25,8 +25,8 @@ La documentazione completa è pubblicata su GitHub Pages dalla cartella [`docs/`
 
 | Sezione | Contenuto |
 | :--- | :--- |
-| [Installazione del server](docs/server/install.md) | Variabili d'ambiente, esposizione con una sola porta (Traefik), avvio da solo o dietro homelab-edge, [accesso con Authelia](docs/server/access.md) |
-| [Aggiornamenti](docs/server/updates.md) | Immagine delle release su GHCR, aggiornamento automatico con Watchtower, ritorno alla versione precedente |
+| [Installazione del server](docs/server/install.md) | Variabili d'ambiente, esposizione con una sola porta (Traefik), avvio dietro homelab-edge, [accesso con Authelia](docs/server/access.md) |
+| [Aggiornamenti](docs/server/updates.md) | Immagine delle release su GHCR, aggiornamento automatico con il Watchtower di homelab-edge, ritorno alla versione precedente |
 | [Backup](docs/server/backup.md) | Backup giornalieri, copia cifrata fuori dal server, ripristino |
 | [Log della piattaforma](docs/server/logs.md) | Errori, avvisi, richieste e query lente conservati 30 giorni, consultabili dagli amministratori |
 | [App](docs/app/index.md) | Installazione Android, store alternativi, aggiornamenti, [funzioni](docs/app/features.md) |
@@ -39,9 +39,11 @@ La documentazione completa è pubblicata su GitHub Pages dalla cartella [`docs/`
 
 ## Avvio rapido
 
+Con homelab-edge già installato accanto a questa cartella (Traefik, Authelia, lldap, database:
+vedi [Installazione del server](docs/server/install.md#3-avvio)):
+
 ```sh
 cp .env.example .env        # e sostituisci tutti i valori
-bash edge/setup.sh          # Traefik, Authelia e lldap del kit, primo amministratore
 docker compose up -d --build
 ```
 
@@ -54,6 +56,6 @@ docker compose up -d --build
 | `app/` | App Flutter Android e web |
 | `hardware/` | Distinta della scheda di alimentazione, portachiavi del proprietario |
 | `docs/`, `mkdocs.yml` | Documentazione (GitHub Pages) |
-| `docker-compose.yml`, `edge/`, `backup/` | Stack di produzione; `edge/` è il kit di homelab-edge (Traefik, Authelia, lldap) |
+| `docker-compose.yml`, `edge/`, `backup/` | Stack di produzione, dietro homelab-edge; `edge/service.toml` dichiara il servizio ad Authelia e lldap |
 
 Le regole per chi contribuisce (anche con assistenti AI) sono in [`CLAUDE.md`](CLAUDE.md).

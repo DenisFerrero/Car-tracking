@@ -7,13 +7,15 @@ The backend needs **Node.js 24** (`engines`, LTS). With another local version us
 # Database
 docker run -d --name ct-db -p 5432:5432 -e POSTGRES_PASSWORD=dev timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
 
-# Authelia, lldap and Mailpit for development (kit in edge/): https://127.0.0.1:9091, users
-# amministratore / bea / ospite with password travelplanner-dev, email on http://localhost:8026
-EDGE_SERVICES=edge/service.toml bash edge/dev.sh
+# Authelia, lldap and Mailpit for development (homelab-edge cloned next to the car-tracking
+# folder): https://127.0.0.1:9091, users amministratore / bea / ospite with password
+# travelplanner-dev, email on http://localhost:8026
+bash ../../../homelab-edge/kit/dev.sh
 
 # Backend (reads ../.env: DATABASE_URL, CRYPTO_MASTER_KEY, PUBLIC_URL=http://localhost:4000,
-# OIDC_ISSUER=https://127.0.0.1:9091, OIDC_CA_FILE=../edge/data/dev/secrets/tls.crt,
-# OIDC_CLIENT_SECRET_FILE=../edge/data/dev/secrets/oidc_client_car_tracking)
+# OIDC_ISSUER=https://127.0.0.1:9091,
+# OIDC_CA_FILE=../../../../homelab-edge/kit/data/dev/secrets/tls.crt,
+# OIDC_CLIENT_SECRET_FILE=../../../../homelab-edge/kit/data/dev/secrets/oidc_client_car_tracking)
 cd backend && npm ci
 npm run dev
 
@@ -26,7 +28,8 @@ The return address registered in the development Authelia is
 (`flutter build web --no-web-resources-cdn` and `WEB_ROOT=../app/build/web`, then http://localhost:4000). With an
 `http://` `PUBLIC_URL` cookies aren't `Secure`. Authelia uses a self-signed certificate: the
 backend accepts it only with `OIDC_CA_FILE`, which is refused in production. The same
-development Authelia (same cookie on 127.0.0.1) serves the other projects of the kit too:
+development Authelia (same cookie on 127.0.0.1) serves the other projects of homelab-edge too
+(its `services.toml` reads `edge/service.toml` with `optional_include`):
 `DEV_POLICY=two_factor` to try the passkeys.
 
 ## Database migrations
@@ -127,7 +130,8 @@ texts read from `app/lib/l10n/app_it.arb`. Screenshots and traces of the failed 
 ### Login with the real Authelia
 
 `e2e/authelia/run.sh` (by hand, not in the CI) tries the login with the development Authelia in
-the Chrome installed on the PC (Playwright, `channel: "chrome"`): it starts `edge/dev.sh`, a
+the Chrome installed on the PC (Playwright, `channel: "chrome"`): it starts `kit/dev.sh` of
+homelab-edge (next to the car-tracking folder or in `HOMELAB_EDGE_DIR`), a
 TimescaleDB on port 55433 and the backend on http://localhost:4000 with the web app of
 `app/build/web`. Scenarios: user of the group (`bea`) not administrator and page reloaded,
 administrator from the `car-tracking-admin` group, user without the group (`ospite`) refused,

@@ -6,7 +6,7 @@
 #
 # The backend image (web app included) goes to the GitHub Container Registry as
 # ghcr.io/<owner>/<repository>:X.Y.Z, X.Y, X and latest, for amd64 and arm64 (Raspberry Pi):
-# a server with Watchtower (docker compose profile "autoupdate") updates itself.
+# a server updates itself with the Watchtower of homelab-edge.
 #
 # Secrets of the repository (Settings > Secrets and variables > Actions):
 #   ANDROID_KEYSTORE_BASE64   base64 of the release keystore (.jks), always the same one:

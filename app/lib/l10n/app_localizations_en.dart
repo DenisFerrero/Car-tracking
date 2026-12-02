@@ -2460,14 +2460,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String backupOffsite(String time) {
-    return 'Copy off the server: $time';
-  }
-
-  @override
-  String get backupNoOffsite => 'No copy off the server';
-
-  @override
   String get backupStale => 'No successful backup in the last 26 hours';
 
   @override

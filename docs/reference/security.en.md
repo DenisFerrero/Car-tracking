@@ -52,7 +52,7 @@
   30 minutes whoever sends 10 invalid HELLOs.
 - **Database**: backend and backups with a dedicated account, owner of the database of the
   application only, not a superuser and the only one that can open it (on the shared database
-  of homelab-edge too); the superuser only creates it ([Database](../server/install.md#database)).
+  of homelab-edge); its superuser only creates it ([Database](../server/install.md#database)).
   TimescaleDB hypertables compressed after 7 days, retention `RETENTION_DAYS`
   (`PHONE_RETENTION_DAYS` for the personal positions of phones). The hypertables
   (`positions`, `traffic`) have no foreign key to `devices`: creating a new chunk would add the

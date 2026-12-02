@@ -10,7 +10,7 @@
 # after the dump, and after a dump when the last test is older than 8 days, the newest dump
 # is restored into a separate database (<POSTGRES_DB>_verify, then dropped) and checked:
 # same migrations and hypertables as the database in use, at least one user.
-# Copies off the server: service "offsite" (restic) or any sync of ./volumes/backups.
+# Copies off the server: the restic job of homelab-edge (field "backup" of edge/service.toml).
 set -eu
 
 : "${BACKUP_TIME:=03:30}"
@@ -18,7 +18,7 @@ set -eu
 : "${BACKUP_KEEP_WEEKLY:=4}"
 : "${BACKUP_KEEP_MONTHLY:=6}"
 : "${BACKUP_VERIFY_DAY:=7}"
-: "${PGHOST:=timescaledb}"
+: "${PGHOST:=homelab-db}"
 DIR=/backups
 
 mkdir -p "$DIR/daily" "$DIR/weekly" "$DIR/monthly"

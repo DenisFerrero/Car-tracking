@@ -2,6 +2,9 @@
 
 Requisiti: un server Linux con Docker e Docker Compose (amd64 o arm64, anche un Raspberry Pi
 4/5), un dominio e, per i tracker, la porta 443 raggiungibile da Internet, inoltrata dal router al server.
+Sul server serve **homelab-edge** (ingresso HTTPS, accesso con Authelia e lldap, database
+condiviso, aggiornamenti e copia dei backup fuori dal server per tutti i servizi): vedi
+[Avvio](#3-avvio).
 
 ## 1. Variabili d'ambiente
 
@@ -11,13 +14,11 @@ Copia `.env.example` in `.env` e sostituisci **tutti** i valori (valori casuali:
 | Variabile | Significato |
 | :--- | :--- |
 | `DOMAIN` | Dominio pubblico, es. *tracking.mydomain.com*: web app, tracker e indirizzo di ritorno dell'accesso registrato in Authelia |
-| `COMPOSE_PROFILES`, `EDGE_EXTERNAL` | Modalità: `standalone` e `false` con Traefik, Authelia, lldap e TimescaleDB su questo server; vuoto e `true` dietro homelab-edge (vedi sotto) |
-| `BASE_DOMAIN`, `AUTH_HOST`, `USERS_HOST` | Dominio del cookie di Authelia, pagina di accesso e gestione utenti (lldap) |
-| `ACME_EMAIL`, `SMTP_*`, `FIRST_ADMIN_*`, `EDGE_BACKUP_*` | Kit: avvisi di Let's Encrypt, email di Authelia (codici per le passkey, password dimenticata), primo amministratore, backup di Authelia e lldap |
+| `HOMELAB_EDGE_DIR` | Cartella di homelab-edge, relativa a questa (predefinita `../../../homelab-edge`) |
+| `AUTH_HOST`, `USERS_HOST` | Pagina di accesso (Authelia) e gestione utenti (lldap): gli stessi del `.env` di homelab-edge |
 | `OIDC_*` | [Accesso con Authelia](access.md#impostazioni): gruppi, nuovo accesso ogni `OIDC_REAUTH_DAYS` giorni, segreto del client |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database e [account dedicato](#database) di backend e backup, raggiungibile solo dalla rete interna `db` |
-| `POSTGRES_ADMIN_PASSWORD` | Solo standalone: superutente `postgres` del database, usato solo al primo avvio |
-| `POSTGRES_HOST`, `DATABASE_EXTERNAL`, `DATABASE_NETWORK` | Dietro homelab-edge: `homelab-db`, `true`, `homelab-db` (il suo database condiviso) |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database e [account dedicato](#database) di backend e backup nel database condiviso di homelab-edge |
+| `POSTGRES_HOST`, `DATABASE_NETWORK` | Host e rete interna del database condiviso (predefiniti `homelab-db`) |
 | `CRYPTO_MASTER_KEY` | Segreto (min 32 caratteri) da cui derivano le chiavi e i codici di abbinamento dei tracker. Se cambia, i tracker vanno riprogrammati: **fanne un backup** |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Conservazione dei dati, piano dati della SIM (grafico del traffico), avviso di tracker non raggiungibile |
 | `PHONE_RETENTION_DAYS` | Conservazione delle posizioni personali dei telefoni (default 30), più breve di quella dei veicoli |
@@ -51,15 +52,11 @@ openssl rand -hex 32      # 64 caratteri esadecimali
 
 | Variabile | Come ottenerla |
 | :--- | :--- |
-| `POSTGRES_PASSWORD` | `openssl rand -hex 32`. Finisce dentro `DATABASE_URL`: evita `/`, `+`, `=` (quindi niente base64). Cambiarla dopo il primo avvio richiede anche `ALTER USER` nel database |
-| `POSTGRES_ADMIN_PASSWORD` | `openssl rand -hex 32` (solo standalone). Diversa da `POSTGRES_PASSWORD`: nessun servizio la usa |
+| `POSTGRES_PASSWORD` | La genera homelab-edge (`database/data/secrets/db_car_tracking` lì), esadecimale: finisce dentro `DATABASE_URL` |
 | `CRYPTO_MASTER_KEY` | `openssl rand -hex 32`. **Non cambiarla mai**: da essa derivano le chiavi dei tracker |
-| `RESTIC_PASSWORD` | `openssl rand -hex 32` (solo con il profilo `offsite`). Senza di essa la copia fuori dal server non si legge |
-| `ACME_EMAIL` | Un tuo indirizzo: Let's Encrypt lo usa per gli avvisi di scadenza |
-| Segreti di Authelia e lldap, segreto del client | Li genera `edge/setup.sh` in `edge/data/prod/secrets/` (fuori da git) la prima volta e poi li riusa |
+| Segreto del client di Authelia | Lo genera `kit/setup.sh` di homelab-edge in `kit/data/prod/secrets/oidc_client_car_tracking`; il backend lo legge da lì |
 | `GITHUB_REPO` | `proprietario/nome` del repository con le release (es. `mionome/car-tracking`) |
 | `GITHUB_TOKEN` | Facoltativo: *Settings → Developer settings → Fine-grained tokens*, accesso *Public repositories (read-only)*, nessun permesso aggiuntivo; con un repository privato *Contents: read* su quel repository |
-| `AWS_*` / `B2_*` | Chiavi del bucket per `offsite`: utente IAM con accesso al solo bucket (S3) o *Application Key* limitata al bucket (Backblaze B2) |
 | `FCM_SERVICE_ACCOUNT_FILE` | Facoltativo: console Firebase → *Impostazioni progetto → Account di servizio → Genera nuova chiave privata*, salva il JSON in `secrets/fcm.json` |
 
 I segreti della pipeline di GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
@@ -76,7 +73,7 @@ tracker, che si collega in `wss://<dominio>/tracker`.
 2. Sul router inoltra **solo la porta TCP 443** all'IP del server. La porta 80 serve solo al
    reindirizzamento verso HTTPS e può restare chiusa.
 3. Traefik ottiene i certificati Let's Encrypt con la sfida **TLS-ALPN** sulla 443 e li
-   rinnova da solo. TLS 1.2+ con le sole suite ECDHE GCM/ChaCha20 (`modern@file` del kit) e
+   rinnova da solo. TLS 1.2+ con le sole suite ECDHE GCM/ChaCha20 (`modern@file` di homelab-edge) e
    nessun timeout di lettura: vanno bene ai modem dei tracker (A7670, mbedTLS dell'ESP32), che
    tengono la connessione aperta.
 
@@ -86,37 +83,28 @@ limitano le richieste per indirizzo.
 
 ## 3. Avvio
 
-Traefik, Authelia e lldap vengono dal **kit di homelab-edge** copiato in `edge/`; le etichette
-di Traefik del backend sono le stesse nelle due modalità (rete `edge`).
+Traefik, Authelia, lldap, il database e gli aggiornamenti sono di **homelab-edge**, comune a
+tutti i servizi del server (Travel Planner, Immich…). Sta nel suo repository, accanto a
+car-tracking: `/srv/homelab-edge` e `/srv/car-tracking/workspace/car-tracking` (la cartella che
+il suo `services.toml` legge con `optional_include`; homelab-edge altrove: `HOMELAB_EDGE_DIR`).
 
-### Da solo (standalone)
+1. homelab-edge installato come nella sua guida (*Installazione*): nel suo `.env`
+   `CAR_TRACKING_HOST` (lo stesso valore di `DOMAIN`), poi `kit/setup.sh` (client
+   `car-tracking` di Authelia, gruppi `car-tracking` e `car-tracking-admin` in lldap, primo
+   amministratore in tutti i gruppi) e `python3 database/database.py setup` (database
+   `car_tracking`, vedi [Database](#database)).
+   Se homelab-edge c'è già per altri servizi basta aggiungere `CAR_TRACKING_HOST` e rilanciare i
+   due comandi.
+2. Nel `.env` di car-tracking: `AUTH_HOST` e `USERS_HOST` come in homelab-edge e
+   `POSTGRES_PASSWORD` con la password generata da homelab-edge.
+3. Avvio:
 
-Il server non ha homelab-edge: il kit gira qui (`COMPOSE_PROFILES=standalone`,
-`EDGE_EXTERNAL=false`, `EDGE_SERVICES=edge/service.toml`).
+    ```sh
+    docker compose up -d --build
+    ```
 
-```sh
-bash edge/setup.sh          # segreti, configurazione di Authelia, gruppi e primo amministratore in lldap
-docker compose up -d --build
-```
-
-`setup.sh` crea i gruppi `car-tracking` e `car-tracking-admin` e, con `FIRST_ADMIN_USER` e
-`FIRST_ADMIN_EMAIL`, il primo amministratore (chiede la sua password). Va rilanciato dopo ogni
-modifica a `edge/service.toml` o alle variabili del kit: segreti, utenti e passkey restano.
-
-### Dietro homelab-edge
-
-Sul server c'è già homelab-edge (Traefik, Authelia, lldap per tutti i servizi):
-
-1. nel `.env`: `COMPOSE_PROFILES=` (vuoto), `EDGE_EXTERNAL=true` e
-   `OIDC_CLIENT_SECRET_FILE` con il segreto generato dal kit di homelab-edge
-   (`<homelab-edge>/kit/data/prod/secrets/oidc_client_car_tracking`);
-2. nel `services.toml` di homelab-edge includi `edge/service.toml` di questo repository e
-   imposta `CAR_TRACKING_HOST` nel suo `.env`, poi lancia il suo `kit/setup.sh`;
-3. database `car_tracking` sul PostgreSQL condiviso di homelab-edge (vedi [Database](#database)):
-   `POSTGRES_HOST=homelab-db`, `DATABASE_EXTERNAL=true`, `DATABASE_NETWORK=homelab-db` e
-   `POSTGRES_PASSWORD` con la password generata da homelab-edge;
-4. `docker compose up -d --build`: il backend si aggancia alle reti esterne `edge` e
-   `homelab-db`.
+    Il backend si aggancia alle reti esterne `edge` e `homelab-db` e legge il segreto del client
+    da `<homelab-edge>/kit/data/prod/secrets/oidc_client_car_tracking`.
 
 Il monitoraggio di homelab-edge controlla ogni minuto `/healthz` del backend (campo `health` di
 `edge/service.toml`, `python3 monitoring/monitor.py setup` di homelab-edge): se non risponde
@@ -125,63 +113,80 @@ scrive ai membri di `car-tracking-admin` in lldap. Scrive anche quando un contai
 
 ### Database
 
-Backend e backup entrano sempre con un **account dedicato** (`POSTGRES_USER`, predefinito
+Backend e backup entrano con un **account dedicato** (`POSTGRES_USER`, predefinito
 `car_tracking`): proprietario del solo database `POSTGRES_DB`, non superutente, nessun altro
-account del server può aprire quel database. Il superutente `postgres` non lo usa nessun
-servizio.
+account del server può aprire quel database. Il superutente non lo usa nessun servizio di
+car-tracking.
 
-- **Standalone**: al primo avvio con `volumes/timescaledb` vuoto l'immagine crea il superutente
-  con `POSTGRES_ADMIN_PASSWORD` e lancia `database/init.sh`: account dedicato con
-  `POSTGRES_PASSWORD`, database di sua proprietà chiuso agli altri account, estensioni
-  `timescaledb`, `citext` e `pg_stat_statements` (questa la può creare solo il superutente; il
-  backend può azzerarne le statistiche per le [query lente](logs.md)). Le stesse estensioni e
-  gli stessi permessi vanno in `template1`, con la scrittura nel catalogo di TimescaleDB e
-  l'impostazione `timescaledb.restoring`: così [ripristino e prova settimanale](backup.md)
-  ricreano il database senza superutente. Dopo un aggiornamento dell'immagine si rilancia:
-  `docker compose exec timescaledb sh /docker-entrypoint-initdb.d/100_app_account.sh`.
-- **Dietro homelab-edge**: database e account li crea homelab-edge nel suo PostgreSQL condiviso
-  (`timescaledb-ha`, stessa versione di TimescaleDB dell'immagine standalone), che ospita anche
-  Travel Planner con il suo account. In homelab-edge `databases.toml` dichiara `car_tracking`
-  (`recreate = true`), `python3 database/database.py setup` lo prepara e la password è in
-  `database/data/secrets/db_car_tracking`. Con `COMPOSE_PROFILES` vuoto la TimescaleDB di
-  questo compose non parte.
+Database e account li crea homelab-edge nel suo PostgreSQL condiviso (`timescaledb-ha`), che
+ospita anche Travel Planner con il suo account. In homelab-edge `databases.toml` dichiara
+`car_tracking` con le estensioni `timescaledb`, `citext` e `pg_stat_statements` (il backend può
+azzerarne le statistiche per le [query lente](logs.md)) e `recreate = true`: così
+[ripristino e prova settimanale](backup.md) ricreano il database senza superutente.
+`python3 database/database.py setup` lo prepara e la password è in
+`database/data/secrets/db_car_tracking`.
 
-I dump di TimescaleDB si caricano solo con la stessa versione dell'estensione: tra standalone e
-homelab-edge la versione è la stessa (`timescale/timescaledb:2.32.2-pg17` e
-`timescaledb-ha:pg17.12-ts2.32.2`).
+I dump di TimescaleDB si caricano solo con la stessa versione dell'estensione: l'immagine del
+servizio `backup` (`timescale/timescaledb:2.32.2-pg17`), la CI e i test usano la stessa versione
+del database di homelab-edge (`timescaledb-ha:pg17.12-ts2.32.2`).
 
-### Passare all'account dedicato
+### Passare a homelab-edge
 
-Le installazioni precedenti usano come account del backend il superutente creato
-dall'immagine (`POSTGRES_USER`), che non si può declassare: si passa con un dump e un
-ripristino, che porta anche TimescaleDB alla versione nuova.
+Fino alla versione con il kit in `edge/`, car-tracking poteva avviare da solo Traefik,
+Authelia, lldap, TimescaleDB, Watchtower e la copia `offsite` (modalità standalone). Utenti,
+password, passkey e dati passano a homelab-edge senza ricrearli (guida di homelab-edge
+*Migrazione dei progetti*, «Da un progetto con il kit copiato»).
 
-```sh
-docker compose run --rm backup now                      # copia di sicurezza con la versione attuale
-git pull                                                # o la nuova immagine delle release
-# .env: POSTGRES_ADMIN_PASSWORD; ancora COMPOSE_PROFILES=standalone, niente POSTGRES_HOST
-docker compose stop backend backup
-docker compose up -d timescaledb                        # immagine nuova, dati di prima
-docker compose exec timescaledb psql -X -U car_tracking -d car_tracking -c "ALTER EXTENSION timescaledb UPDATE"
-docker compose run --rm backup now                      # dump con TimescaleDB 2.32.2
-docker compose down
-sudo mv volumes/timescaledb volumes/timescaledb.prima   # i dati di prima restano qui
-```
+**Già dietro homelab-edge** (`EDGE_EXTERNAL=true`, `DATABASE_EXTERNAL=true`): `git pull` (o la
+nuova immagine), poi nel `.env` togli le variabili che non ci sono più in `.env.example`
+(`COMPOSE_PROFILES`, `EDGE_*`, `DATABASE_EXTERNAL`…) e `docker compose up -d`.
 
-Poi il database nuovo:
+**Standalone**:
 
-- standalone: `docker compose up -d timescaledb` (lo prepara `database/init.sh`);
-- dietro homelab-edge: `python3 database/database.py setup` in homelab-edge, poi nel `.env`
-  `COMPOSE_PROFILES=` vuoto, `EDGE_EXTERNAL=true` e le variabili del database (vedi sopra).
+1. **Prima di aggiornare**, con la versione attuale ancora avviata: dump del database e
+   archivio di Authelia e lldap, poi spegnimento (i dati restano nelle cartelle):
 
-E il ripristino del dump appena fatto, con l'account dedicato:
+    ```sh
+    docker compose run --rm backup now                        # dump in volumes/backups/daily
+    docker compose run --rm edge-backup now                   # edge/backups/edge-<data>.tar.gz
+    docker compose --profile standalone --profile autoupdate --profile offsite down
+    ```
 
-```sh
-docker compose run --rm backup restore /backups/daily/<file>.dump --yes
-docker compose up -d
-```
+    Il dump si carica solo con TimescaleDB 2.32.2: un'installazione ancora con il superutente
+    come account del backend o con una TimescaleDB più vecchia passa prima alla versione
+    precedente di car-tracking e segue lì *Passare all'account dedicato*.
 
-`volumes/timescaledb.prima` si cancella quando tutto funziona.
+2. homelab-edge accanto a car-tracking come in [Avvio](#3-avvio), con gli stessi
+   `BASE_DOMAIN`, `AUTH_HOST`, `USERS_HOST` e `LDAP_BASE_DN` (se non era impostato:
+   `dc=homelab,dc=local`). Le passkey sono legate al dominio di `AUTH_HOST`. Su un
+   homelab-edge nuovo, senza utenti, prima di `kit/setup.sh` ripristina l'accesso (con utenti di
+   altri servizi il ripristino li sostituirebbe: segui la sua guida di migrazione, gli utenti si
+   ricreano in lldap con la stessa email):
+
+    ```sh
+    kit/restore.sh /srv/car-tracking/workspace/car-tracking/edge/backups/edge-<data>.tar.gz
+    kit/setup.sh
+    python3 database/database.py setup
+    ```
+
+3. In car-tracking: `git pull` (o la nuova immagine) e `.env` allineato a `.env.example` (via
+   modalità, variabili del kit, `POSTGRES_ADMIN_PASSWORD`, `WATCHTOWER_*`, `RESTIC_*`;
+   `POSTGRES_PASSWORD` quella di homelab-edge).
+4. Il dump nel database condiviso, con l'account dedicato, poi l'avvio:
+
+    ```sh
+    docker compose run --rm backup restore /backups/daily/<file>.dump --yes
+    docker compose up -d
+    ```
+
+Quando tutto funziona si cancellano `volumes/timescaledb`, `edge/data` e `edge/backups`. La copia
+fuori dal server la fa ora homelab-edge (sua guida *Copia dei backup fuori dal server*): il
+vecchio repository restic resta leggibile con la sua password.
+
+**Versioni con Traefik proprio** (profilo `traefik`, accesso con password e TOTP): dump del
+database come al passo 1, poi i passi 2–4 senza `kit/restore.sh`; gli utenti si creano in lldap
+con la stessa email dei loro account: vedi
+[Passare da password e TOTP ad Authelia](access.md#passare-da-password-e-totp-ad-authelia).
 
 ### Dopo l'avvio
 
@@ -198,21 +203,6 @@ riavvio o in avvio) anche le chiamate alle API rispondono `503` con `Retry-After
 mostra *Servizio momentaneamente non disponibile*; il backend si ricollega da solo appena il
 database torna, senza riavvii.
 
-### Aggiornare da una versione con Traefik proprio
-
-Le versioni precedenti avevano il profilo `traefik` e la rete `car-tracking_edge`. Per passare
-al kit senza chiedere di nuovo i certificati:
-
-```sh
-docker compose --profile traefik down
-mkdir -p edge/data/prod/letsencrypt && cp volumes/letsencrypt/acme.json edge/data/prod/letsencrypt/
-# .env: variabili nuove di .env.example (kit e OIDC_*), poi
-bash edge/setup.sh && docker compose up -d --build
-```
-
-Gli utenti si creano in lldap con la stessa email dei loro account: vedi
-[Passare da password e TOTP ad Authelia](access.md#passare-da-password-e-totp-ad-authelia).
-
 ## 4. Utenti e accesso
 
 - Nessuna registrazione pubblica: gli utenti si creano in **lldap** (`https://USERS_HOST`) e
@@ -220,7 +210,8 @@ Gli utenti si creano in lldap con la stessa email dei loro account: vedi
   Dettagli in [Accesso con Authelia](access.md).
 - Accesso su Authelia con password e **passkey** (impronta/volto, anche sincronizzate su
   Google/Apple) o app di autenticazione: il secondo fattore è obbligatorio.
-- Password dimenticata: *Reimposta la password* sulla pagina di Authelia (serve `SMTP_*`).
+- Password dimenticata: *Reimposta la password* sulla pagina di Authelia (email da `SMTP_*` di
+  homelab-edge).
 - Ogni utente vede solo i propri dispositivi e quelli condivisi con lui. L'amministratore
   gestisce gli utenti ma non vede i loro dispositivi.
 - **Lingua**: italiano e inglese, scelta dal telefono o dal browser al primo accesso e salvata

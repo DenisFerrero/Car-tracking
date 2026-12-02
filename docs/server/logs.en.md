@@ -69,7 +69,7 @@ backend reads the statistics of the queries of its own database and resets them.
 
 The log is the table `platform_log` (hypertable): `time`, `kind` (`error`, `warning`,
 `slow_request`, `slow_query`), `source`, `message`, `count`, `duration_ms` (the longest one),
-`details` (JSON). Some examples (standalone: `docker compose exec timescaledb psql -U car_tracking`):
+`details` (JSON). Some examples (`docker compose exec backup sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`):
 
 ```sql
 -- Most frequent errors of the last 7 days

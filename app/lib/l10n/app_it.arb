@@ -1710,15 +1710,6 @@
       }
     }
   },
-  "backupOffsite": "Copia fuori dal server: {time}",
-  "@backupOffsite": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "backupNoOffsite": "Nessuna copia fuori dal server",
   "backupStale": "Nessun backup riuscito nelle ultime 26 ore",
   "backupVerifyOk": "Prova di ripristino riuscita: {time}",
   "@backupVerifyOk": {

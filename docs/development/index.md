@@ -7,13 +7,15 @@ usa il container `node:24`.
 # Database
 docker run -d --name ct-db -p 5432:5432 -e POSTGRES_PASSWORD=dev timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
 
-# Authelia, lldap e Mailpit di sviluppo (kit in edge/): https://127.0.0.1:9091, utenti
-# amministratore / bea / ospite con password travelplanner-dev, email su http://localhost:8026
-EDGE_SERVICES=edge/service.toml bash edge/dev.sh
+# Authelia, lldap e Mailpit di sviluppo (homelab-edge clonato accanto alla cartella di
+# car-tracking): https://127.0.0.1:9091, utenti amministratore / bea / ospite con password
+# travelplanner-dev, email su http://localhost:8026
+bash ../../../homelab-edge/kit/dev.sh
 
 # Backend (legge ../.env: DATABASE_URL, CRYPTO_MASTER_KEY, PUBLIC_URL=http://localhost:4000,
-# OIDC_ISSUER=https://127.0.0.1:9091, OIDC_CA_FILE=../edge/data/dev/secrets/tls.crt,
-# OIDC_CLIENT_SECRET_FILE=../edge/data/dev/secrets/oidc_client_car_tracking)
+# OIDC_ISSUER=https://127.0.0.1:9091,
+# OIDC_CA_FILE=../../../../homelab-edge/kit/data/dev/secrets/tls.crt,
+# OIDC_CLIENT_SECRET_FILE=../../../../homelab-edge/kit/data/dev/secrets/oidc_client_car_tracking)
 cd backend && npm ci
 npm run dev
 
@@ -27,7 +29,8 @@ backend (`flutter build web --no-web-resources-cdn` e `WEB_ROOT=../app/build/web
 Con `PUBLIC_URL` in `http://` i cookie non sono `Secure`. Authelia usa un certificato
 autofirmato: il backend lo accetta solo con `OIDC_CA_FILE`, che in produzione è rifiutato.
 Lo stesso Authelia di sviluppo (stesso cookie su 127.0.0.1) serve anche gli altri progetti
-del kit: `DEV_POLICY=two_factor` per provare le passkey.
+di homelab-edge (il suo `services.toml` legge `edge/service.toml` con `optional_include`):
+`DEV_POLICY=two_factor` per provare le passkey.
 
 ## Migrazioni del database
 
@@ -119,7 +122,8 @@ italiani letti da `app/lib/l10n/app_it.arb`. Screenshot e trace dei test falliti
 ### Accesso con Authelia vera
 
 `e2e/authelia/run.sh` (a mano, non nella CI) prova l'accesso con l'Authelia di sviluppo nel
-Chrome installato sul PC (Playwright, `channel: "chrome"`): avvia `edge/dev.sh`, un
+Chrome installato sul PC (Playwright, `channel: "chrome"`): avvia `kit/dev.sh` di homelab-edge
+(accanto alla cartella di car-tracking o in `HOMELAB_EDGE_DIR`), un
 TimescaleDB sulla porta 55433 e il backend su http://localhost:4000 con la web app di
 `app/build/web`. Scenari: utente del gruppo (`bea`) non amministratore e pagina ricaricata,
 amministratore dal gruppo `car-tracking-admin`, utente senza gruppo (`ospite`) rifiutato,

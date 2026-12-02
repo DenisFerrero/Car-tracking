@@ -29,7 +29,6 @@ export type RestoreTest = z.output<typeof verifySchema>;
 export interface BackupState {
 	configured: boolean;
 	lastSuccess: Date | null;
-	lastOffsite: Date | null;
 	/** No good dump in the last 26 hours */
 	stale: boolean;
 	/** Last restore test, null when never done (or unreadable) */
@@ -61,7 +60,7 @@ async function readTime (file: string): Promise<Date | null> {
 
 export async function backupState (dir: string, now = Date.now()): Promise<BackupState> {
 	if (!dir) {
-		return { configured: false, lastSuccess: null, lastOffsite: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0 };
+		return { configured: false, lastSuccess: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0 };
 	}
 	const dumps: { name: string; size: number; time: number }[] = [];
 	for (const folder of FOLDERS) {
@@ -77,7 +76,6 @@ export async function backupState (dir: string, now = Date.now()): Promise<Backu
 	return {
 		configured: true,
 		lastSuccess,
-		lastOffsite: await readTime(path.join(dir, "last-offsite")),
 		stale: lastSuccess === null || now - lastSuccess.getTime() > STALE_MS,
 		verify,
 		verifyStale: verify !== null && (!verify.ok || now - verify.time.getTime() > VERIFY_STALE_MS),

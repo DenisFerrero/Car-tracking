@@ -27,8 +27,8 @@ per versioni pubblicate da almeno 14 giorni**, con versioni esatte.
       e lo allega alla release;
     - costruisce l'immagine del backend per amd64 e arm64 e la pubblica su
       `ghcr.io/<proprietario>/<repository>` con i tag `X.Y.Z`, `X.Y`, `X` e `latest`.
-4. I server con `GITHUB_REPO` vedono la nuova release entro 6 ore (firmware e app); quelli con
-   Watchtower aggiornano il backend la notte successiva.
+4. I server con `GITHUB_REPO` vedono la nuova release entro 6 ore (firmware e app); il Watchtower di
+   homelab-edge aggiorna il backend la notte successiva.
 
 Il nome del repository non è mai scritto nei file: la pipeline usa `github.repository`, il
 backend la variabile `GITHUB_REPO`. Rinominare il repository non richiede modifiche al codice.

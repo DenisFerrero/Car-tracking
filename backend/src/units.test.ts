@@ -208,7 +208,6 @@ describe("state of the backups", () => {
 			fs.writeFileSync(path.join(dir, "daily", "2026-11-21_0330.dump"), Buffer.alloc(150));
 			fs.writeFileSync(path.join(dir, "weekly", "2026-11-16_0330.dump"), Buffer.alloc(80));
 			fs.writeFileSync(path.join(dir, "last-success"), "2026-11-21T03:30:12+01:00\n");
-			fs.writeFileSync(path.join(dir, "last-offsite"), "broken");
 			fs.writeFileSync(path.join(dir, "last-verify"), "not json");
 			assert.equal((await backupState(dir)).verify, null);
 			fs.writeFileSync(path.join(dir, "last-verify"), JSON.stringify({ time: "2026-11-21T03:40:00+01:00", ok: "yes" }));
@@ -220,7 +219,6 @@ describe("state of the backups", () => {
 			assert.deepEqual(state, {
 				configured: true,
 				lastSuccess: new Date("2026-11-21T02:30:12Z"),
-				lastOffsite: null,
 				stale: false,
 				verify: { ...verify, time: new Date("2026-11-15T02:41:07Z") },
 				verifyStale: false,
@@ -233,7 +231,7 @@ describe("state of the backups", () => {
 			fs.writeFileSync(path.join(dir, "last-verify"), JSON.stringify({ ...verify, ok: false, error: "restore failed" }));
 			assert.equal((await backupState(dir, Date.parse("2026-11-15T12:00:00Z"))).verifyStale, true);
 			assert.deepEqual(await backupState(""), {
-				configured: false, lastSuccess: null, lastOffsite: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0
+				configured: false, lastSuccess: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0
 			});
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });

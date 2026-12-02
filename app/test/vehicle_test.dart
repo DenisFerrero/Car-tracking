@@ -599,7 +599,6 @@ void main() {
         ..on('GET', '/api/admin/backup', (_) => {
               'configured': true,
               'lastSuccess': iso(ago(const Duration(hours: 3))),
-              'lastOffsite': stale ? null : iso(ago(const Duration(hours: 2))),
               'stale': stale,
               'verify': verify,
               'verifyStale': verifyStale,
@@ -643,7 +642,6 @@ void main() {
       app.go(tester, '/account/admin');
       await settle(tester);
       expect(find.textContaining(it.backupStale), findsOneWidget);
-      expect(find.textContaining(it.backupNoOffsite), findsOneWidget);
 
       backend.on('GET', '/api/admin/backup', (_) => {'configured': false, 'stale': true, 'files': 0, 'totalBytes': 0});
       app.go(tester, '/account');
