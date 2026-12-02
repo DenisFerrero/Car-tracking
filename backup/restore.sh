@@ -4,7 +4,7 @@
 #   docker compose run --rm backup restore /backups/daily/<file>.dump --yes
 #   docker compose start backend
 # RESTORE_DB restores into another database instead (test of a backup, nothing replaced).
-# The backend must run with the same CRYPTO_MASTER_KEY of the backup (tracker keys, TOTP).
+# The backend must run with the same CRYPTO_MASTER_KEY of the backup (tracker keys).
 set -eu
 
 : "${PGHOST:=homelab-db}"

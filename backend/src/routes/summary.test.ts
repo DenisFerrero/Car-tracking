@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { notificationText } from "../i18n.ts";
 import { monthDays, previousMonth, sendMonthlySummaries } from "../services/summary.ts";
 import { Harness, waitFor } from "../test/harness.ts";
 import type { Live, User } from "../test/harness.ts";
@@ -8,16 +7,11 @@ import type { Live, User } from "../test/harness.ts";
 // Summary of the month: totals per device with the month before, deadlines coming up, and
 // the notification of the start of the month
 
-test("months, texts of the notification", () => {
+test("months", () => {
 	assert.deepEqual(monthDays("2024-02"), { from: "2024-02-01", to: "2024-02-29" });
 	assert.deepEqual(monthDays("2026-12"), { from: "2026-12-01", to: "2026-12-31" });
 	assert.equal(previousMonth("2026-01"), "2025-12");
 	assert.equal(previousMonth("2026-11"), "2026-10");
-	const data = { device: "", month: "2026-10", distanceKm: 1234.5, trips: 42, cost: 156.4, time: "2026-11-01T08:00:00Z" };
-	assert.deepEqual(notificationText("it", "monthly_summary", data, "Europe/Rome"),
-		{ title: "Il tuo mese di ottobre", body: "1.235 km · 42 viaggi · 156,40 € di costi" });
-	assert.deepEqual(notificationText("en", "monthly_summary", { ...data, trips: 1, cost: null }, "Europe/Rome"),
-		{ title: "Your October", body: "1,235 km · 1 trip" });
 });
 
 describe("summary of the month", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL not set" }, () => {

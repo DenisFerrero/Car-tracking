@@ -29,7 +29,6 @@ FakeBackend accountBackend({bool admin = true}) => fullBackend(admin: admin)
           _session(8, null),
           _session(9, 'curl/8.10 x'),
         ],
-        'pushEnabled': true,
       });
 
 Future<TestApp> openAccount(WidgetTester tester, FakeBackend backend, {bool web = true}) async {
@@ -73,7 +72,7 @@ void main() {
       backend.on('POST', '/api/account/sessions/revoke-others', (_) => {'ok': true});
       await tapAndSettle(tester, find.text(it.disconnectOthers));
       expect(find.text(it.sessionsClosed), findsOneWidget);
-      expect(find.text(it.pushTitle), findsNothing);
+      expect(find.text(it.serverLabel), findsNothing);
 
       await tapAndSettle(tester, find.text(it.logout));
       expect(find.byType(LoginScreen), findsOneWidget);
@@ -90,13 +89,12 @@ void main() {
       expect(find.text(it.openFailed), findsOneWidget);
     });
 
-    testWidgets('Android: push, server, no administration', (tester) async {
+    testWidgets('Android: server, no administration', (tester) async {
       final backend = accountBackend(admin: false)
         ..on('GET', '/api/account', (_) => {'sessions': [_session(1, 'Dart/3.10', current: true, client: 'app')]});
       final app = await openAccount(tester, backend, web: false);
       expect(find.text(it.administration), findsNothing);
       expect(find.text(it.disconnectOthers), findsNothing);
-      await reveal(tester, find.text(it.pushOff));
 
       // No address of the provider: nothing to open
       await tapAndSettle(tester, find.byKey(const Key('securitySettings')));

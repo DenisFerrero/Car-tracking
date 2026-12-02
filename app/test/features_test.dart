@@ -21,7 +21,7 @@ import 'support.dart';
 // trips, export and deletion of the account, firmware updates
 
 Map<String, dynamic> accountJson() =>
-    {'user': userJson(), 'sessions': [], 'pushEnabled': true};
+    {'user': userJson(), 'sessions': []};
 
 Map<String, dynamic> tripJson(Duration ago_, int minutes) => {
       'start': iso(ago(ago_)),

@@ -10,7 +10,7 @@
 #
 # Secrets of the repository (Settings > Secrets and variables > Actions):
 #   ANDROID_KEYSTORE_BASE64   base64 of the release keystore (.jks), always the same one:
-#                             Android, Obtainium and the passkeys need a stable certificate
+#                             Android and Obtainium need a stable certificate
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 name: Release
 

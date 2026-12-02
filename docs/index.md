@@ -15,7 +15,7 @@ OpenStreetMap, nessun token Google.
                                           [Authelia + lldap]
                                                                                  API REST, realtime,
                                                                                  gateway dei tracker,
-                                                                                 app web, push FCM
+                                                                                 app web
 ```
 
 ## Cosa fa
@@ -27,7 +27,7 @@ OpenStreetMap, nessun token Google.
   hardware, il telefono condivide la posizione della persona oppure quella di un **veicolo**
   dell'utente, che ha viaggi, costi, contachilometri e scadenze come un tracker.
 - **Piattaforma**: utenti creati in lldap (nessuna registrazione pubblica), accesso con
-  Authelia (password e passkey, lo stesso degli altri servizi di casa), amici e condivisioni temporanee, aree di arrivo, notifiche push.
+  Authelia (password e passkey, lo stesso degli altri servizi di casa), amici e condivisioni temporanee, aree di arrivo, notifiche nell'app.
 - **Analisi** ([funzioni](app/features.md)): viaggi, registro viaggi per i rimborsi, costi con
   storico di prezzo, consumo e usura, prezzo medio nazionale dei carburanti, statistiche nel
   tempo, scadenze (tagliando, revisione, assicurazione, bollo).

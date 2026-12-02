@@ -2,7 +2,6 @@
 # are needed. Secrets and database data must never reach the Docker daemon.
 .env
 .env.*
-secrets/
 volumes/
 **/*.key
 **/*.jks
@@ -17,5 +16,4 @@ app/android/.gradle/
 
 firmware/
 hardware/
-utilities/
 edge/

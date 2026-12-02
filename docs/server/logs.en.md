@@ -9,8 +9,8 @@ holds only errors and slowness, **without personal data**, and is kept **30 days
 
 | Kind | When | Details |
 | :--- | :--- | :--- |
-| **Errors** | every request ended with an error 500; every error of the services (periodic jobs, tracker gateway, push notifications, fuel prices, releases…) | route (`GET /api/devices/:id`), type, code and message of the error, stack |
-| **Warnings** | warnings of the services: external services unreachable, push not delivered, trackers failing authentication, releases rejected… | message, service, useful fields (e.g. IMEI of the tracker, error code) |
+| **Errors** | every request ended with an error 500; every error of the services (periodic jobs, tracker gateway, fuel prices, releases…) | route (`GET /api/devices/:id`), type, code and message of the error, stack |
+| **Warnings** | warnings of the services: external services unreachable, trackers failing authentication, releases rejected… | message, service, useful fields (e.g. IMEI of the tracker, error code) |
 | **Slow requests** | HTTP requests over `LOG_SLOW_REQUEST_MS` (default 1000 ms) | route, method, status, mean and maximum duration |
 | **Slow queries** | queries with a mean duration over `LOG_SLOW_QUERY_MS` (default 100 ms) or a maximum ten times as much, collected every hour | normalised text of the query (no values), runs, mean, maximum and total duration, rows |
 
@@ -35,7 +35,7 @@ and **Copy** to paste them into a report.
 
 ## Alerts of new errors
 
-Administrators get a **notification** (push and in the app) when the log records an error not
+Administrators get a **notification** in the app when the log records an error not
 seen in the last 30 days (same service and message): "New error in the log · backup: Disk
 full". Several new errors in the same write batch (a few seconds) give one notification; at
 most **6 an hour**, the others stay only in the log. Warnings and errors already seen don't

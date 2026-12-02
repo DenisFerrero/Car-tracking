@@ -569,7 +569,6 @@ class ServerConfig {
     required this.mapTileUrl,
     required this.mapAttribution,
     required this.simBudgetMb,
-    required this.pushEnabled,
     this.offlineAfterHours = 9,
   });
 
@@ -578,7 +577,6 @@ class ServerConfig {
         mapTileUrl: json['mapTileUrl'] as String? ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
         mapAttribution: json['mapAttribution'] as String? ?? '© OpenStreetMap contributors',
         simBudgetMb: (json['simBudgetMb'] as num?)?.toDouble() ?? 200,
-        pushEnabled: json['pushEnabled'] == true,
         offlineAfterHours: (json['offlineAfterHours'] as num?)?.toDouble() ?? 9,
       );
 
@@ -586,7 +584,6 @@ class ServerConfig {
   final String mapTileUrl;
   final String mapAttribution;
   final double simBudgetMb;
-  final bool pushEnabled;
 
   /// A tracker silent for longer is unreachable
   final double offlineAfterHours;

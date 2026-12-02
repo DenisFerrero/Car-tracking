@@ -25,15 +25,8 @@ Requisiti e note:
 - **Accesso**: *Accedi* apre la pagina di [Authelia](../server/access.md) in una Custom Tab
   del browser del telefono (password salvate e passkey funzionano lì), che torna all'app con
   `cartracking://auth`. Serve un browser con le Custom Tab (Chrome, Firefox, Edge...).
-- **Digital Asset Links** (facoltativo): con `ANDROID_CERT_SHA256` (impronta SHA-256 del
-  certificato di firma, `keytool -list -v -keystore <keystore>`) il backend pubblica
-  `/.well-known/assetlinks.json` per l'app `ANDROID_PACKAGE`.
-- **Notifiche push**, opzionali: crea un progetto Firebase con un'app Android
-  `com.cartracking.app`, salva il service account in `secrets/fcm.json`, imposta
-  `FCM_SERVICE_ACCOUNT_FILE=/run/secrets/fcm.json` e compila l'app con
-  `--dart-define=FIREBASE_API_KEY=...`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`,
-  `FIREBASE_PROJECT_ID` (non serve `google-services.json`). Senza Firebase le notifiche
-  arrivano solo con l'app aperta.
+- **Notifiche**: arrivano nell'app aperta (sul canale in tempo reale) e restano nell'elenco
+  delle notifiche; niente notifiche push né servizi esterni.
 
 ## Aggiornamenti
 

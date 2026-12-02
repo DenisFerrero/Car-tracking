@@ -38,7 +38,10 @@ Le migrazioni (`backend/migrations/NNN_nome.sql`) si applicano all'avvio, ognuna
 transazione, e devono essere **additive**: aggiornano un database esistente senza perdere né
 alterare dati. Si aggiungono tabelle, colonne nullable o con default, indici e vincoli più
 larghi; non si eliminano o rinominano tabelle e colonne, non si cambiano tipi e non si
-aggiornano o cancellano righe. Due controlli, anche nella CI:
+aggiornano o cancellano righe. Unica eccezione, voluta: togliere tabelle e colonne che nessun
+codice legge più (es. `022_drop_local_login.sql`, vecchio accesso e notifiche push), con la nota
+`-- additive:` e il loro nome in `DROPPED` di `scripts/check-upgrade.ts`. Due controlli, anche
+nella CI:
 
 - **lint** (`src/migrations.test.ts`, con i test del backend): rifiuta `DROP`, `RENAME`,
   `ALTER ... TYPE`, `SET NOT NULL`, `TRUNCATE`, `DELETE`, `UPDATE`, nuovi vincoli e indici
@@ -74,9 +77,9 @@ cd app && flutter analyze && flutter test --coverage && python tool/coverage.py 
 ```
 I test del backend avviano il server vero (HTTP, WebSocket di app e tracker) con un tracker
 simulato, un provider OpenID Connect finto (`src/test/oidc-provider.ts`: firma, rotazione
-delle chiavi, userinfo, errori) e server finti per FCM e celle. I test dell'app girano sul
+delle chiavi, userinfo, errori) e un server finto per le celle. I test dell'app girano sul
 router reale con backend, canale realtime, browser dell'accesso e tile della mappa simulati. Dalla copertura dell'app sono esclusi il codice generato (`lib/l10n`) e quello
-che gira solo su dispositivo o browser (`main.dart`, `push.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
+che gira solo su dispositivo o browser (`main.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
 Test incrociato firmware ↔ backend (stesso encoder C++ del firmware, compilato sul
 PC con MSVC o g++, decodificato con il codice TypeScript del backend):
 ```bash

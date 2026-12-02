@@ -53,7 +53,7 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 
 	test("accounts of the previous versions are linked by email, then by subject", async () => {
 		const [old] = await h.sql<{ id: number }[]>`
-			INSERT INTO users (email, name, password_hash, locale) VALUES ('anna@example.com', 'Anna', 'argon2-hash', 'it') RETURNING id`;
+			INSERT INTO users (email, name, locale) VALUES ('anna@example.com', 'Anna', 'it') RETURNING id`;
 		const token = await h.oidcSession(provider, anna);
 		const session = (await h.api("GET", "/api/auth/session", { token })).body;
 		assert.equal(session.user.id, old!.id);
@@ -267,14 +267,13 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.equal((await h.api("GET", "/api/devices", { token: pending })).status, 401);
 	});
 
-	test("account: profile, provider settings, sessions, push", async () => {
+	test("account: profile, provider settings, sessions", async () => {
 		const user: User = await h.onboard("account@example.com", "Account");
 		const other = await h.session(user.id);
 
 		const account = await h.api("GET", "/api/account", { token: user.token });
 		assert.equal(account.body.user.name, "Account");
 		assert.equal(account.body.sessions.length, 2);
-		assert.equal(account.body.pushEnabled, false);
 		assert.equal(account.body.securityUrl, `${provider.issuer}/settings`);
 		assert.equal(account.body.passkeys, undefined);
 
@@ -284,8 +283,9 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		const session = await h.api("GET", "/api/auth/session", { token: user.token });
 		assert.equal(session.body.user.locale, "it");
 		assert.equal(session.body.user.name, "Nuovo nome");
-		// The routes of the local login are gone
-		for (const path of ["/api/auth/login", "/api/account/password", "/api/account/passkeys/options", "/api/account/totp/start", "/api/account/recovery-codes"]) {
+		// The routes of the local login and of the push notifications are gone
+		for (const path of ["/api/auth/login", "/api/account/password", "/api/account/passkeys/options", "/api/account/totp/start", "/api/account/recovery-codes",
+			"/api/account/push-tokens"]) {
 			assert.equal((await h.api("POST", path, { token: user.token, body: {} })).status, 404, path);
 		}
 
@@ -299,10 +299,6 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.equal((await h.api("GET", "/api/account", { token: third })).status, 401);
 		assert.equal((await h.api("GET", "/api/account", { token: other })).status, 401);
 		assert.equal((await h.api("GET", "/api/account", { token: user.token })).body.sessions.length, 1);
-
-		assert.equal((await h.api("POST", "/api/account/push-tokens", { token: user.token, body: { token: "t".repeat(40) } })).status, 200);
-		assert.equal((await h.api("POST", "/api/account/push-tokens", { token: user.token, body: { token: "t".repeat(40) } })).status, 200);
-		assert.equal((await h.api("POST", "/api/account/push-tokens", { token: user.token, body: { token: "short" } })).status, 400);
 	});
 
 	test("administration: groups, immediate block, users", async () => {

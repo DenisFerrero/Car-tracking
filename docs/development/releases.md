@@ -66,7 +66,6 @@ Passo per passo:
 4. Codifica il file in base64 su una sola riga: è `ANDROID_KEYSTORE_BASE64`.
 5. Su GitHub, **Settings → Secrets and variables → Actions → New repository secret**, crea i
    quattro segreti con i nomi esatti della tabella.
-6. Leggi l'impronta SHA-256 e mettila in `ANDROID_CERT_SHA256` nel `.env` del server.
 
 ```sh
 # Keystore (validità 30 anni); chiede le password e il nome da mettere nel certificato
@@ -77,9 +76,6 @@ keytool -genkeypair -v -keystore car-tracking-release.jks -alias car-tracking \
 base64 -w0 car-tracking-release.jks            # Linux
 base64 -i car-tracking-release.jks | tr -d '\n' # macOS
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("car-tracking-release.jks"))  # PowerShell
-
-# Impronta per ANDROID_CERT_SHA256 del backend (Digital Asset Links, facoltativa): la riga "SHA256:"
-keytool -list -v -keystore car-tracking-release.jks -alias car-tracking
 ```
 
 Se usi già un keystore per compilare l'APK a mano (`android/key.properties`), metti quello:

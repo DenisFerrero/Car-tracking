@@ -44,9 +44,6 @@
   #define MODEM_LTE_ONLY 1
 #endif
 
-#if defined(MQTT_BROKER) && !defined(SERVER_HOST)
-  #error "MQTT_BROKER is now SERVER_HOST (and MQTT_TLS / MQTT_PORT / MQTT_KEEP_ALIVE_SEC: SERVER_TLS / SERVER_PORT / KEEP_ALIVE_SEC)"
-#endif
 #ifndef SERVER_HOST
   #error "SERVER_HOST not defined"
 #endif
@@ -63,8 +60,7 @@
     #define SERVER_PORT 80
   #endif
 #endif
-// The HELLO authenticated with DEVICE_KEY is the only credential (MQTT_USERNAME and
-// MQTT_PASSWORD of the old firmware are ignored)
+// The HELLO authenticated with DEVICE_KEY is the only credential
 #ifndef DEVICE_KEY
   #error "Missing DEVICE_KEY in secrets.h, generate it with: npm run provision <IMEI> (server folder)"
 #endif

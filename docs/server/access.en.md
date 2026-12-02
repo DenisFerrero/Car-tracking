@@ -4,8 +4,8 @@ Login to the web and the app goes through **Authelia** with the users of **lldap
 as the other home services: one login, passwords and passkeys managed in one place. Traefik,
 Authelia and lldap are those of **homelab-edge**, shared by every service of the server (see
 [Installation](install.md#3-start)). The trackers (`/tracker`), the
-[temporary links](../app/features.md) to the position, the push notifications and the
-positions sent by the phones stay outside Authelia, as before.
+[temporary links](../app/features.md) to the position and the positions sent by the phones
+stay outside Authelia, as before.
 
 ## How it works
 
@@ -55,23 +55,8 @@ At the first login the backend looks for the account with the lldap **email**
 (case-insensitive) and links it to the identifier of the Authelia user (`sub`); from the
 following logins the identifier is used, and the email is updated when it changes in lldap. A
 new user of the group gets an empty account at the first login. If the lldap email already
-belongs to another linked account, the login is refused.
-
-## Moving from password and TOTP to Authelia
-
-Previous versions had passwords, authenticator apps and passkeys in the backend. With the
-upgrade:
-
-1. in lldap create every user **with the same email** as their account and put them in the
-   `car-tracking` group (administrators in `car-tracking-admin` too);
-2. at the first login the account (devices, friends, history) is linked by itself;
-3. **passkeys must be registered again** in Authelia (they are bound to its domain): from
-   **Account → Password and passkeys**, which opens the Authelia settings;
-4. every open session asks for a new login; passwords, TOTP and recovery codes of the backend
-   are no longer used (they stay in the database, migrations are additive only).
-
-The link state shows in **Account → Administration** (*not logged in with the shared login
-yet*).
+belongs to another linked account, the login is refused. Accounts never entered with Authelia
+are marked in **Account → Administration** (*not logged in with the shared login yet*).
 
 ## Settings
 

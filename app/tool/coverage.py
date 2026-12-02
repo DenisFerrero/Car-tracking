@@ -1,7 +1,7 @@
 """Line coverage of the app from coverage/lcov.info (flutter test --coverage).
 
 Excluded: generated localizations and the code that only runs on a device or in the
-browser (platform start, Firebase push, GPS of the phone, WebSocket factories, sharing and download of files,
+browser (platform start, GPS of the phone, WebSocket factories, sharing and download of files,
 links opened in other apps). Fails
 below the minimum.
 
@@ -14,7 +14,6 @@ import sys
 EXCLUDED = [
     r"^lib/l10n/",
     r"^lib/main\.dart$",
-    r"^lib/core/push\.dart$",
     r"^lib/core/phone_service\.dart$",
     r"^lib/core/ws_connect(_io|_web)?\.dart$",
     r"^lib/core/save_file(_io|_web)?\.dart$",

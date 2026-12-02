@@ -171,7 +171,7 @@ void main() {
 
       expect(User.fromJson(userJson(locale: null)).locale, isNull);
       final config = ServerConfig.fromJson({});
-      expect((config.appName, config.simBudgetMb, config.pushEnabled), ('Car Tracking', 200.0, false));
+      expect((config.appName, config.simBudgetMb), ('Car Tracking', 200.0));
     });
 
     test('only network failures are retried', () {

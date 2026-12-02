@@ -36,7 +36,8 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
   nullable or have a default; never drop or rename tables or columns holding data, never
   narrow a type, never add a constraint (NOT NULL, CHECK, UNIQUE, FK) that existing rows could
   violate without fixing those rows in the same migration. Never edit an applied migration.
-  Structural changes go expand → copy the data → drop the old part only once nothing uses it.
+  Structural changes go expand → copy the data → drop the old part only once nothing uses it
+  (`-- additive:` note and `DROPPED` of `scripts/check-upgrade.ts`, as in `022_drop_local_login.sql`).
 - Tests end-to-end on a real TimescaleDB (`TEST_DATABASE_URL`), coverage **≥ 98%** of lines.
 - **Platform log** (`src/services/platform-log.ts`, `docs/server/logs.md`): every `warn` /
   `error` of `ctx.log` and of its children (`component` = source) is also saved for 30 days,

@@ -9,7 +9,6 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
-import '../core/push.dart';
 import 'dashboards/sharing.dart';
 import 'notifications.dart' show notificationTarget;
 
@@ -31,7 +30,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     _events = ref.read(liveProvider).events.listen(_onEvent);
-    Push.register(ref.read(apiProvider)).ignore();
     _checkAppUpdate();
   }
 

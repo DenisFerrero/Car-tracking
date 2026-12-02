@@ -41,15 +41,10 @@ const schema = z.object({
 	// Proxies in front of the backend (Traefik): the client address comes from X-Forwarded-For
 	TRUST_PROXY: z.string().default("loopback,uniquelocal"),
 
-	// Android app: package name and SHA-256 fingerprints of the signing certificates
-	// (Digital Asset Links, /.well-known/assetlinks.json)
-	ANDROID_PACKAGE: z.string().default("com.cartracking.app"),
-	ANDROID_CERT_SHA256: list.default([]),
-
 	// Flutter web build served by the backend, empty to disable
 	WEB_ROOT: z.string().default(""),
 
-	// Time zone of the daily totals and of the times in the push notifications
+	// Time zone of the daily totals, of the schedules and of the trip log
 	TIMEZONE: z.string().refine(value => {
 		try {
 			new Intl.DateTimeFormat("en", { timeZone: value });
@@ -87,9 +82,6 @@ const schema = z.object({
 	// cell ids are sent to that service. Empty = disabled.
 	CELL_GEOLOCATION_URL: z.string().default(""),
 
-	// Optional push notifications on Android (Firebase Cloud Messaging HTTP v1): path of the
-	// service account JSON. Empty = notifications only inside the app.
-	FCM_SERVICE_ACCOUNT_FILE: z.string().default(""),
 	// Folder of the dumps of the "backup" service (read-only), for the administration page.
 	// Empty = not shown
 	BACKUP_DIR: z.string().default(""),
@@ -100,10 +92,7 @@ const schema = z.object({
 	// from its latest release. Empty = disabled. Optional token for the API rate limit
 	GITHUB_REPO: z.string().regex(/^$|^[\w.-]+\/[\w.-]+$/, "owner/name").default(""),
 	GITHUB_TOKEN: z.string().default(""),
-	GITHUB_API_URL: z.string().url().default("https://api.github.com"),
-	// Google endpoints, replaced only by the tests
-	FCM_TOKEN_URL: z.string().url().default("https://oauth2.googleapis.com/token"),
-	FCM_API_URL: z.string().url().default("https://fcm.googleapis.com")
+	GITHUB_API_URL: z.string().url().default("https://api.github.com")
 });
 
 export type Config = z.infer<typeof schema>;

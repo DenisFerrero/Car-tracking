@@ -8,7 +8,7 @@ import type { Sql } from "../src/db.ts";
 // Upgrade of a database full of data, as the backend does at startup on a server: the
 // schema of a previous version with its data (the load test seed of that version, when it
 // has one), then the migrations of this checkout. Every row of every table and column that
-// was there must still be there, unchanged; a second start applies nothing.
+// was there must still be there, unchanged (except DROPPED); a second start applies nothing.
 //   npm run check-upgrade                 previous version: the latest release (tag v*), else the parent commit
 //   npm run check-upgrade -- v2.4.0       a given version
 // The database: a TimescaleDB container started for the check, or UPGRADE_DATABASE_URL (a
@@ -18,6 +18,13 @@ const MASTER_KEY = "upgrade-check-master-key-0123456789abcdef";
 const IMAGE = "timescale/timescaledb:2.32.2-pg17";
 const CONTAINER = "ct-upgrade-db";
 const BACKEND = path.join(import.meta.dirname, "..");
+
+// Removed on purpose by a migration, once no code read them (with an "-- additive:" note there):
+// tables, and columns per table. Not compared.
+const DROPPED_TABLES = new Set(["passkeys", "recovery_codes", "webauthn_challenges", "invites", "push_tokens"]);
+const DROPPED_COLUMNS: Record<string, string[]> = {
+	users: ["password_hash", "totp_secret", "totp_pending", "totp_last_step", "failed_logins", "locked_until"]
+};
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: BACKEND, encoding: "utf8" }).trim();
 const tryGit = (...args: string[]) => {
@@ -121,7 +128,10 @@ try {
 		console.log("No load test seed in that version: only the schema is checked");
 	}
 	const applied = (await sql<{ name: string }[]>`SELECT name FROM schema_migrations ORDER BY name`).map(row => row.name);
-	const before = await fingerprint(sql);
+	const all = await fingerprint(sql);
+	const kept = [...all.values()].filter(table => !DROPPED_TABLES.has(table.name))
+		.map(table => [table.name, table.columns.filter(column => !DROPPED_COLUMNS[table.name]?.includes(column))] as const);
+	const before = await fingerprint(sql, new Map(kept));
 
 	// This checkout, as at the start of the backend
 	const startedAt = performance.now();

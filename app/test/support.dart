@@ -151,7 +151,7 @@ Map<String, dynamic> notificationJson(int id, String kind, {bool read = false, i
 /// Backend of a logged user with an owned and a shared device
 FakeBackend fullBackend({String stage = 'full', bool admin = true, String? locale = 'it'}) {
   final b = FakeBackend();
-  b.on('GET', '/api/config', (_) => {'appName': 'Tracker', 'simBudgetMb': 200, 'pushEnabled': true});
+  b.on('GET', '/api/config', (_) => {'appName': 'Tracker', 'simBudgetMb': 200});
   b.on('GET', '/api/auth/session', (_) => {'stage': stage, 'user': userJson(admin: admin, locale: locale)});
   b.on('PATCH', '/api/account', (_) => {'ok': true});
   b.on('POST', '/api/auth/logout', (_) => {'ok': true});

@@ -1150,16 +1150,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get app => 'App';
 
   @override
-  String get pushTitle => 'Notifiche push';
-
-  @override
-  String get pushOn => 'Attive';
-
-  @override
-  String get pushOff =>
-      'Non configurate: le notifiche arrivano solo con l\'app aperta';
-
-  @override
   String get logout => 'Esci';
 
   @override

@@ -37,8 +37,10 @@ development Authelia (same cookie on 127.0.0.1) serves the other projects of hom
 Migrations (`backend/migrations/NNN_name.sql`) run at startup, each in a transaction, and must
 be **additive**: they upgrade an existing database without losing or changing data. Tables,
 nullable or defaulted columns, indexes and wider constraints are added; tables and columns are
-never dropped or renamed, types never changed and rows never updated or deleted. Two checks,
-in the CI too:
+never dropped or renamed, types never changed and rows never updated or deleted. The only
+exception, on purpose: dropping tables and columns no code reads any more (e.g.
+`022_drop_local_login.sql`, old login and push notifications), with the `-- additive:` note and
+their name in `DROPPED` of `scripts/check-upgrade.ts`. Two checks, in the CI too:
 
 - **lint** (`src/migrations.test.ts`, with the backend tests): refuses `DROP`, `RENAME`,
   `ALTER ... TYPE`, `SET NOT NULL`, `TRUNCATE`, `DELETE`, `UPDATE`, new constraints and unique
@@ -77,10 +79,10 @@ cd app && flutter analyze && flutter test --coverage && python tool/coverage.py 
 
 The backend tests start the real server (HTTP, app and tracker WebSockets) with a simulated
 tracker, a fake OpenID Connect provider (`src/test/oidc-provider.ts`: signature, key
-rotation, userinfo, errors) and fake servers for FCM and cells. The app tests run on the real
+rotation, userinfo, errors) and a fake server for the cells. The app tests run on the real
 router with simulated backend, realtime channel, login browser and map tiles. The
 app coverage excludes generated code (`lib/l10n`) and code that runs only on a device or in
-the browser (`main.dart`, `push.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
+the browser (`main.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
 
 Firmware ↔ backend cross test (the same C++ encoder as the firmware, built on the PC with MSVC
 or g++, decoded by the TypeScript code of the backend):
