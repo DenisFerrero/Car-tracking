@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -10,25 +9,18 @@ import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { loadConfig } from "./config.ts";
 import { oidcSettings } from "./auth/oidc.ts";
 import { ApiError, errorHandler } from "./http/errors.ts";
-import { LOCALES, isLocale, notificationText } from "./i18n.ts";
-import type { NotificationKind } from "./i18n.ts";
 import { phoneTrack, splitTrips, toCsv, toGpx, toLogbook } from "./services/analytics.ts";
 import { convertConsumption, rateOn, sumCosts, tripCost } from "./services/costs.ts";
 import type { Rate, VehicleProfile } from "./services/costs.ts";
 import { parseWeeklyPrices } from "./services/fuel.ts";
-import { plural } from "./i18n.ts";
 import { restVoltage } from "./services/daily.ts";
 import { batteryHealth, deadlineState } from "./services/vehicle.ts";
 import { summarize } from "./routes/vehicle.ts";
 import { backupState } from "./services/backups.ts";
-import { Fcm } from "./services/fcm.ts";
 import { inSchedule, localTime, scheduleSchema } from "./services/schedule.ts";
 import { Throttle } from "./services/throttle.ts";
 
 // Unit tests without database
-
-const KINDS: NotificationKind[] = ["motion", "tilt", "power_lost", "low_battery", "offline", "online", "geofence_enter", "geofence_exit", "phone_battery", "long_stop",
-	"battery_health"];
 
 describe("car: battery, deadlines, trip log, summaries", () => {
 	const point = (time: string, status: number, voltage: number | null) =>
@@ -119,22 +111,6 @@ describe("car: battery, deadlines, trip log, summaries", () => {
 		assert.deepEqual(weeks[1]!.prices, {});
 		assert.throws(() => parseWeeklyPrices("A,B\n1,2"), /Unknown format/);
 		assert.throws(() => parseWeeklyPrices(""), /Unknown format/);
-	});
-
-	test("singular and plural of the notifications", () => {
-		assert.equal(plural("it", 1, { one: "# giorno", other: "# giorni" }), "1 giorno");
-		assert.equal(plural("it", 0, { one: "# giorno", other: "# giorni" }), "0 giorni");
-		assert.equal(plural("en", 2, { other: "# days" }), "2 days");
-		const text = (locale: string, data: object) => notificationText(locale, "maintenance", { device: "Panda", time: "2026-11-20T08:00:00Z", ...data }, "UTC").body;
-		assert.equal(text("it", { days: 1 }), "Panda: tra 1 giorno");
-		assert.equal(text("it", { days: -1, km: -1 }), "Panda: scaduta da 1 giorno o superata di 1 km");
-		assert.equal(text("en", { days: -3 }), "Panda: overdue by 3 days");
-		assert.equal(text("en", { days: 1 }), "Panda: in 1 day");
-		const firmware = (locale: string, automatic: boolean) => notificationText(locale, "firmware", { device: "Panda", time: "2026-11-20T08:00:00Z", version: "2.4.0", automatic }, "UTC");
-		assert.deepEqual(firmware("it", true), { title: "Nuovo firmware 2.4.0", body: "Panda lo installerà da solo entro un giorno" });
-		assert.equal(firmware("en", false).body, "Install it on Panda from the page of the device");
-		assert.equal(firmware("it", false).body, "Installalo su Panda dalla pagina del dispositivo");
-		assert.equal(firmware("en", true).body, "Panda will install it by itself within a day");
 	});
 
 	test("trip log CSV in Italian and English, weekly and monthly totals", () => {
@@ -304,58 +280,6 @@ describe("trips of the phones and export", () => {
 	});
 });
 
-describe("languages", () => {
-	test("every kind has a text in every language, with local time", () => {
-		const data = { device: "Panda", area: "Casa", battery: 20, hours: 4, time: "2026-11-21T08:05:00Z" };
-		for (const locale of LOCALES) {
-			assert.ok(notificationText(locale, "maintenance", { ...data, due: "soon", days: 3 }, "UTC").title.length > 0);
-			for (const kind of KINDS) {
-				const text = notificationText(locale, kind, data, "Europe/Rome");
-				assert.ok(text.title.length > 0 && text.body.includes("09:05"), `${locale} ${kind}: ${JSON.stringify(text)}`);
-			}
-		}
-		assert.equal(notificationText("it", "geofence_enter", data, "Europe/Rome").title, "Panda è arrivato");
-		assert.equal(notificationText("it", "phone_battery", data, "Europe/Rome").title, "Panda: batteria al 20%");
-		assert.equal(notificationText("it", "long_stop", data, "Europe/Rome").title, "Panda è fermo da più di 4 ore");
-		assert.equal(notificationText("it", "long_stop", { ...data, hours: 1 }, "Europe/Rome").title, "Panda è fermo da più di un'ora");
-		assert.equal(notificationText("en", "long_stop", data, "Europe/Rome").title, "Panda has been stopped for over 4 hours");
-		assert.equal(notificationText("en", "long_stop", { ...data, hours: 1 }, "Europe/Rome").title, "Panda has been stopped for over an hour");
-		assert.deepEqual(notificationText("it", "battery_health", { ...data, voltage: 12.1 }, "Europe/Rome"),
-			{ title: "Batteria dell'auto da controllare", body: "Panda: tensione a riposo media 12,10 V (ore 09:05)" });
-		assert.equal(notificationText("en", "battery_health", { ...data, voltage: 12.1 }, "Europe/Rome").body, "Panda: mean resting voltage 12.10 V (at 09:05)");
-		const deadline = (extra: object, locale = "it") => notificationText(locale, "maintenance", { ...data, maintenance: "service", ...extra }, "UTC");
-		assert.deepEqual(deadline({ due: "soon", days: 10, km: 1500 }), { title: "Scadenza vicina: Tagliando", body: "Panda: tra 10 giorni o tra 1.500 km" });
-		assert.deepEqual(deadline({ due: "due", days: 0, title: "Revisione 2026" }), { title: "Scadenza: Revisione 2026", body: "Panda: oggi" });
-		assert.deepEqual(deadline({ due: "due", days: -3, km: -20 }), { title: "Scadenza: Tagliando", body: "Panda: scaduta da 3 giorni o superata di 20 km" });
-		assert.deepEqual(deadline({ due: "soon", days: 10, km: 1500 }, "en"), { title: "Coming up: Service", body: "Panda: in 10 days or in 1,500 km" });
-		assert.deepEqual(deadline({ due: "due", days: -3, km: -20, maintenance: "unknown" }, "en"), { title: "Due: Deadline", body: "Panda: overdue by 3 days or 20 km over" });
-		assert.equal(deadline({ due: "due", days: 0 }, "en").body, "Panda: today");
-		assert.equal(notificationText("en", "maintenance", { ...data, due: "due" }, "UTC").title, "Due: Deadline");
-		// Km deadline with the day expected at the average km
-		assert.equal(deadline({ due: "soon", km: 900, expected: "2026-12-04" }).body, "Panda: tra 900 km (prevista verso il 4 dicembre)");
-		assert.equal(deadline({ due: "soon", km: 900, expected: "2026-12-04" }, "en").body, "Panda: in 900 km (expected around 4 December)");
-		// Errors never seen before, parking
-		const error = { device: "", time: data.time, source: "backup", message: "Disk full", others: 0 };
-		assert.deepEqual(notificationText("it", "platform_error", error, "UTC"), { title: "Errore nuovo nel log", body: "backup: Disk full" });
-		assert.equal(notificationText("it", "platform_error", { ...error, others: 2 }, "UTC").title, "3 errori nuovi nel log");
-		assert.deepEqual(notificationText("en", "platform_error", error, "UTC"), { title: "New error in the log", body: "backup: Disk full" });
-		assert.equal(notificationText("en", "platform_error", { ...error, others: 1 }, "UTC").title, "2 new errors in the log");
-		assert.deepEqual(notificationText("it", "parking_prompt", data, "Europe/Rome"), { title: "Panda parcheggiato", body: "Ore 09:05: tocca per impostare la sosta e il promemoria" });
-		assert.equal(notificationText("en", "parking_prompt", data, "Europe/Rome").title, "Panda parked");
-		assert.deepEqual(notificationText("it", "parking_reminder", { ...data, minutes: 1 }, "Europe/Rome"), { title: "Sosta in scadenza tra 1 minuto", body: "Panda: scade alle 09:05" });
-		assert.equal(notificationText("it", "parking_reminder", data, "Europe/Rome").title, "Sosta in scadenza tra 1 minuto");
-		assert.deepEqual(notificationText("en", "parking_reminder", { ...data, minutes: 10 }, "Europe/Rome"), { title: "Parking ends in 10 minutes", body: "Panda: ends at 09:05" });
-		assert.equal(notificationText("en", "parking_reminder", data, "Europe/Rome").title, "Parking ends in 1 minute");
-		assert.deepEqual(notificationText("it", "parking_expired", data, "Europe/Rome"), { title: "Sosta scaduta", body: "Panda: scaduta alle 09:05" });
-		assert.deepEqual(notificationText("en", "parking_expired", data, "Europe/Rome"), { title: "Parking ended", body: "Panda: ended at 09:05" });
-		// Unknown or missing language: English
-		assert.equal(notificationText(null, "tilt", data, "UTC").title, "Car lifted or tilted");
-		assert.equal(notificationText("fr", "tilt", data, "UTC").body, "Panda, at 08:05");
-		assert.equal(isLocale("it"), true);
-		assert.equal(isLocale(3), false);
-	});
-});
-
 describe("throttle", () => {
 	test("bans after the limit, forgets old entries", () => {
 		const throttle = new Throttle(2, 1000, 5000);
@@ -384,8 +308,7 @@ describe("configuration", () => {
 		assert.equal(config.PUBLIC_URL, "https://cars.example.com");
 		assert.equal(config.TIMEZONE, "Europe/Rome");
 		assert.equal(config.RATE_LIMIT, 300);
-		assert.deepEqual(loadConfig({ ...base, ANDROID_CERT_SHA256: "AA, BB,," }).ANDROID_CERT_SHA256, ["AA", "BB"]);
-	});
+			});
 
 	test("login provider: defaults, production checks, client secret", () => {
 		const config = loadConfig(base);
@@ -472,51 +395,6 @@ describe("error handler", () => {
 		const client = reply();
 		errorHandler(Object.assign(new Error("Too many"), { statusCode: 429, code: "ECONNRESET" }) as FastifyError, request, client.reply);
 		assert.equal(client.sent.status, 429);
-	});
-});
-
-describe("push", () => {
-	const account = (content: object) => {
-		const file = path.join(os.tmpdir(), `ct-account-${crypto.randomUUID()}.json`);
-		fs.writeFileSync(file, JSON.stringify(content));
-		return file;
-	};
-
-	test("service account checked, token cached, errors mapped", async () => {
-		assert.throws(() => new Fcm(account({ project_id: "x" }), { token: "", api: "" }), /not a Firebase service account/);
-
-		const statuses = [200, 500];
-		let tokens = 0;
-		let tokenStatus = 500;
-		const server = http.createServer((request, response) => {
-			request.resume();
-			request.on("end", () => {
-				if (request.url === "/token") {
-					tokens++;
-					response.writeHead(tokenStatus, { "content-type": "application/json" });
-					response.end(JSON.stringify({ access_token: "t" }));
-					return;
-				}
-				response.writeHead(statuses.shift() ?? 400);
-				response.end("{}");
-			});
-		});
-		await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-		const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-		try {
-			const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-			const fcm = new Fcm(account({
-				project_id: "p", client_email: "a@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" })
-			}), { token: `${url}/token`, api: url });
-			await assert.rejects(fcm.send("device", "Title", "Body", {}), /FCM authentication failed: 500/);
-			tokenStatus = 200;
-			assert.equal(await fcm.send("device", "Title", "Body", {}), "ok");
-			assert.equal(await fcm.send("device", "Title", "Body", {}), "error");
-			assert.equal(await fcm.send("device", "Title", "Body", {}), "invalid_token");
-			assert.equal(tokens, 2);
-		} finally {
-			await new Promise(resolve => server.close(resolve));
-		}
 	});
 });
 

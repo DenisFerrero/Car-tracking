@@ -165,7 +165,7 @@ export function registerAuth (app: FastifyInstance, sessions: Sessions, config: 
 	app.decorateRequest("auth", null);
 
 	app.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
-		// Web app files, assetlinks and the tracker endpoint have no session
+		// Web app files and the tracker endpoint have no session
 		if (!request.url.startsWith("/api/")) return;
 		const required = request.routeOptions.config.auth ?? "full";
 		const viaCookie = Sessions.tokenOf(request)?.viaCookie ?? false;

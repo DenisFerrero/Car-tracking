@@ -7,8 +7,8 @@ import { RECENT_AUTH } from "../http/session.ts";
 import { LOCALES } from "../i18n.ts";
 import { deleteUser } from "../services/accounts.ts";
 
-// Account of the logged user: profile, sessions, push tokens, export and deletion of the
-// data. Password, passkeys and second factor are managed at the login provider (Authelia).
+// Account of the logged user: profile, sessions, export and deletion of the data.
+// Password, passkeys and second factor are managed at the login provider (Authelia).
 // Deleting the account needs a recent login at the provider.
 
 /** Positions in the export: per device, the most recent ones */
@@ -40,15 +40,13 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 			securityUrl: `${ctx.config.OIDC_ISSUER}/settings`,
 			monthlySummary: preferences!.monthly_summary,
 			// Administrators: errors never seen before as notifications
-			adminAlerts: request.auth!.user.isAdmin ? preferences!.admin_alerts : null,
-			pushEnabled: ctx.notifier.pushEnabled
+			adminAlerts: request.auth!.user.isAdmin ? preferences!.admin_alerts : null
 		};
 	});
 
 	/**
 	 * Copy of the personal data (GDPR, art. 15 and 20): profile, access history, friends,
-	 * devices owned with their positions, areas, notifications, costs, refuels, parkings, links, dashboards. No secrets (password hash,
-	 * passkeys, TOTP, tokens), no data of other users besides the names of the friends.
+	 * devices owned with their positions, areas, notifications, costs, refuels, parkings, links, dashboards. No secrets (session tokens), no data of other users besides the names of the friends.
 	 */
 	app.get("/api/account/export", { config: STRICT }, async (request, reply) => {
 		const userId = request.auth!.user.id;
@@ -152,15 +150,6 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 
 	app.post("/api/account/sessions/revoke-others", async (request) => {
 		await ctx.sessions.destroyAll(request.auth!.user.id, request.auth!.tokenHash);
-		return { ok: true };
-	});
-
-	// --- Push notifications (Android app)
-	app.post("/api/account/push-tokens", async (request) => {
-		const body = parse(z.strictObject({ token: z.string().min(20).max(4096) }), request.body);
-		await sql`
-			INSERT INTO push_tokens (token, user_id, session_hash) VALUES (${body.token}, ${request.auth!.user.id}, ${request.auth!.tokenHash})
-			ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, session_hash = excluded.session_hash, created_at = now()`;
 		return { ok: true };
 	});
 }

@@ -57,7 +57,7 @@ export async function deleteUser (ctx: Context, userId: number): Promise<void> {
 		for (const viewer of await releaseDevice(ctx.sql, device.id, device.kind)) viewers.add(viewer);
 	}
 	ctx.hub.disconnectUser(userId);
-	// Sessions, passkeys, friendships, requests, areas...: ON DELETE CASCADE
+	// Sessions, friendships, requests, areas...: ON DELETE CASCADE
 	await ctx.sql`DELETE FROM users WHERE id = ${userId}`;
 	viewers.delete(userId);
 	for (const viewer of viewers) await ctx.hub.refreshUser(viewer);

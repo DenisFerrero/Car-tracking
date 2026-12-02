@@ -28,10 +28,9 @@ Copia `.env.example` in `.env` e sostituisci **tutti** i valori (valori casuali:
 | `FUEL_PRICES_URL` | Prezzi medi settimanali dei carburanti del MASE; vuoto per disattivarli |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Tasselli della mappa (OpenStreetMap di default, vedi sotto) |
 | `CELL_GEOLOCATION_URL` | Posizione stimata dalla cella senza fix GNSS, es. `https://api.beacondb.net/v1/geolocate` |
-| `FCM_SERVICE_ACCOUNT_FILE` | Notifiche push Android (Firebase, opzionali) |
 | `BACKEND_IMAGE` | Immagine delle release al posto della compilazione locale (vedi [Aggiornamenti](updates.md)) |
 
-I file con segreti (`.env`, `firmware/secrets.h`, `secrets/`, keystore Android) sono esclusi
+I file con segreti (`.env`, `firmware/secrets.h`, keystore Android) sono esclusi
 da git.
 
 !!! note "Mappe"
@@ -57,7 +56,6 @@ openssl rand -hex 32      # 64 caratteri esadecimali
 | Segreto del client di Authelia | Lo genera `kit/setup.sh` di homelab-edge in `kit/data/prod/secrets/oidc_client_car_tracking`; il backend lo legge da lì |
 | `GITHUB_REPO` | `proprietario/nome` del repository con le release (es. `mionome/car-tracking`) |
 | `GITHUB_TOKEN` | Facoltativo: *Settings → Developer settings → Fine-grained tokens*, accesso *Public repositories (read-only)*, nessun permesso aggiuntivo; con un repository privato *Contents: read* su quel repository |
-| `FCM_SERVICE_ACCOUNT_FILE` | Facoltativo: console Firebase → *Impostazioni progetto → Account di servizio → Genera nuova chiave privata*, salva il JSON in `secrets/fcm.json` |
 
 I segreti della pipeline di GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) non vanno nel `.env`: vedi
@@ -165,7 +163,7 @@ database torna, senza riavvii.
 - Ogni utente vede solo i propri dispositivi e quelli condivisi con lui. L'amministratore
   gestisce gli utenti ma non vede i loro dispositivi.
 - **Lingua**: italiano e inglese, scelta dal telefono o dal browser al primo accesso e salvata
-  nell'account; le notifiche push arrivano nella lingua dell'utente.
+  nell'account; anche le notifiche sono nella lingua dell'utente.
 
 ## 5. Primo tracker
 

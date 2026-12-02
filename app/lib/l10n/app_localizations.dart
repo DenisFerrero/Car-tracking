@@ -2096,24 +2096,6 @@ abstract class AppLocalizations {
   /// **'App'**
   String get app;
 
-  /// No description provided for @pushTitle.
-  ///
-  /// In it, this message translates to:
-  /// **'Notifiche push'**
-  String get pushTitle;
-
-  /// No description provided for @pushOn.
-  ///
-  /// In it, this message translates to:
-  /// **'Attive'**
-  String get pushOn;
-
-  /// No description provided for @pushOff.
-  ///
-  /// In it, this message translates to:
-  /// **'Non configurate: le notifiche arrivano solo con l\'app aperta'**
-  String get pushOff;
-
   /// No description provided for @logout.
   ///
   /// In it, this message translates to:

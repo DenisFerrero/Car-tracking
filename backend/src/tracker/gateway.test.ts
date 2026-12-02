@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -38,32 +37,20 @@ async function mockServer (handler: (request: Recorded) => { status: number; bod
 	return { url: `http://127.0.0.1:${port}`, requests, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
-describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
+describe("trackers, analysis, web app", { skip: SKIP }, () => {
 	let h: Harness;
 	let user: User;
 	let deviceId: number;
-	let fcm: Awaited<ReturnType<typeof mockServer>>;
 	let cells: Awaited<ReturnType<typeof mockServer>>;
 	let web: string;
-	let pushStatus = 200;
 
 	before(async () => {
-		fcm = await mockServer(request => {
-			if (request.url === "/token") return { status: 200, body: { access_token: "access" } };
-			return { status: pushStatus, body: {} };
-		});
 		cells = await mockServer(request => {
 			const cell = JSON.parse(request.body).cellTowers[0];
 			if (cell.cellId === 123456789) return { status: 200, body: { location: { lat: 45.46, lng: 9.19 }, accuracy: 812.4 } };
 			if (cell.cellId === 500) return { status: 404 };
 			return { status: 500 };
 		});
-		const account = path.join(os.tmpdir(), `ct-fcm-${process.pid}.json`);
-		const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-		fs.writeFileSync(account, JSON.stringify({
-			project_id: "car-tracking", client_email: "push@car-tracking.iam.gserviceaccount.com",
-			private_key: privateKey.export({ type: "pkcs8", format: "pem" })
-		}));
 		web = fs.mkdtempSync(path.join(os.tmpdir(), "ct-web-"));
 		fs.writeFileSync(path.join(web, "index.html"), "<!doctype html><title>Car Tracking</title>");
 		fs.writeFileSync(path.join(web, "main.dart.js"), "console.log('car tracking');\n".repeat(200));
@@ -71,19 +58,14 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 		assert.equal(compressTree(web), 1);
 
 		h = await Harness.start({
-			FCM_SERVICE_ACCOUNT_FILE: account,
-			FCM_TOKEN_URL: `${fcm.url}/token`,
-			FCM_API_URL: fcm.url,
 			CELL_GEOLOCATION_URL: `${cells.url}/geolocate`,
-			WEB_ROOT: web,
-			ANDROID_CERT_SHA256: "AA:BB"
+			WEB_ROOT: web
 		});
 		user = await h.onboard("driver@example.com", "Driver");
 		deviceId = await h.claim(user, IMEI);
 	});
 	after(async () => {
 		await h?.close();
-		await fcm?.close();
 		await cells?.close();
 		if (web) fs.rmSync(web, { recursive: true, force: true });
 	});
@@ -126,11 +108,7 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 		}
 	});
 
-	test("HELLO, telemetry, replay, realtime, push and commands", async () => {
-		await h.api("POST", "/api/account/push-tokens", { token: user.token, body: { token: "valid-device-token-0123456789" } });
-		await h.api("POST", "/api/account/push-tokens", { token: user.token, body: { token: "stale-device-token-0123456789" } });
-		await h.api("PATCH", "/api/account", { token: user.token, body: { locale: "it" } });
-
+	test("HELLO, telemetry, replay, realtime and commands", async () => {
 		const live = await h.live(user.token);
 		live.send({ type: "watch", deviceId });
 		const tracker = await Tracker.connect(h, IMEI);
@@ -138,7 +116,6 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 		await waitFor(() => live.of("registered").length === 1);
 
 		// Drive: 30 points, 10 s apart, a tilt alarm, a cell, a stale point with only the cell
-		pushStatus = 404;
 		const start = Date.now() - 400e3;
 		const points = Array.from({ length: 30 }, (_, i) => point(new Date(start + i * 10e3), 45.4642 + i * 0.0008, 9.19 + i * 0.0006, {
 			speed: 40 + i,
@@ -156,14 +133,6 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 		await waitFor(() => live.of("position").length === 31);
 		await waitFor(() => live.of("notification").length === 1);
 		assert.equal(live.of("notification")[0]!.notification.kind, "tilt");
-		// Push in the language of the user, the invalid token deleted
-		await waitFor(() => fcm.requests.filter(request => request.url.endsWith("messages:send")).length === 2);
-		const sent = JSON.parse(fcm.requests.find(request => request.url.endsWith("messages:send"))!.body);
-		assert.equal(sent.message.notification.title, "Auto sollevata o inclinata");
-		assert.match(sent.message.notification.body, /Panda/);
-		assert.equal(sent.message.android.priority, "high");
-		assert.equal(fcm.requests.find(request => request.url.endsWith("messages:send"))!.headers.authorization, "Bearer access");
-		await waitFor(async () => (await h.sql`SELECT 1 FROM push_tokens`).length === 0);
 		// Cells: known, unknown (cached as such), service error (not cached)
 		await waitFor(async () => (await h.sql`SELECT 1 FROM cells`).length === 2);
 		const [cell] = await h.sql<{ lat: number; accuracy: number }[]>`SELECT lat, accuracy FROM cells WHERE cell_id = 123456789`;
@@ -192,7 +161,6 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 		assert.equal(detail.body.connected, true);
 
 		// Commands while connected: sent immediately, the anti-theft pause too
-		pushStatus = 200;
 		await h.api("POST", `/api/devices/${deviceId}/commands`, { token: user.token, body: { type: "antitheft", seconds: 3600 } });
 		await waitFor(() => tracker.commands().length === 2);
 		const pause = tracker.commands()[1]!;
@@ -268,10 +236,7 @@ describe("trackers, analysis, push, web app", { skip: SKIP }, () => {
 	test("public endpoints, headers, web app files", async () => {
 		const config = await h.api("GET", "/api/config");
 		assert.equal(config.body.simBudgetMb, 200);
-		assert.equal(config.body.pushEnabled, true);
 		assert.equal(config.body.cellGeolocation, true);
-		const links = await h.api("GET", "/.well-known/assetlinks.json");
-		assert.equal(links.body[0].target.package_name, "com.cartracking.app");
 		const health = await h.api("GET", "/healthz");
 		assert.equal(health.status, 200);
 		assert.deepEqual(health.body, { ok: true, database: true });

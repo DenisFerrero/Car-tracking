@@ -9,8 +9,8 @@ utenti: contiene solo errori e lentezze, **senza dati personali**, ed è conserv
 
 | Tipo | Quando | Dettagli |
 | :--- | :--- | :--- |
-| **Errori** | ogni richiesta finita con errore 500; ogni errore dei servizi (job periodici, gateway dei tracker, notifiche push, prezzi dei carburanti, release…) | percorso (`GET /api/devices/:id`), tipo, codice e messaggio dell'errore, stack |
-| **Avvisi** | avvisi dei servizi: servizi esterni non raggiungibili, push non consegnate, tracker che non si autenticano, release scartate… | messaggio, servizio, campi utili (es. IMEI del tracker, codice dell'errore) |
+| **Errori** | ogni richiesta finita con errore 500; ogni errore dei servizi (job periodici, gateway dei tracker, prezzi dei carburanti, release…) | percorso (`GET /api/devices/:id`), tipo, codice e messaggio dell'errore, stack |
+| **Avvisi** | avvisi dei servizi: servizi esterni non raggiungibili, tracker che non si autenticano, release scartate… | messaggio, servizio, campi utili (es. IMEI del tracker, codice dell'errore) |
 | **Richieste lente** | richieste HTTP oltre `LOG_SLOW_REQUEST_MS` (default 1000 ms) | percorso, metodo, stato, durata media e massima |
 | **Query lente** | query con durata media oltre `LOG_SLOW_QUERY_MS` (default 100 ms) o massima oltre 10 volte tanto, rilevate ogni ora | testo della query normalizzato (senza valori), esecuzioni, durata media, massima e totale, righe |
 
@@ -35,7 +35,7 @@ errori) e **Copia** per incollarli in una segnalazione.
 
 ## Avvisi di errori nuovi
 
-Gli amministratori ricevono una **notifica** (push e nell'app) quando il log registra un
+Gli amministratori ricevono una **notifica** nell'app quando il log registra un
 errore mai visto negli ultimi 30 giorni (stesso servizio e messaggio): «Errore nuovo nel log ·
 backup: Disk full». Più errori nuovi nello stesso blocco di scrittura (pochi secondi) danno
 una sola notifica; al massimo **6 all'ora**, gli altri restano solo nel log. Gli avvisi e gli

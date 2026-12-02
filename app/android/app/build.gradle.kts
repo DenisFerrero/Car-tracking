@@ -7,8 +7,7 @@ plugins {
 }
 
 // Release signing: android/key.properties (not in git) with storeFile, storePassword,
-// keyAlias, keyPassword. The SHA-256 of this certificate goes in ANDROID_CERT_SHA256 of
-// the backend, so the passkeys of the domain work in the app.
+// keyAlias, keyPassword.
 val keyProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -25,9 +24,8 @@ android {
     }
 
     defaultConfig {
-        // Must match ANDROID_PACKAGE of the backend (Digital Asset Links of the passkeys)
         applicationId = "com.cartracking.app"
-        // Passkeys need the Credential Manager of Android 9+
+        // Android 9+ (docs/app/index.md)
         minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

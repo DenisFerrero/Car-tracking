@@ -100,7 +100,7 @@ class Session extends ChangeNotifier {
     }
   }
 
-  /// Saves the language with the account (push notifications use it too)
+  /// Saves the language with the account (the trip log exported by the server uses it too)
   Future<void> setLanguage(String language) async {
     final current = user;
     if (current == null || !supportedLanguages.contains(language)) return;

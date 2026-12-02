@@ -4,8 +4,8 @@ L'accesso al web e all'app passa da **Authelia** con gli utenti di **lldap**, gl
 altri servizi di casa: un solo login, password e passkey gestite in un posto solo. Traefik,
 Authelia e lldap sono quelli di **homelab-edge**, comuni a tutti i servizi del server (vedi
 [Installazione](install.md#3-avvio)). Restano fuori da Authelia, come prima,
-i tracker (`/tracker`), i [link temporanei](../app/features.md) alla posizione, le notifiche
-push e l'invio delle posizioni dei telefoni.
+i tracker (`/tracker`), i [link temporanei](../app/features.md) alla posizione e l'invio delle
+posizioni dei telefoni.
 
 ## Come funziona
 
@@ -55,23 +55,8 @@ Al primo accesso il backend cerca l'account con l'**email** di lldap (senza dist
 maiuscole) e lo collega all'identificativo dell'utente di Authelia (`sub`); dagli accessi
 successivi vale l'identificativo, e l'email si aggiorna se cambia in lldap. Un utente nuovo
 del gruppo riceve un account vuoto al primo accesso. Se l'email di lldap appartiene già a un
-altro account collegato, l'accesso viene rifiutato.
-
-## Passare da password e TOTP ad Authelia
-
-Le versioni precedenti avevano password, app di autenticazione e passkey nel backend. Con
-l'aggiornamento:
-
-1. in lldap crea ogni utente **con la stessa email** del suo account e mettilo nel gruppo
-   `car-tracking` (gli amministratori anche in `car-tracking-admin`);
-2. al primo accesso l'account (dispositivi, amici, storico) viene collegato da solo;
-3. le **passkey vanno registrate di nuovo** in Authelia (sono legate al suo dominio): da
-   **Account → Password e passkey**, che apre le impostazioni di Authelia;
-4. tutte le sessioni aperte chiedono un nuovo accesso; password, TOTP e codici di recupero del
-   backend non si usano più (restano nel database, le migrazioni sono solo additive).
-
-Lo stato del collegamento si vede in **Account → Amministrazione** (*non ancora entrato con
-l'accesso comune*).
+altro account collegato, l'accesso viene rifiutato. Gli account mai entrati con Authelia sono
+segnati in **Account → Amministrazione** (*non ancora entrato con l'accesso comune*).
 
 ## Impostazioni
 

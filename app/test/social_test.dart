@@ -191,7 +191,7 @@ void main() {
   group('friends', () {
     testWidgets('code, QR code, new code, add by code and scan, remove', (tester) async {
       final backend = fullBackend()
-        ..on('GET', '/api/account', (_) => {'user': userJson(), 'sessions': [], 'pushEnabled': true})
+        ..on('GET', '/api/account', (_) => {'user': userJson(), 'sessions': []})
         ..on('POST', '/api/friends/code', (_) => {'code': 'ZZZZZ99999'})
         ..on('POST', '/api/friends', (_) => {'id': 8, 'name': 'Bea'})
         ..on('DELETE', '/api/friends/7', (_) => {'ok': true, 'sharesEnded': 1});

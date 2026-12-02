@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/providers.dart';
-import '../core/push.dart';
 import '../l10n/app_localizations.dart';
 import 'summary_screen.dart';
 
@@ -144,12 +143,6 @@ class AccountScreen extends ConsumerWidget {
                 onTap: () => guard(() => api.post('/api/account/sessions/revoke-others'), l.sessionsClosed),
               ),
             _header(context, l.app),
-            if (!api.web)
-              ListTile(
-                leading: const Icon(Icons.notifications_active),
-                title: Text(l.pushTitle),
-                subtitle: Text(Push.configured && data['pushEnabled'] == true ? l.pushOn : l.pushOff),
-              ),
             if (!api.web)
               ListTile(
                 leading: const Icon(Icons.dns),

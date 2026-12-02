@@ -133,13 +133,12 @@ FakeBackend demoBackend() {
           'totalBytes': 48 * 1024 * 1024,
           'latest': {'size': 3 * 1024 * 1024},
           'lastSuccess': iso(ago(const Duration(hours: 5))),
-          'lastOffsite': iso(ago(const Duration(hours: 4))),
         })
     ..on('GET', '/api/admin/users', (_) => [
-          {'id': 1, 'name': 'Anna', 'email': 'anna@example.com', 'isAdmin': true, 'devices': 1, 'passkeys': 2, 'totpEnabled': true, 'lastLoginAt': iso(ago(const Duration(minutes: 3)))},
-          {'id': 2, 'name': 'Mario', 'email': 'mario@example.com', 'isAdmin': false, 'devices': 2, 'passkeys': 0, 'totpEnabled': false, 'disabled': false},
+          {'id': 1, 'name': 'Anna', 'email': 'anna@example.com', 'isAdmin': true, 'devices': 1, 'linked': true, 'lastLoginAt': iso(ago(const Duration(minutes: 3)))},
+          {'id': 2, 'name': 'Mario', 'email': 'mario@example.com', 'isAdmin': false, 'devices': 2, 'linked': true, 'disabled': false},
         ])
-    ..on('GET', '/api/admin/invites', (_) => [])
+    ..on('GET', '/api/admin/access', (_) => {'usersUrl': 'https://utenti.example.com', 'accessGroup': 'car-tracking', 'adminGroup': 'car-tracking-admin', 'reauthDays': 30})
     ..on('GET', '/api/admin/firmware', (_) => []);
   // Account page
   Map<String, dynamic> session(int id, String agent, String client, {bool current = false}) =>
@@ -154,15 +153,11 @@ FakeBackend demoBackend() {
           ],
         });
   b.on('GET', '/api/account', (_) => {
-        'passkeys': [
-          {'id': 'pk1', 'name': 'Pixel 9', 'created_at': iso(ago(const Duration(days: 3))), 'last_used_at': iso(ago(const Duration(hours: 2))), 'backed_up': true},
-        ],
         'sessions': [
           session(1, 'Mozilla/5.0 (X11; Linux) Chrome/130', 'web', current: true),
           session(2, 'Mozilla/5.0 (Linux; Android 15)', 'app'),
         ],
-        'recoveryCodesLeft': 8,
-        'pushEnabled': true,
+        'securityUrl': 'https://auth.example.com/settings',
       });
   return b;
 }

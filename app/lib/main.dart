@@ -8,7 +8,6 @@ import 'core/live.dart';
 import 'core/phone_service.dart';
 import 'core/phone_tracker.dart';
 import 'core/providers.dart';
-import 'core/push.dart';
 import 'core/session.dart';
 import 'l10n/app_localizations.dart';
 
@@ -25,11 +24,6 @@ Future<void> main() async {
   final system = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
   final channel = lookupAppLocalizations(Locale(detectLanguage(Locale(system)))).phoneChannel;
   final phone = PhoneTracker(api, session, ForegroundPhoneService(channelName: channel));
-  try {
-    await Push.init();
-  } catch (_) {
-    // Wrong Firebase configuration: the app works without push notifications
-  }
   session.load();
 
   registerFontLicense();

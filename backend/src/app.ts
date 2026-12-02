@@ -60,7 +60,7 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		loggerInstance: ctx.log,
 		trustProxy: trustProxy(config.TRUST_PROXY),
 		bodyLimit: 64 * 1024,
-		// Passkey ids travel in the path
+		// Overlong parameters (tokens of the public links) reach the validation: 404, not 414
 		routerOptions: { maxParamLength: 1500 },
 		// Slow clients (slowloris): the whole request within 30 s, idle sockets closed
 		requestTimeout: 30e3,
@@ -144,15 +144,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		mapAttribution: config.MAP_ATTRIBUTION,
 		simBudgetMb: config.SIM_BUDGET_MB,
 		offlineAfterHours: config.OFFLINE_AFTER_HOURS,
-		pushEnabled: ctx.notifier.pushEnabled,
 		cellGeolocation: config.CELL_GEOLOCATION_URL !== ""
 	}));
-
-	// Digital Asset Links: the Android app can use the passkeys of this domain
-	app.get("/.well-known/assetlinks.json", async () => config.ANDROID_CERT_SHA256.length === 0 ? [] : [{
-		relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
-		target: { namespace: "android_app", package_name: config.ANDROID_PACKAGE, sha256_cert_fingerprints: config.ANDROID_CERT_SHA256 }
-	}]);
 
 	// Trackers: one binary frame of the protocol per WebSocket message
 	app.get("/tracker", { websocket: true }, (socket, request) => gateway.handleWebSocket(socket, request.ip));
