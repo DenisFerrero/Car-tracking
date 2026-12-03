@@ -45,17 +45,10 @@ amministratore in *Account › Avvisi di errori nuovi*.
 ## Query lente: pg_stat_statements
 
 Le query lente vengono da `pg_stat_statements`, che il database deve caricare all'avvio. Il
-`docker-compose.yml` lo fa già:
-
-```yaml
-timescaledb:
-  command: postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
-```
-
-Su un'installazione esistente basta aggiornare il `docker-compose.yml` e riavviare il
-database (`docker compose up -d`): il backend crea l'estensione da solo. Senza la libreria
-le query lente non vengono raccolte (l'app lo segnala) e il resto del log funziona. Ogni ora
-il backend legge le statistiche delle query del proprio database e le azzera.
+PostgreSQL condiviso di homelab-edge lo carica già (`database/compose.yml` lì) e il suo
+`databases.toml` dichiara l'estensione per `car_tracking` ([Database](install.md#database)):
+il backend la crea da solo all'avvio. Senza la libreria le query lente non vengono raccolte
+(l'app lo segnala) e il resto del log funziona. Ogni ora il backend legge le statistiche delle query del proprio database e le azzera.
 
 ## Impostazioni
 
@@ -69,7 +62,8 @@ il backend legge le statistiche delle query del proprio database e le azzera.
 
 Il log è la tabella `platform_log` (hypertable): `time`, `kind` (`error`, `warning`,
 `slow_request`, `slow_query`), `source`, `message`, `count`, `duration_ms` (la più lunga),
-`details` (JSON). Qualche esempio (`docker compose exec backup sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`):
+`details` (JSON). Qualche esempio (nella cartella di homelab-edge,
+`docker compose exec database psql -U postgres -d car_tracking`):
 
 ```sql
 -- Errori più frequenti degli ultimi 7 giorni

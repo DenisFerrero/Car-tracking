@@ -38,9 +38,9 @@ Migrations (`backend/migrations/NNN_name.sql`) run at startup, each in a transac
 be **additive**: they upgrade an existing database without losing or changing data. Tables,
 nullable or defaulted columns, indexes and wider constraints are added; tables and columns are
 never dropped or renamed, types never changed and rows never updated or deleted. The only
-exception, on purpose: dropping tables and columns no code reads any more (e.g.
-`022_drop_local_login.sql`, old login and push notifications), with the `-- additive:` note and
-their name in `DROPPED` of `scripts/check-upgrade.ts`. Two checks, in the CI too:
+exception, on purpose: dropping tables and columns no code reads any more, with the
+`-- additive:` note and their name in `DROPPED` of `scripts/check-upgrade.ts`. Two checks, in
+the CI too:
 
 - **lint** (`src/migrations.test.ts`, with the backend tests): refuses `DROP`, `RENAME`,
   `ALTER ... TYPE`, `SET NOT NULL`, `TRUNCATE`, `DELETE`, `UPDATE`, new constraints and unique

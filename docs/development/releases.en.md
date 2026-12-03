@@ -50,9 +50,9 @@ the repository: a workflow of a branch or of a pull request doesn't see them. On
    release waits for this approval before signing and publishing.
 3. **Deployment branches and tags → Selected branches and tags → Add deployment branch or tag
    rule**: type *Tag*, rule `v*`.
-4. **Environment secrets**: the four secrets of the APK and `FIRMWARE_SIGNING_KEY` (below). If
-   they were among the secrets of the repository, move them here and delete the ones of the
-   repository (**Settings → Secrets and variables → Actions**).
+4. **Environment secrets**: the four secrets of the APK and `FIRMWARE_SIGNING_KEY` (below),
+   never among the secrets of the repository (**Settings → Secrets and variables → Actions**),
+   where any workflow would see them.
 5. **Settings → Rules → Rulesets** (recommended): a rule on the `v*` tags that lets only the
    maintainer create and delete them.
 
@@ -117,7 +117,8 @@ permission). After the first release make the package public (see
 
 ### Backend (not GitHub secrets)
 
-`GITHUB_REPO` and, optionally, `GITHUB_TOKEN` go in the `.env` of the **server**: the backend
+`GITHUB_REPO` goes in the `.env` of the **server** and the optional token in `secrets/github_token`
+([Secrets](../server/install.md#secrets)): the backend
 reads public releases without a token (60 requests an hour per IP, it uses 4 a day). A
 *fine-grained* token with no permissions (read-only access to public repositories) raises the
 limit; it needs *Contents: read* only if the repository is private.

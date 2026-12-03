@@ -62,7 +62,7 @@ export function registerAdminRoutes (app: FastifyInstance, ctx: Context): void {
 	app.get("/api/admin/users", async () => {
 		return sql`
 			SELECT u.id, u.email, u.name, u.is_admin AS "isAdmin", u.disabled, u.created_at AS "createdAt",
-				u.oidc_subject IS NOT NULL AS linked, u.identity_checked_at AS "identityCheckedAt",
+				u.identity_checked_at AS "identityCheckedAt",
 				(SELECT count(*)::int FROM device_users du WHERE du.user_id = u.id) AS devices,
 				(SELECT max(created_at) FROM auth_events e WHERE e.user_id = u.id AND e.event = 'login') AS "lastLoginAt"
 			FROM users u ORDER BY u.name`;

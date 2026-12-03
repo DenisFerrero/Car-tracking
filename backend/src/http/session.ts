@@ -9,7 +9,7 @@ import { ApiError, forbidden, unauthorized } from "./errors.ts";
 // scripts), the Android app in the encrypted storage and sends it as a bearer token.
 // A session ends when the last login at the provider is older than OIDC_REAUTH_DAYS.
 
-// The stages 'mfa_pending' and 'enroll' of the old local login are no longer created
+// A session is always complete: it starts after the login at the provider
 export type Stage = "full";
 export type Client = "web" | "app";
 
@@ -70,7 +70,6 @@ interface SessionRow {
 	is_admin: boolean;
 	locale: string | null;
 	disabled: boolean;
-	stage: string;
 	client: Client;
 	created_at: Date;
 	last_seen_at: Date;
@@ -92,8 +91,8 @@ export class Sessions {
 		const token = randomToken();
 		const expires = new Date(Date.now() + LIFETIME[client].idle);
 		await this.#sql`
-			INSERT INTO sessions (token_hash, user_id, client, stage, user_agent, ip, expires_at)
-			VALUES (${hashToken(token)}, ${userId}, ${client}, 'full', ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires})`;
+			INSERT INTO sessions (token_hash, user_id, client, user_agent, ip, expires_at)
+			VALUES (${hashToken(token)}, ${userId}, ${client}, ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires})`;
 		if (client === "web") this.#setCookie(reply, token, expires);
 		return token;
 	}
@@ -132,14 +131,14 @@ export class Sessions {
 
 		const tokenHash = hashToken(found.token);
 		const [row] = await this.#sql<SessionRow[]>`
-			SELECT s.user_id, u.email, u.name, u.is_admin, u.locale, u.disabled, s.stage, s.client, s.created_at,
+			SELECT s.user_id, u.email, u.name, u.is_admin, u.locale, u.disabled, s.client, s.created_at,
 				s.last_seen_at, s.authenticated_at, s.expires_at, u.identity_checked_at
 			FROM sessions s JOIN users u ON u.id = s.user_id
 			WHERE s.token_hash = ${tokenHash}`;
 		const now = Date.now();
-		// Sessions of the old local login (other stages, no login at the provider yet) end too
+		// Also without a login at the provider yet, or an older one than OIDC_REAUTH_DAYS
 		const reauth = this.#config.OIDC_REAUTH_DAYS * 86400e3;
-		if (!row || row.disabled || row.expires_at.getTime() <= now || row.stage !== "full" ||
+		if (!row || row.disabled || row.expires_at.getTime() <= now ||
 			!row.identity_checked_at || now - row.identity_checked_at.getTime() > reauth) {
 			if (found.viaCookie) reply.clearCookie(COOKIE, { path: "/" });
 			return null;

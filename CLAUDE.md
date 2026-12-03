@@ -47,7 +47,8 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
   narrow a type, never add a constraint (NOT NULL, CHECK, UNIQUE, FK) that existing rows could
   violate without fixing those rows in the same migration. Never edit an applied migration.
   Structural changes go expand → copy the data → drop the old part only once nothing uses it
-  (`-- additive:` note and `DROPPED` of `scripts/check-upgrade.ts`, as in `022_drop_local_login.sql`).
+  (`-- additive:` note and `DROPPED` of `scripts/check-upgrade.ts`). The schema started again from
+  `001_init.sql` on 2026-12-03, with no database to upgrade.
 - Tests end-to-end on a real TimescaleDB (`TEST_DATABASE_URL`), coverage **≥ 98%** of lines.
 - **Platform log** (`src/services/platform-log.ts`, `docs/server/logs.md`): every `warn` /
   `error` of `ctx.log` and of its children (`component` = source) is also saved for 30 days,
@@ -72,6 +73,10 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
   then `flutter gen-l10n`; never edit the generated `lib/l10n` files by hand.
 - Theme "night road" in `lib/theme.dart` (petrol + amber, squared shapes): reuse its colors and
   widgets instead of hard-coded styles.
+- Icon (Android launcher, adaptive and monochrome, launch screen, web icons and favicon, badge of
+  the browser notifications, logo of the docs site) drawn by `python app/tool/app_icon.py`:
+  change the drawing there and run it again, never edit the images by hand. The small icon of
+  the notifications is `res/drawable/ic_notification.xml`.
 - Widget tests on the full app, coverage **≥ 98%** (`python tool/coverage.py 98`).
 - Build the APK only when asked.
 

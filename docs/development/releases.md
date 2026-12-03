@@ -49,9 +49,9 @@ repository: un workflow di un ramo o di una pull request non li vede. Una volta:
    release aspetta la sua approvazione prima di firmare e pubblicare.
 3. **Deployment branches and tags → Selected branches and tags → Add deployment branch or tag
    rule**: tipo *Tag*, regola `v*`.
-4. **Environment secrets**: i quattro segreti dell'APK e `FIRMWARE_SIGNING_KEY` (sotto). Se
-   erano fra i segreti del repository, spostali qui e cancella quelli del repository
-   (**Settings → Secrets and variables → Actions**).
+4. **Environment secrets**: i quattro segreti dell'APK e `FIRMWARE_SIGNING_KEY` (sotto), mai
+   fra i segreti del repository (**Settings → Secrets and variables → Actions**), dove li
+   vedrebbe qualunque workflow.
 5. **Settings → Rules → Rulesets** (consigliato): una regola sui tag `v*` che permette di
    crearli e cancellarli solo al manutentore.
 
@@ -115,7 +115,8 @@ Dopo la prima release rendi pubblico il pacchetto (vedi [Aggiornamenti](../serve
 
 ### Backend (non sono segreti di GitHub)
 
-`GITHUB_REPO` e, facoltativo, `GITHUB_TOKEN` vanno nel `.env` del **server**: il backend legge
+`GITHUB_REPO` va nel `.env` del **server** e il token facoltativo in `secrets/github_token`
+([Segreti](../server/install.md#segreti)): il backend legge
 le release pubbliche senza token (60 richieste l'ora per IP, ne usa 4 al giorno). Un token
 *fine-grained* senza permessi (sola lettura dei repository pubblici) alza il limite; serve con
 permesso *Contents: read* solo se il repository è privato.

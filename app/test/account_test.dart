@@ -113,9 +113,9 @@ void main() {
   group('administration', () {
     FakeBackend adminBackend() => accountBackend()
       ..on('GET', '/api/admin/users', (_) => [
-            {'id': 1, 'name': 'Anna', 'email': 'anna@example.com', 'isAdmin': true, 'devices': 1, 'linked': true, 'lastLoginAt': iso(ago(const Duration(minutes: 3)))},
-            {'id': 2, 'name': 'Mario', 'email': 'mario@example.com', 'isAdmin': false, 'devices': 2, 'linked': false, 'disabled': false},
-            {'id': 3, 'name': 'Sara', 'email': 'sara@example.com', 'isAdmin': true, 'devices': 0, 'linked': true, 'disabled': true},
+            {'id': 1, 'name': 'Anna', 'email': 'anna@example.com', 'isAdmin': true, 'devices': 1, 'lastLoginAt': iso(ago(const Duration(minutes: 3)))},
+            {'id': 2, 'name': 'Mario', 'email': 'mario@example.com', 'isAdmin': false, 'devices': 2, 'disabled': false},
+            {'id': 3, 'name': 'Sara', 'email': 'sara@example.com', 'isAdmin': true, 'devices': 0, 'disabled': true},
           ])
       ..on('GET', '/api/admin/access', (_) => {'usersUrl': 'https://users.example.test', 'accessGroup': 'car-tracking', 'adminGroup': 'car-tracking-admin', 'reauthDays': 30})
       ..on('PATCH', '/api/admin/users/2', (_) => {'ok': true})
@@ -138,7 +138,6 @@ void main() {
     testWidgets('users: block, unblock, delete', (tester) async {
       final (_, backend) = await openAdmin(tester);
       expect(find.text('Anna (${it.you})'), findsOneWidget);
-      expect(find.textContaining(it.notLinked.trim()), findsOneWidget);
       expect(find.textContaining(it.lastLogin('').trim()), findsOneWidget);
       await reveal(tester, find.byIcon(Icons.block));
       expect(find.byIcon(Icons.block), findsOneWidget);

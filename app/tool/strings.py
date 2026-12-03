@@ -378,7 +378,6 @@ S = {
   # --- Administration
   "users": ("Utenti", "Users"),
   "userSummary": ("{email} · {devices, plural, =1{1 dispositivo} other{{devices} dispositivi}}", "{email} · {devices, plural, =1{1 device} other{{devices} devices}}"),
-  "notLinked": (" · non ancora entrato con l'accesso comune", " · not logged in with the shared login yet"),
   "blockUser": ("Blocca (subito fuori)", "Block (out at once)"),
   "unblockUser": ("Sblocca", "Unblock"),
   "accessManagedTitle": ("Utenti e gruppi", "Users and groups"),

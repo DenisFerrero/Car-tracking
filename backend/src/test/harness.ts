@@ -152,8 +152,8 @@ export class Harness {
 	async session (userId: number, client: "app" | "web" = "app", authenticatedAgoMs = 0): Promise<string> {
 		const token = randomToken();
 		await this.sql`
-			INSERT INTO sessions (token_hash, user_id, client, stage, expires_at, authenticated_at)
-			VALUES (${hashToken(token)}, ${userId}, ${client}, 'full', now() + interval '1 hour', ${new Date(Date.now() - authenticatedAgoMs)})`;
+			INSERT INTO sessions (token_hash, user_id, client, expires_at, authenticated_at)
+			VALUES (${hashToken(token)}, ${userId}, ${client}, now() + interval '1 hour', ${new Date(Date.now() - authenticatedAgoMs)})`;
 		return token;
 	}
 
