@@ -5444,6 +5444,42 @@ abstract class AppLocalizations {
   /// **'Blocco non cambiato: serve un blocco schermo sul telefono e la verifica riuscita'**
   String get appLockUnavailable;
 
+  /// No description provided for @pushNotifications.
+  ///
+  /// In it, this message translates to:
+  /// **'Notifiche su questo dispositivo'**
+  String get pushNotifications;
+
+  /// No description provided for @pushNotificationsHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Arrivano anche con l\'app chiusa; il testo viaggia cifrato'**
+  String get pushNotificationsHint;
+
+  /// No description provided for @pushRefused.
+  ///
+  /// In it, this message translates to:
+  /// **'Notifiche non attive: permesso negato o servizio non raggiungibile'**
+  String get pushRefused;
+
+  /// No description provided for @pushChannelAlarm.
+  ///
+  /// In it, this message translates to:
+  /// **'Allarmi antifurto'**
+  String get pushChannelAlarm;
+
+  /// No description provided for @pushChannelAlert.
+  ///
+  /// In it, this message translates to:
+  /// **'Avvisi'**
+  String get pushChannelAlert;
+
+  /// No description provided for @pushChannelInfo.
+  ///
+  /// In it, this message translates to:
+  /// **'Informazioni'**
+  String get pushChannelInfo;
+
   /// No description provided for @appLocked.
   ///
   /// In it, this message translates to:

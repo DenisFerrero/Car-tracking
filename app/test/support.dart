@@ -6,9 +6,11 @@ import 'package:car_tracking/core/api.dart';
 import 'package:car_tracking/core/app_lock.dart';
 import 'package:car_tracking/core/live.dart';
 import 'package:car_tracking/core/login_browser.dart';
+import 'package:car_tracking/core/models.dart';
 import 'package:car_tracking/core/phone_tracker.dart';
 import 'package:car_tracking/core/phone_uploader.dart';
 import 'package:car_tracking/core/providers.dart';
+import 'package:car_tracking/core/push.dart';
 import 'package:car_tracking/core/session.dart';
 import 'package:car_tracking/l10n/app_localizations.dart';
 import 'package:car_tracking/widgets/base_map.dart';
@@ -418,10 +420,50 @@ Future<void> initFormats() async {
   BaseMap.tileProvider = TestTiles.new;
 }
 
+/// Phone or browser receiving push notifications: the test taps them and changes the token
+class FakePushDevice implements PushDevice {
+  FakePushDevice({this.onByDefault = true, this.available = true});
+
+  @override
+  final bool onByDefault;
+  bool available;
+
+  /// The user (or the system) refuses the permission
+  bool refuse = false;
+  bool failing = false;
+  int subscriptions = 0;
+  int unsubscriptions = 0;
+  final _opened = StreamController<String>.broadcast();
+  final _changed = StreamController<void>.broadcast();
+
+  void tap(String route) => _opened.add(route);
+  void newToken() => _changed.add(null);
+
+  @override
+  bool supported(ServerConfig config) => available;
+
+  @override
+  Future<Map<String, dynamic>?> subscribe(ServerConfig config, String language) async {
+    if (failing) throw StateError('no service');
+    if (refuse) return null;
+    subscriptions++;
+    return {'kind': 'fcm', 'token': 'token-$subscriptions', 'key': 'k', 'locale': language};
+  }
+
+  @override
+  Future<void> unsubscribe() async => unsubscriptions++;
+
+  @override
+  Stream<String> get opened => _opened.stream;
+
+  @override
+  Stream<void> get changed => _changed.stream;
+}
+
 /// The whole app on a fake backend
 class TestApp {
   TestApp(this.backend,
-      {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token, FakeLoginBrowser? browser, this.lock})
+      {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token, FakeLoginBrowser? browser, this.lock, this.pushDevice})
       : store = MemoryTokenStore(token),
         browser = browser ?? FakeLoginBrowser() {
     api = ApiClient(web ? 'https://tracking.test' : server, token, client: backend.client, store: store, web: web);
@@ -433,6 +475,7 @@ class TestApp {
     session = Session(api, live, browser: this.browser, deviceLocale: locale);
     phoneService = FakePhoneService(backend.client, supported: !web);
     phone = PhoneTracker(api, session, phoneService);
+    if (pushDevice != null) push = PushNotifications(api, pushDevice!)..attach(session);
   }
 
   final FakeBackend backend;
@@ -441,6 +484,10 @@ class TestApp {
 
   /// Lock of the Android app, loaded by [start]
   final AppLock? lock;
+
+  /// Push notifications of the device, none without
+  final FakePushDevice? pushDevice;
+  PushNotifications? push;
   final sockets = <FakeSocket>[];
   late final ApiClient api;
   late final LiveChannel live;
@@ -480,6 +527,7 @@ class TestApp {
         sessionProvider.overrideWithValue(session),
         phoneTrackerProvider.overrideWithValue(phone),
         appLockProvider.overrideWithValue(lock),
+        pushProvider.overrideWithValue(push),
         fileSaverProvider.overrideWithValue((name, mimeType, bytes) async => saved.add((name: name, mimeType: mimeType, bytes: bytes))),
         appBuildProvider.overrideWithValue(appBuild),
         urlOpenerProvider.overrideWithValue((uri) async {
@@ -487,8 +535,9 @@ class TestApp {
           return canOpen;
         }),
       ],
-      child: CarTrackingApp(session: session, lock: lock),
+      child: CarTrackingApp(session: session, lock: lock, opened: pushDevice?.opened),
     ));
+    if (push != null) addTearDown(push!.detach);
     await settle(tester);
   }
 

@@ -66,6 +66,7 @@ plugins:
             Aggiornamenti: Updates
             Backup: Backups
             Posizione dalla cella: Position from the cell
+            Notifiche push: Push notifications
             Log della piattaforma: Platform log
             App: App
             Funzioni: Features
@@ -105,6 +106,7 @@ nav:
       - Aggiornamenti: server/updates.md
       - Backup: server/backup.md
       - Posizione dalla cella: server/opencellid.md
+      - Notifiche push: server/push.md
       - Log della piattaforma: server/logs.md
   - App:
       - App: app/index.md

@@ -3,10 +3,12 @@ import type { NotificationData, NotificationKind } from "../i18n.ts";
 import { EVENT } from "../protocol/protocol.ts";
 import type { Hub } from "./hub.ts";
 import type { NewError } from "./platform-log.ts";
+import type { Push } from "./push.ts";
 import type { MonthTotals } from "./summary.ts";
 
 // Notifications: stored for the inbox of the app (kind + values, the app writes the text
-// in its language) and sent on the realtime channel.
+// in its language), sent on the realtime channel and as push notifications to the phones and
+// browsers that asked for them (src/services/push.ts).
 //
 // - alarms and state of the tracker (KINDS): only the owner, per kind settings
 // - arrival areas: the user who created the area (owner or viewer)
@@ -52,10 +54,12 @@ interface Position {
 export class Notifier {
 	readonly #sql: Sql;
 	readonly #hub: Hub;
+	readonly #push: Push | null;
 
-	constructor (sql: Sql, hub: Hub) {
+	constructor (sql: Sql, hub: Hub, push: Push | null = null) {
 		this.#sql = sql;
 		this.#hub = hub;
+		this.#push = push;
 	}
 
 	/** Alarm or state change of a tracker, health of the car and deadlines, for its owner */
@@ -137,5 +141,7 @@ export class Notifier {
 				createdAt: notification!.created_at, readAt: null
 			}
 		});
+		// In the background: the push services must not slow down the trackers
+		if (this.#push) void this.#push.send(userId, { id: notification!.id, deviceId, kind, data });
 	}
 }

@@ -3292,6 +3292,26 @@ class AppLocalizationsIt extends AppLocalizations {
       'Blocco non cambiato: serve un blocco schermo sul telefono e la verifica riuscita';
 
   @override
+  String get pushNotifications => 'Notifiche su questo dispositivo';
+
+  @override
+  String get pushNotificationsHint =>
+      'Arrivano anche con l\'app chiusa; il testo viaggia cifrato';
+
+  @override
+  String get pushRefused =>
+      'Notifiche non attive: permesso negato o servizio non raggiungibile';
+
+  @override
+  String get pushChannelAlarm => 'Allarmi antifurto';
+
+  @override
+  String get pushChannelAlert => 'Avvisi';
+
+  @override
+  String get pushChannelInfo => 'Informazioni';
+
+  @override
   String get appLocked => 'App bloccata';
 
   @override

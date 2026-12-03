@@ -580,6 +580,8 @@ class ServerConfig {
     required this.simBudgetMb,
     this.offlineAfterHours = 9,
     this.cellAttribution,
+    this.androidPush,
+    this.webPushKey,
   });
 
   factory ServerConfig.fromJson(Map<String, dynamic> json) => ServerConfig(
@@ -589,6 +591,8 @@ class ServerConfig {
         simBudgetMb: (json['simBudgetMb'] as num?)?.toDouble() ?? 200,
         offlineAfterHours: (json['offlineAfterHours'] as num?)?.toDouble() ?? 9,
         cellAttribution: json['cellAttribution'] as String?,
+        androidPush: (json['push'] as Map<String, dynamic>?)?['android'] as Map<String, dynamic>?,
+        webPushKey: (json['push'] as Map<String, dynamic>?)?['webKey'] as String?,
       );
 
   final String appName;
@@ -602,4 +606,11 @@ class ServerConfig {
   /// Source of the positions of the cells, to cite (e.g. "OpenCelliD (CC BY-SA 4.0)"); null
   /// when none needs it or the server is older
   final String? cellAttribution;
+
+  /// Firebase of the Android app (apiKey, appId, senderId, projectId): null when the
+  /// platform has no push notifications on Android
+  final Map<String, dynamic>? androidPush;
+
+  /// Public key of Web Push (base64url), null on servers without push notifications
+  final String? webPushKey;
 }

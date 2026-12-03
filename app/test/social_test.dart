@@ -514,7 +514,9 @@ void main() {
         keepAlive: const Duration(seconds: 30),
         onStatus: statuses.add,
       )..start();
-      Fix fix() => (time: DateTime.now(), lat: 45.0, lon: 7.0, accuracy: 5.0, speed: 20.0, altitude: null);
+      // Distinct times: on Windows the clock may give the same one to fixes made together
+      var count = 0;
+      Fix fix() => (time: DateTime.now().add(Duration(milliseconds: count++)), lat: 45.0, lon: 7.0, accuracy: 5.0, speed: 20.0, altitude: null);
       fixes.add(fix());
       await tester.pump();
       expect(positionsSent(backend), 1);

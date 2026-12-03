@@ -27,7 +27,10 @@ Requirements and notes:
   phone browser (saved passwords and passkeys work there), which goes back to the app with
   `cartracking://auth`. A browser with Custom Tabs is needed (Chrome, Firefox, Edge...).
 - **Notifications**: they arrive in the open app (on the realtime channel) and stay in the
-  list of notifications; no push notifications or external services.
+  list of notifications. With [push notifications](../server/push.md) they also arrive with
+  the app closed (Firebase Cloud Messaging, content encrypted for the phone): they are turned
+  off in *Account → Notifications on this device*. In the browser the same switch turns them
+  on (Web Push).
 - **App lock** (optional, *Account → Security*): at the start and after 5 minutes in the
   background the app asks for the fingerprint (or face) or the screen lock of the phone (PIN,
   pattern, password). Android does the check: the app stores no PIN of its own. It turns on
