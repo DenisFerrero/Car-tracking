@@ -137,10 +137,10 @@ void main() {
     expect(gridColumns(1200), 6);
     expect(gridColumns(3000), 8);
     expect(template('nothing'), isEmpty);
-    final widget = DashWidget.fromJson(w('a', 'extra', 'number', extra: {'key': 'rpm', 'devices': [1, 4], 'title': 'Giri'}));
+    final widget = DashWidget.fromJson(w('a', 'altitude', 'number', extra: {'key': 'rpm', 'devices': [1, 4], 'title': 'Quota'}));
     expect(widget.devices, [1, 4]);
-    expect(widget.titleOf(it), 'Giri');
-    expect(widget.copyWith().toJson()['key'], 'rpm');
+    expect(widget.titleOf(it), 'Quota');
+    expect(widget.copyWith().toJson().containsKey('key'), isFalse);
     expect(periodLabel(it, {'from': '2026-01-01', 'to': '2026-01-31'}), '01/01/2026 – 31/01/2026');
     expect(periodLabel(it, 'later'), 'later');
     for (final m in metrics) {
@@ -260,7 +260,9 @@ void main() {
           w('b', 'distance', 'number', extra: {'devices': [1, 99]}),
           w('c', 'deadlines', 'list'),
           w('d', 'odometer', 'number'),
-          w('e', 'extra', 'number', extra: {'key': 'rpm', 'agg': 'last'}),
+          w('e', 'altitude', 'number', extra: {'agg': 'last', 'title': 'Quota'}),
+          // Removed from the catalog (extra data): left out
+          w('h', 'extra', 'number', extra: {'key': 'rpm'}),
           w('f', 'distance', 'number', extra: {'id': 'gone'}),
           w('g', 'distance', 'bars', extra: {'width': 2, 'height': 2}),
         ]),
@@ -300,8 +302,8 @@ void main() {
     expect(find.text(it.widgetUnavailable(2)), findsOneWidget);
     expect(find.text(it.widgetNoDeadlines), findsOneWidget);
     expect(find.text('other_error'), findsOneWidget);
-    expect(find.text('${it.mExtra} · rpm'), findsOneWidget);
-    expect(find.text('3.000'), findsOneWidget);
+    expect(find.text('Quota'), findsOneWidget);
+    expect(find.text('3.000 m'), findsOneWidget);
     expect(find.text('Panda · ${it.aggLast}'), findsOneWidget);
     expect(find.text(it.noData), findsOneWidget);
     expect(find.byType(GroupedBars), findsOneWidget);
@@ -389,7 +391,7 @@ void main() {
     expect(find.byKey(const Key('editSave')), findsNothing);
   });
 
-  testWidgets('editor: extra data field, custom period, status of shared vehicles; changes discarded', (tester) async {
+  testWidgets('editor: custom period, status of shared vehicles; changes discarded', (tester) async {
     final backend = dashboardBackend(initial: [dashboardJson(1, 'Auto', [w('a', 'distance', 'number')])]);
     final app = TestApp(backend);
     await app.start(tester);
@@ -402,15 +404,8 @@ void main() {
     await tapAndSettle(tester, find.byKey(const Key('dashboardEdit')));
     await tapAndSettle(tester, find.byKey(const Key('widgetAdd')));
     await tapAndSettle(tester, find.byKey(const Key('widgetMetric')));
-    await tapAndSettle(tester, find.text(it.mExtra));
-    expect(find.byKey(const Key('widgetPreview')), findsNothing);
-    await tapAndSettle(tester, find.byKey(const Key('widgetSave')));
-    expect(find.text(it.widgetKeyNeeded), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('widgetKey')), 'rpm');
-    await tester.pump(const Duration(milliseconds: 700));
-    await settle(tester);
+    await tapAndSettle(tester, find.text(it.mPressure));
     await reveal(tester, find.byKey(const Key('widgetPreview')));
-    expect(find.text('${it.mExtra} · rpm'), findsOneWidget);
     // A period of chosen dates
     await tapAndSettle(tester, find.byKey(const Key('widgetPeriod')));
     await tapAndSettle(tester, find.text(it.periodCustom).last);

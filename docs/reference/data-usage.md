@@ -34,6 +34,7 @@ A questi valori si aggiungono:
 | :--- | :---: |
 | Connessione a ogni accensione (TCP, WebSocket, HELLO/ACK ≈ 1,5 KB, 4 al giorno) | ~0,2 MB |
 | Heartbeat ogni 4 ore (connessione + 1 punto) | ~0,3 MB |
+| Cella nei punti con fix (10 B, ogni 30 minuti di guida, in ogni heartbeat e al cambio di paese) | ~6 KB |
 | TLS (handshake ~5 KB a connessione, ~29 B per frame) | ~2 MB |
 | Allarmi: caso peggiore, un falso allarme ogni 10 minuti per tutto il mese | ~11 MB |
 | Richiesta giornaliera di aggiornamento (`AUTO_UPDATE 1`) | ~3 KB |

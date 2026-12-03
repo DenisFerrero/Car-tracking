@@ -29,6 +29,8 @@ COPY backend/scripts ./scripts
 COPY --from=web /src/app/build/web ./web
 # Brotli / gzip copies of the web app, served as they are
 RUN node scripts/compress-web.ts web
+# Cache of the map tiles (volume "tiles" of the compose: a new volume takes this owner)
+RUN mkdir -p /cache/tiles && chown node:node /cache/tiles
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \

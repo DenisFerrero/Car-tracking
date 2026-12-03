@@ -46,11 +46,11 @@ which would update the same container a second time. `BACKEND_IMAGE` in `.env` i
   `BACKEND_IMAGE`; when it changed it pulls the new image, recreates **only the backend** (the
   only container with the `com.centurylinklabs.watchtower.enable` label) and removes the old
   one.
-- The time comes after the daily backup at 3:30 (`BACKUP_TIME`): there's always a dump of the
-  database taken before the update.
+- The time comes after the nightly [backup](backup.md) of the database by homelab-edge (3:30,
+  `DATABASE_BACKUP_TIME` there): there's always a dump from before the update.
 - The database migrations run when the new container starts.
-- `UPDATES_NOTIFICATION_URL` of homelab-edge ([shoutrrr](https://shoutrrr.nickfedor.com/) format:
-  `telegram://`, `ntfy://`, `smtp://`...) sends a report of every update.
+- The monitoring of homelab-edge emails the members of `car-tracking-admin` and `monitoring-admin` after every
+  update, with the versions.
 
 ### Assessment
 

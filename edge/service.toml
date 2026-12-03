@@ -22,7 +22,8 @@ id_token_claims = ["groups", "email", "email_verified", "preferred_username", "n
 # Monitoring of homelab-edge: the backend on the network "edge", healthy when
 # the database answers; when it stops answering the members of car-tracking-admin get an email
 health = ["http://car-tracking-backend-1:4000/healthz"]
-# Also emails when a container of the project is unhealthy (dump older than 26 hours) or keeps restarting
+# Also emails when a container of the project is unhealthy or keeps restarting
 compose_project = "car-tracking"
-# Copy off the server by homelab-edge (its single restic job): the dumps of the service "backup"
-backup = ["../volumes/backups"]
+# Copy off the server by homelab-edge (its single restic job, encrypted): the secrets of the project, above all the
+# master key of the trackers. The dumps of the database are in the backups of homelab-edge (databases.toml there)
+backup = ["../secrets"]

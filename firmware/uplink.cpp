@@ -2,6 +2,7 @@
 #include "configurations.h"
 #include "clock.h"
 #include "ota.h"
+#include "signature.h"
 #include <Preferences.h>
 
 using namespace proto;
@@ -35,15 +36,10 @@ static size_t pendingCommandLength = 0;
 
 static uint8_t frame[MAX_FRAME_SIZE];
 
-// Extra data waiting for the connection
-static const size_t EXTRA_QUEUE = 4;
-struct ExtraReading {
-  uint32_t timestamp;
-  uint16_t length;
-  char json[EXTRA_MAX_SIZE];
-};
-static ExtraReading extraQueue[EXTRA_QUEUE];
-static size_t extraCount = 0;
+#ifdef FIRMWARE_SIGNING_KEY
+// Official images (firmware/release/signing_key.h): only offers signed by the release pipeline
+static const uint8_t SIGNING_KEY[] = {FIRMWARE_SIGNING_KEY};
+#endif
 
 // Automatic updates (AUTO_UPDATE 1): one request a day, after the ACK
 static const uint32_t UPDATE_CHECK_SEC = 86400;
@@ -176,32 +172,6 @@ static void handleCommand(const uint8_t *data, size_t length) {
   sendCommandResult(command.counter, result);
 }
 
-bool uplinkQueueExtra(const char *json) {
-  size_t length = json ? strlen(json) : 0;
-  if (length == 0 || length > EXTRA_MAX_SIZE) return false;
-  if (extraCount == EXTRA_QUEUE) {
-    memmove(extraQueue, extraQueue + 1, sizeof(ExtraReading) * (EXTRA_QUEUE - 1));
-    extraCount--;
-  }
-  ExtraReading &reading = extraQueue[extraCount++];
-  reading.timestamp = utcNow();
-  reading.length = (uint16_t)length;
-  memcpy(reading.json, json, length);
-  return true;
-}
-
-static void sendExtra() {
-  while (extraCount > 0) {
-    const ExtraReading &reading = extraQueue[0];
-    size_t length = buildExtra(frame, sizeof(frame), key, deviceId, nextCounter(), reading.timestamp,
-                               reading.json, reading.length);
-    if (length > 0 && !serverSend(frame, length)) return;  // Retried at the next loop
-    Serial.printf("[UPLINK] Extra data sent (%u bytes)\n", (unsigned)length);
-    memmove(extraQueue, extraQueue + 1, sizeof(ExtraReading) * (EXTRA_QUEUE - 1));
-    extraCount--;
-  }
-}
-
 static void sendUpdateCheck() {
   updateCheckDue = false;
   uint32_t now = utcNow();
@@ -221,7 +191,6 @@ void uplinkLoop() {
     pendingCommandLength = 0;
     handleCommand(pendingCommand, length);
   }
-  if (extraCount > 0) sendExtra();
   if (updateCheckDue) sendUpdateCheck();
 }
 
@@ -241,11 +210,28 @@ void uplinkOnFrame(const uint8_t *data, size_t length) {
     otaOnChunk(data, length);
     return;
   }
+#ifdef FIRMWARE_SIGNING_KEY
+  // The server sends both offers: the unsigned one is for the firmware without the key
+  if (type == FW_OFFER_SIGNED) {
+    FirmwareOffer offer;
+    uint8_t signature[MAX_SIGNATURE_SIZE];
+    size_t signatureLength = 0;
+    if (!acknowledged || !parseSignedFirmwareOffer(data, length, key, offer, signature, &signatureLength)) return;
+    if (verifyImageSignature(SIGNING_KEY, sizeof(SIGNING_KEY), offer.sha256, signature, signatureLength)) {
+      otaOffer(offer);
+    } else {
+      Serial.printf("[OTA] Offer of firmware %s refused: not signed by the release key\n", offer.version);
+    }
+    return;
+  }
+#else
+  // Builds without the key of the official images: the unsigned offer, the signed one is ignored
   if (type == FW_OFFER) {
     FirmwareOffer offer;
     if (acknowledged && parseFirmwareOffer(data, length, key, offer)) otaOffer(offer);
     return;
   }
+#endif
   if (type == COMMAND) {
     // Commands only after the ACK: they need the server time and the device id
     if (acknowledged && length <= sizeof(pendingCommand)) {

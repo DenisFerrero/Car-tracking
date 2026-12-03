@@ -179,12 +179,13 @@ class _BackupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (backup['configured'] != true) return const SizedBox.shrink();
     final l = context.l10n;
-    final verify = backup['verify'] as Map<String, dynamic>?;
-    final verifyStale = backup['verifyStale'] == true;
-    final stale = backup['stale'] == true || verifyStale;
-    final latest = backup['latest'] as Map<String, dynamic>?;
-    final last = backup['lastSuccess'] as String?;
-    String time(String value) => formatDayTime(DateTime.parse(value).toLocal());
+    // Files written by homelab-edge: last nightly dump and weekly integrity check
+    final last = backup['lastBackup'] as Map<String, dynamic>?;
+    final check = backup['check'] as Map<String, dynamic>?;
+    final checkStale = backup['checkStale'] == true;
+    final stale = backup['stale'] == true || checkStale;
+    String time(Map<String, dynamic> value) => formatDayTime(DateTime.parse(value['time'] as String).toLocal());
+    String failure(String text, Map<String, dynamic> value) => [text, if ('${value['error'] ?? ''}'.isNotEmpty) value['error']].join('\n');
     return Card(
       key: const Key('backupCard'),
       margin: const EdgeInsets.fromLTRB(8, 12, 8, 0),
@@ -192,17 +193,23 @@ class _BackupCard extends StatelessWidget {
         leading: Icon(stale ? Icons.warning_amber : Icons.backup, color: stale ? Colors.red : Colors.green),
         title: Text(l.backups),
         subtitle: Text([
-          if (backup['stale'] == true) l.backupStale,
-          if (last != null) l.backupLast(time(last), latest == null ? '-' : formatBytes(latest['size'] as num)),
-          l.backupFiles(backup['files'] as int, formatBytes(backup['totalBytes'] as num)),
-          // Weekly restore of the newest dump into a separate database
-          if (verify == null)
-            l.backupNoVerify
-          else if (verify['ok'] != true)
-            '${l.backupVerifyFailed(time(verify['time'] as String))}\n${verify['error']}'
+          l.backupByEdge,
+          if (last == null)
+            l.backupNone
+          else if (last['ok'] != true)
+            failure(l.backupFailed(time(last)), last)
           else ...[
-            l.backupVerifyOk(time(verify['time'] as String)),
-            if (verifyStale) l.backupVerifyOld,
+            l.backupLast(time(last), last['bytes'] == null ? '-' : formatBytes(last['bytes'] as num)),
+            if (backup['stale'] == true) l.backupStale,
+          ],
+          // pg_amcheck of the live database, every week
+          if (check == null)
+            l.backupNoCheck
+          else if (check['ok'] != true)
+            failure(l.backupCheckFailed(time(check)), check)
+          else ...[
+            l.backupCheckOk(time(check)),
+            if (checkStale) l.backupCheckOld,
           ],
         ].join('\n')),
       ),

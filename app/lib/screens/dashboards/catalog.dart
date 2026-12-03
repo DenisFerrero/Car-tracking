@@ -7,7 +7,7 @@ import '../../l10n/app_localizations.dart';
 /// (src/services/metrics.ts): a new value of the platform (sensor, daily total, cost)
 /// gets its entry in both, with its texts and tests.
 
-enum Source { days, costs, refuels, positions, extra, odometer, deadlines, status }
+enum Source { days, costs, refuels, positions, odometer, deadlines, status }
 
 const _all = {'tracker', 'vehicle', 'phone'};
 const _cars = {'tracker', 'vehicle'};
@@ -31,7 +31,7 @@ class MetricInfo {
   final String chartUnit;
   final double chartScale;
 
-  bool get sampled => source == Source.positions || source == Source.extra;
+  bool get sampled => source == Source.positions;
   bool get daily => source == Source.days || source == Source.costs || source == Source.refuels;
 
   /// Values of a period (not the current state)
@@ -95,7 +95,6 @@ final metrics = <MetricInfo>[
       chartUnit: ' °C'),
   MetricInfo('pressure', Source.positions, _trackers, Icons.compress, (l) => l.mPressure, _unit('hPa', 1),
       chartUnit: ' hPa'),
-  MetricInfo('extra', Source.extra, _trackers, Icons.data_object, (l) => l.mExtra, _plain),
   MetricInfo('odometer', Source.odometer, _cars, Icons.av_timer, (l) => l.mOdometer, _unit('km')),
   MetricInfo('deadlines', Source.deadlines, _cars, Icons.build, (l) => l.mDeadlines, _plain),
   MetricInfo('status', Source.status, _all, Icons.place, (l) => l.mStatus, _plain),
@@ -107,7 +106,7 @@ final metricByKey = {for (final m in metrics) m.key: m};
 String sourceGroup(AppLocalizations l, Source source) => switch (source) {
       Source.days => l.groupTrips,
       Source.costs || Source.refuels => l.groupCosts,
-      Source.positions || Source.extra => l.groupTracker,
+      Source.positions => l.groupTracker,
       _ => l.groupState,
     };
 
@@ -165,7 +164,6 @@ class DashWidget {
     required this.id,
     required this.metric,
     required this.view,
-    this.key,
     this.agg,
     this.bucket,
     this.devices = 'all',
@@ -179,7 +177,6 @@ class DashWidget {
         id: json['id'] as String,
         metric: json['metric'] as String,
         view: json['view'] as String,
-        key: json['key'] as String?,
         agg: json['agg'] as String?,
         bucket: json['bucket'] as String?,
         devices: json['devices'] is List ? (json['devices'] as List).cast<int>() : 'all',
@@ -193,8 +190,6 @@ class DashWidget {
   final String metric;
   final String view;
 
-  /// Field of the extra data
-  final String? key;
   final String? agg;
   final String? bucket;
 
@@ -213,7 +208,6 @@ class DashWidget {
         'id': id,
         'metric': metric,
         'view': view,
-        if (key != null) 'key': key,
         if (agg != null) 'agg': agg,
         if (bucket != null) 'bucket': bucket,
         'devices': devices,
@@ -226,11 +220,8 @@ class DashWidget {
   DashWidget copyWith({String? id, Object? devices}) =>
       DashWidget.fromJson({...toJson(), 'id': id ?? this.id, 'devices': devices ?? this.devices});
 
-  /// Title of the card: the one of the user, or the metric (with the field of the extra data)
-  String titleOf(AppLocalizations l) {
-    if (title.isNotEmpty) return title;
-    return key == null ? info.label(l) : '${info.label(l)} · $key';
-  }
+  /// Title of the card: the one of the user, or the metric
+  String titleOf(AppLocalizations l) => title.isNotEmpty ? title : info.label(l);
 }
 
 var _sequence = 0;
@@ -248,7 +239,11 @@ class Dashboard {
       name: json['name'] as String,
       current: json['current'] == true,
       period: layout['period'] as Object,
-      widgets: [for (final item in (layout['widgets'] as List).cast<Map<String, dynamic>>()) DashWidget.fromJson(item)],
+      // Metrics no longer in the catalog (an app newer or older than the server): left out
+      widgets: [
+        for (final item in (layout['widgets'] as List).cast<Map<String, dynamic>>())
+          if (metricByKey.containsKey(item['metric'])) DashWidget.fromJson(item),
+      ],
     );
   }
 

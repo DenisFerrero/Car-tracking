@@ -7,5 +7,7 @@
 #define SERVER_HOST ""
 #undef AUTO_UPDATE
 #define AUTO_UPDATE 1
+// Only the update offers signed by the release pipeline
+#include "signing_key.h"
 // Real board: LilyGO TinyGSM library (TLS on the modem)
 #undef COMPILING_WITH_STANDARD_TINYGSM

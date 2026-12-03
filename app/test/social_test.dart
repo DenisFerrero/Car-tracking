@@ -99,7 +99,6 @@ void main() {
       // Car pages without the modem ones
       expect(find.byKey(const Key('openMaintenance')), findsOneWidget);
       expect(find.byKey(const Key('openCosts')), findsOneWidget);
-      expect(find.byKey(const Key('openExtra')), findsNothing);
 
       app.go(tester, '/devices/4?tab=0');
       await settle(tester);

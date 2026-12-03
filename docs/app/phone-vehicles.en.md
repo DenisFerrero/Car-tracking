@@ -44,7 +44,7 @@ color. A vehicle is a device of the user fed by the phone of the owner while sha
 | Anti-theft, movement and lift alarms, power cut | ✗ (the phone doesn't stay in the car) | ✓ |
 | Commands (Live, Locate, Pause anti-theft) | ✗ | ✓ |
 | Signal, satellites, battery voltage, coverage, SIM data | ✗ | ✓ |
-| Firmware updates, extra data | ✗ | ✓ |
+| Firmware updates | ✗ | ✓ |
 
 - A vehicle is never «unreachable»: without a phone on board it's simply parked.
 - Trips are split as for phones: a stop longer than 5 minutes ends the trip.

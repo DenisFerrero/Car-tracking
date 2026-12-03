@@ -18,7 +18,6 @@ grows with the firmware: every new board gets its row here and its page.
 | Accessory | Purpose | Page |
 | :--- | :--- | :--- |
 | Power board | 12V of the car, protections, backup battery, voltage sensing, isolated ignition | [Details](carrier-board.md) |
-| Owner key fob | Ignores movement alarms when the owner is nearby | [Details](owner-beacon.md) |
 | LIS3DH and BMP390 sensors | Movement and lift (anti-theft), pressure and temperature | On the board page |
 
 ## Without hardware

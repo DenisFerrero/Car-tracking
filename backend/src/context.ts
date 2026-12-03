@@ -5,6 +5,7 @@ import type { DeviceSecrets } from "./crypto/device.ts";
 import type { OidcClient } from "./auth/oidc.ts";
 import type { Sessions } from "./http/session.ts";
 import type { Hub } from "./services/hub.ts";
+import type { Cells } from "./services/cells.ts";
 import type { Commands } from "./services/commands.ts";
 import type { Firmware } from "./services/firmware.ts";
 import type { FuelPrices } from "./services/fuel.ts";
@@ -28,6 +29,7 @@ export interface Context {
 	geofences: Geofences;
 	fuel: FuelPrices;
 	releases: Releases;
+	cells: Cells;
 	platformLog: PlatformLog;
 }
 

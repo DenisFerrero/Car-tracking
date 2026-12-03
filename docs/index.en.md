@@ -42,9 +42,9 @@ OpenStreetMap maps, no Google token.
 | `firmware/` | Arduino firmware of the tracker (ESP32 + SIMCom A76xx modem) |
 | `backend/` | Node.js 24 + TypeScript (Fastify): API, authentication, realtime, tracker gateway |
 | `app/` | Flutter app, Android and web |
-| `hardware/` | Bill of materials of the power board, owner key fob |
+| `hardware/` | Bill of materials of the power board |
 | `docs/` | This documentation (GitHub Pages) |
-| `docker-compose.yml`, `edge/`, `backup/` | Production stack, behind homelab-edge; `edge/service.toml` declares the service to Authelia and lldap |
+| `docker-compose.yml`, `edge/` | Production stack, behind homelab-edge (login, database and backups); `edge/service.toml` declares the service to Authelia and lldap |
 
 One application container plus the database: no separate broker or Redis. Traefik, Authelia,
 lldap and the database are those of homelab-edge, shared with the other services.

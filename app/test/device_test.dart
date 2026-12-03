@@ -84,6 +84,19 @@ void main() {
   setUpAll(initFormats);
 
   group('live', () {
+    testWidgets('walking directions on Android: the maps app, OpenStreetMap without one', (tester) async {
+      final app = TestApp(fullBackend(), web: false, token: 't');
+      await app.start(tester);
+      app.go(tester, '/devices/1');
+      await settle(tester);
+      await tapAndSettle(tester, find.byKey(const Key('walkTo')));
+      expect(app.opened.single.toString(), 'geo:45.07,7.68?q=45.07,7.68(Panda)');
+      app.canOpen = false;
+      await tapAndSettle(tester, find.byKey(const Key('walkTo')));
+      expect(app.opened.map((uri) => uri.scheme), ['geo', 'geo', 'https']);
+      expect(find.text(it.openFailed), findsOneWidget);
+    });
+
     testWidgets('owner: data, realtime events, commands', (tester) async {
       final backend = fullBackend()..on('GET', '/api/devices/1', (_) => ownerDevice(liveUntil: _unix(const Duration(minutes: 20))));
       final app = await openDevice(tester, backend, '/devices/1');
@@ -94,11 +107,9 @@ void main() {
       expect(find.text(it.eventTilt), findsOneWidget);
       expect(find.byType(PolylineLayer), findsOneWidget);
 
-      // Walking directions in Google Maps, a message when nothing opens them
+      // Walking directions of OpenStreetMap on the web, a message when nothing opens them
       await tapAndSettle(tester, find.byKey(const Key('walkTo')));
-      final route = app.opened.single;
-      expect([route.host, route.path, route.queryParameters['destination'], route.queryParameters['travelmode']],
-          ['www.google.com', '/maps/dir/', '45.07,7.68', 'walking']);
+      expect(app.opened.single.toString(), 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=;45.07,7.68');
       app.canOpen = false;
       await tapAndSettle(tester, find.byKey(const Key('walkTo')));
       expect(find.text(it.openFailed), findsOneWidget);
@@ -143,6 +154,7 @@ void main() {
 
     testWidgets('owner: offline tracker, paused antitheft, cell position', (tester) async {
       final backend = fullBackend()
+        ..on('GET', '/api/config', (_) => {'appName': 'Tracker', 'simBudgetMb': 200, 'cellAttribution': 'OpenCelliD (CC BY-SA 4.0)'})
         ..on('GET', '/api/devices/1', (_) => {
               ...ownerDevice(connected: false, pausedUntil: _unix(const Duration(hours: 5))),
               'lastPosition': positionJson(lat: null, lon: null, stale: true, status: 2, full: false),
@@ -150,6 +162,7 @@ void main() {
         ..on('GET', '/api/devices/1/positions', (_) => Reply.error(500, 'x'));
       await openDevice(tester, backend, '/devices/1');
       expect(find.textContaining(it.cellEstimate('900')), findsOneWidget);
+      expect(find.textContaining(it.cellSource('OpenCelliD (CC BY-SA 4.0)')), findsOneWidget);
       expect(find.byType(CircleLayer), findsOneWidget);
       expect(find.text(it.notAvailable), findsNWidgets(2));
       await tapAndSettle(tester, find.byIcon(Icons.shield));

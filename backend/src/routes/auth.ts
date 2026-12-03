@@ -6,6 +6,7 @@ import { parse, unauthorized } from "../http/errors.ts";
 import { OidcError } from "../auth/oidc.ts";
 import type { OidcIdentity } from "../auth/oidc.ts";
 import { hashToken, pkceChallenge, randomToken, sameSecret } from "../auth/secrets.ts";
+import { shortAgent } from "../services/notifier.ts";
 
 // Login with OpenID Connect (Authelia). The backend is the client of the provider and then
 // issues its own sessions (http/session.ts):
@@ -170,7 +171,16 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 		}
 		const [user] = await sql<{ disabled: boolean }[]>`SELECT disabled FROM users WHERE id = ${login.user_id}`;
 		if (!user || user.disabled) throw unauthorized("Invalid or expired login", "invalid_login");
+		// Login again from a session of the same user (confirmation of a sensitive action, end of
+		// the 30 days): the new session takes its place
+		const previous = request.auth?.user.id === login.user_id ? request.auth.tokenHash : null;
+		const [others] = await sql<{ count: number }[]>`
+			SELECT count(*)::int AS count FROM sessions
+			WHERE user_id = ${login.user_id} AND stage = 'full' AND expires_at > now() AND token_hash IS DISTINCT FROM ${previous}`;
 		const token = await ctx.sessions.create(request, reply, login.user_id, body.client);
+		if (previous) await sql`DELETE FROM sessions WHERE token_hash = ${previous}`;
+		// Someone else with the password and the second factor would show up here
+		else if (others!.count > 0) await ctx.notifier.notifyLogin(login.user_id, body.client, shortAgent(request.headers["user-agent"]));
 		// The app keeps the token, the browser has the cookie
 		return { stage: "full", ...(body.client === "app" ? { token } : {}) };
 	});

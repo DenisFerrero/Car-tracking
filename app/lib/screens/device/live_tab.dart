@@ -10,6 +10,7 @@ import '../../core/format.dart';
 import '../../core/live.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../core/recent_login.dart';
 import '../../theme.dart';
 import '../../widgets/base_map.dart';
 import 'parking.dart';
@@ -98,8 +99,10 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
     final l = context.l10n;
     setState(() => _busy = true);
     try {
-      await ref.read(apiProvider).post('/api/devices/${device.id}/commands', {'type': type, 'seconds': seconds});
-      if (mounted) showMessage(context, device.connected ? l.commandSent : l.commandQueued);
+      // The pause of the antitheft needs a recent login
+      final sent = await withRecentLogin(
+          context, ref, () => ref.read(apiProvider).post('/api/devices/${device.id}/commands', {'type': type, 'seconds': seconds}));
+      if (sent && mounted) showMessage(context, device.connected ? l.commandSent : l.commandQueued);
     } on ApiException catch (error) {
       if (mounted) showError(context, error);
     } finally {
@@ -229,6 +232,9 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
                     statusLabel(l, p.status),
                     formatDayTime(p.time),
                     if (p.stale) p.fromCell ? l.cellEstimate('${p.cellAccuracy ?? '?'}') : l.noFix,
+                    // Licence of the positions of the cells (OpenCelliD, CC BY-SA)
+                    if (p.stale && p.fromCell && ref.read(sessionProvider).config?.cellAttribution != null)
+                      l.cellSource(ref.read(sessionProvider).config!.cellAttribution!),
                   ].join(' · '),
           ),
           if (p != null && !device.isTracker && device.isOwner) ...[
@@ -286,16 +292,18 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
     );
   }
 
-  /// Google Maps (app or browser) with the walking route from here to the position
-  Future<void> _walkTo(LatLng point) => openLink(
-        context,
-        ref,
-        Uri.https('www.google.com', '/maps/dir/', {
-          'api': '1',
-          'destination': '${point.latitude},${point.longitude}',
-          'travelmode': 'walking',
-        }),
-      );
+  /// Walking route to the position, no Google services: on Android the maps app of the phone
+  /// (geo:, e.g. OsmAnd or Organic Maps, the route from there), on the web or without such an
+  /// app the walking directions of OpenStreetMap in the browser
+  Future<void> _walkTo(LatLng point) async {
+    final at = '${point.latitude},${point.longitude}';
+    if (!ref.read(apiProvider).web) {
+      final label = device.name.isEmpty ? '' : '(${Uri.encodeComponent(device.name)})';
+      final opened = await ref.read(urlOpenerProvider)(Uri.parse('geo:$at?q=$at$label')).catchError((Object _) => false);
+      if (opened || !mounted) return;
+    }
+    await openLink(context, ref, Uri.parse('https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=;$at'));
+  }
 
   Widget _antitheftChip() {
     final l = context.l10n;

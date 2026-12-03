@@ -1,15 +1,15 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { logAuthEvent } from "../context.ts";
 import type { Context } from "../context.ts";
-import { ApiError, badRequest, forbidden, notFound, parse } from "../http/errors.ts";
-import { RECENT_AUTH } from "../http/session.ts";
+import { badRequest, forbidden, notFound, parse } from "../http/errors.ts";
+import { requireRecentLogin } from "../http/session.ts";
 import { LOCALES } from "../i18n.ts";
 import { deleteUser } from "../services/accounts.ts";
 
 // Account of the logged user: profile, sessions, export and deletion of the data.
 // Password, passkeys and second factor are managed at the login provider (Authelia).
-// Deleting the account needs a recent login at the provider.
+// Deleting the account needs a recent login at the provider (requireRecentLogin).
 
 /** Positions in the export: per device, the most recent ones */
 const EXPORT_POSITIONS = 200000;
@@ -17,13 +17,6 @@ const EXPORT_POSITIONS = 200000;
 export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void {
 	const { sql } = ctx;
 	const STRICT = { rateLimit: { max: ctx.config.AUTH_RATE_LIMIT, timeWindow: "1 minute" } };
-
-	/** Session opened by a login at the provider a few minutes ago (the app logs in again) */
-	function requireRecentLogin (request: FastifyRequest): void {
-		if (Date.now() - request.auth!.authenticatedAt.getTime() >= RECENT_AUTH) {
-			throw new ApiError(401, "step_up_required", "Log in again to confirm");
-		}
-	}
 
 	app.get("/api/account", async (request) => {
 		const userId = request.auth!.user.id;
@@ -57,7 +50,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 				d.last_seen_at AS "lastSeenAt", du.role, du.expires_at AS "shareExpiresAt"
 			FROM device_users du JOIN devices d ON d.id = du.device_id WHERE du.user_id = ${userId} ORDER BY d.id`;
 		const owned = (devices as unknown as { id: number; role: string }[]).filter(device => device.role === "owner").map(device => device.id);
-		const [events, friends, areas, notifications, settings, positions, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, extraData, dashboards, parkings, liveLinks] = await Promise.all([
+		const [events, friends, areas, notifications, settings, positions, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks] = await Promise.all([
 			sql`SELECT event, host(ip) AS ip, user_agent AS "userAgent", created_at AS "createdAt" FROM auth_events WHERE user_id = ${userId} ORDER BY created_at`,
 			sql`SELECT u.name, f.created_at AS since FROM friendships f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ${userId} ORDER BY u.name`,
 			sql`SELECT device_id AS "deviceId", name, lat, lon, radius, polygon, schedule, created_at AS "createdAt" FROM geofences WHERE user_id = ${userId} ORDER BY id`,
@@ -84,7 +77,6 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 				SELECT device_id AS "deviceId", to_char(day, 'YYYY-MM-DD') AS day, litres, cost, odometer_km AS "odometerKm",
 					full_tank AS full, place, note
 				FROM refuels WHERE device_id = ANY (${owned}) ORDER BY device_id, day, id`,
-			sql`SELECT device_id AS "deviceId", time, data FROM device_extra WHERE device_id = ANY (${owned}) ORDER BY device_id, time`,
 			sql`SELECT name, layout, is_current AS "current", created_at AS "createdAt", updated_at AS "updatedAt" FROM dashboards WHERE user_id = ${userId} ORDER BY id`,
 			sql`
 				SELECT device_id AS "deviceId", lat, lon, started_at AS "startedAt", expires_at AS "expiresAt", note, ended_at AS "endedAt"
@@ -98,7 +90,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		reply.header("content-disposition", `attachment; filename="car-tracking-${day}.json"`);
 		return {
 			exportedAt: new Date(), profile, authEvents: events, friends, devices, areas, notifications, notificationSettings: settings, positions,
-			dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, extraData, dashboards, parkings, liveLinks
+			dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks
 		};
 	});
 

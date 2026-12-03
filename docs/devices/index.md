@@ -18,7 +18,6 @@ cresce con il firmware: ogni nuova scheda ha qui la sua riga e la sua pagina.
 | Accessorio | A cosa serve | Pagina |
 | :--- | :--- | :--- |
 | Scheda di alimentazione | 12V dell'auto, protezioni, batteria tampone, misura della tensione, sotto chiave isolato | [Dettagli](carrier-board.md) |
-| Portachiavi del proprietario | Ignora gli allarmi di movimento quando il proprietario è vicino | [Dettagli](owner-beacon.md) |
 | Sensori LIS3DH e BMP390 | Movimento e sollevamento (antifurto), pressione e temperatura | Nella pagina della scheda |
 
 ## Senza hardware

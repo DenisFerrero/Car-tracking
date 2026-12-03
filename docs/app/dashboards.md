@@ -84,7 +84,6 @@ L'**anteprima** in fondo mostra subito i valori veri.
 | Costi | kWh caricati, prezzo pagato al kWh, consumo reale in kWh (dalle ricariche delle elettriche) | tracker e veicoli | 3 anni |
 | Dati del tracker | velocità in movimento, altitudine | tutti | 93 giorni |
 | Dati del tracker | segnale LTE, satelliti, tensione, temperatura, pressione | tracker | 93 giorni |
-| Dati del tracker | un campo numerico dei **dati aggiuntivi** (es. `rpm`) | tracker | 93 giorni |
 | Stato attuale | contachilometri, scadenze | veicoli | — |
 | Stato attuale | posizione e stato | tutti, anche condivisi | — |
 

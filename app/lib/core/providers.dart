@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api.dart';
+import 'app_lock.dart';
 import 'format.dart';
 import 'live.dart';
 import 'models.dart';
@@ -21,6 +22,9 @@ final apiProvider = Provider<ApiClient>((ref) => throw UnimplementedError());
 final liveProvider = Provider<LiveChannel>((ref) => throw UnimplementedError());
 final sessionProvider = Provider<Session>((ref) => throw UnimplementedError());
 final phoneTrackerProvider = Provider<PhoneTracker>((ref) => throw UnimplementedError());
+
+/// Lock of the Android app; null on the web
+final appLockProvider = Provider<AppLock?>((ref) => null);
 
 /// Realtime events of all the devices
 final liveEventsProvider = StreamProvider<Map<String, dynamic>>((ref) => ref.watch(liveProvider).events);

@@ -16,7 +16,7 @@ board is chosen with `BOARD` in `firmware/configurations.h` (see the
 
 Main options: `SERVER_HOST` (= `DOMAIN`), `CONNECTION_MODE` (SIM, WiFi, WiFi + SIM),
 `BATCH_SIZE`, `THRESHOLD_DISTANCE`, `IGNITION_ACTIVE_LEVEL`, `VEHICLE_VOLTAGE_SENSE`,
-`POWER_GOOD_SENSE`, `GNSS_SOURCE`, `OWNER_TAG`, `AUTO_UPDATE`.
+`POWER_GOOD_SENSE`, `GNSS_SOURCE`, `AUTO_UPDATE`.
 
 ## Provisioning
 
@@ -57,8 +57,9 @@ PIN) in NVS: images without credentials take them from there.
 
 With `GITHUB_REPO=<owner>/<repository>` the backend reads the latest release every 6 hours.
 The `firmware-<variant>.bin` images attached by the pipeline join the available updates
-(checked against the SHA-256 computed by GitHub) and the owners of the trackers of that
-variant get the *New firmware* notification. Immediate check:
+(checked against the SHA-256 computed by GitHub), with the signature
+`firmware-<variant>.bin.sig` (see [Signed images](signing.md)), and the owners of the
+trackers of that variant get the *New firmware* notification. Immediate check:
 `POST /api/admin/releases/check` (administrator).
 
 The official images are built with `SERVER_HOST ""` and without key, WiFi or APN
@@ -88,9 +89,14 @@ isn't replaced by the official one; manual installation stays possible.
    ```
 3. The owner opens the tracker *Settings* → *Install*.
 
+A tracker with an official image takes only images signed with the release key
+([Signed images](signing.md)): an image built by hand reaches it only with its signature,
+otherwise it's installed over USB.
+
 ### How it works
 
-On connection the tracker gets the offer (signed with its key), downloads the image in 1 KB
+On connection the tracker gets the offer (authenticated with its key; on the official images
+also signed by the release pipeline, checked before the download), downloads the image in 1 KB
 blocks, checks the SHA-256, writes it to the free slot and restarts. The new firmware becomes
 final only at the first ACK of the server: if it can't connect the bootloader goes back to the
 previous version (state *not applied*). The download lasts at most `OTA_MAX_SEC` (15 minutes)
@@ -106,20 +112,12 @@ per cycle and resumes from where it got to.
 | Movement (LIS3DH) | Alarm: tracking for 60 s, extended while the car moves (max 15 min) |
 | Car lifted | Tilt beyond 4° from the parked one (tow truck, jack) |
 | Power cut | With the [power board](../devices/carrier-board.md): alarm and tracking on battery |
-| Key fob nearby | With `OWNER_TAG` the movement is ignored ([details](../devices/owner-beacon.md)) |
 | Anti-theft paused | `ANTITHEFT` command: no alarm until it expires |
 
 - Movement detection arms 3 minutes after the ignition goes off and pauses for 10 minutes
   after an alarm, to limit data on false alarms.
 - Without a GPS fix heartbeats and alarms use the last known position, marked *stale*, with
   the serving cell.
-
-## Extra data
-
-`uplinkQueueExtra("{\"rpm\":820}")` queues a JSON object (at most 400 bytes) read from another
-board of the vehicle; it's sent as soon as the connection is ready (`EXTRA` frame, see the
-[protocol](../reference/protocol.md#extra-data-extra)). Reading from the external board (e.g.
-serial) is still to be written: protocol, backend and app don't change when fields are added.
 
 ## TLS
 

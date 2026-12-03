@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/api.dart';
+import '../core/app_lock.dart';
 import '../core/format.dart';
 import '../core/providers.dart';
+import '../core/recent_login.dart';
 import '../l10n/app_localizations.dart';
 import 'summary_screen.dart';
 
@@ -114,6 +116,7 @@ class AccountScreen extends ConsumerWidget {
               ),
             ],
             _header(context, l.security),
+            if (ref.watch(appLockProvider) case final lock?) _AppLockSwitch(lock: lock),
             ListTile(
               key: const Key('securitySettings'),
               leading: const Icon(Icons.key),
@@ -169,15 +172,8 @@ class AccountScreen extends ConsumerWidget {
               onTap: () async {
                 final email = await _confirmDeletion(context, session.user?.email ?? '');
                 if (email == null || !context.mounted) return;
-                await guard(() async {
-                  try {
-                    await session.deleteAccount(email);
-                  } on ApiException catch (error) {
-                    // Login too old: a new login at the provider, then the deletion again
-                    if (error.code != 'step_up_required' || !context.mounted) rethrow;
-                    if (await _confirmRelogin(context)) await session.login(fresh: true);
-                  }
-                });
+                // Login too old: a new login at the provider, then the deletion again
+                await guard(() async => await withRecentLogin(context, ref, () => session.deleteAccount(email)));
               },
             ),
             const SizedBox(height: 24),
@@ -254,21 +250,29 @@ class AccountScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  /// A new login is needed to confirm: true when the user agrees
-  static Future<bool> _confirmRelogin(BuildContext context) async {
+/// Lock of the app on this phone: turned on only after a check of the system
+class _AppLockSwitch extends StatelessWidget {
+  const _AppLockSwitch({required this.lock});
+
+  final AppLock lock;
+
+  @override
+  Widget build(BuildContext context) {
     final l = context.l10n;
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(l.reloginTitle),
-            content: Text(l.reloginBody),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.cancel)),
-              FilledButton(key: const Key('relogin'), onPressed: () => Navigator.pop(context, true), child: Text(l.login)),
-            ],
-          ),
-        ) ==
-        true;
+    return ListenableBuilder(
+      listenable: lock,
+      builder: (context, _) => SwitchListTile(
+        key: const Key('appLock'),
+        secondary: const Icon(Icons.lock),
+        title: Text(l.appLock),
+        subtitle: Text(l.appLockHint('${AppLock.timeout.inMinutes}')),
+        value: lock.enabled,
+        onChanged: (value) async {
+          if (!await lock.setEnabled(value, l.appLockReason) && context.mounted) showMessage(context, l.appLockUnavailable);
+        },
+      ),
+    );
   }
 }

@@ -84,14 +84,17 @@ router with simulated backend, realtime channel, login browser and map tiles. Th
 app coverage excludes generated code (`lib/l10n`) and code that runs only on a device or in
 the browser (`main.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
 
-Firmware ↔ backend cross test (the same C++ encoder as the firmware, built on the PC with MSVC
-or g++, decoded by the TypeScript code of the backend):
+Firmware ↔ backend cross test (the same C++ encoder as the firmware, built on the PC with g++
+and mbedtls, package `libmbedtls-dev`, decoded by the TypeScript code of the backend; on
+Windows in a container, e.g. `node:24-bookworm`):
 
 ```bash
-g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmware/chacha_poly.cpp firmware/owner_code.cpp
+g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmware/chacha_poly.cpp \
+  firmware/signature.cpp -lmbedcrypto
 node firmware/test/cross-check.ts ./protocol_test
-# Adaptive sampling, NMEA and AT+CPSI parsers, key fob code
-g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp firmware/cell.cpp firmware/owner_code.cpp && ./units_test
+# Adaptive sampling, NMEA and AT+CPSI parsers, signature of the images (vector made with openssl)
+g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp firmware/cell.cpp \
+  firmware/signature.cpp -lmbedcrypto && ./units_test
 ```
 
 Firmware build with every option on or with the LilyGO library, without changing
@@ -175,7 +178,6 @@ What it found and fixed:
   and the hourly job stopped there (expired sessions and invites never cleaned). Now the ids
   are constants and the deletes in compressed chunks (cleanup, device removed, tracker paired
   in a vehicle) lift the limit only in their own transaction.
-- **Extra data** (`device_extra`) compressed after 30 days like the traffic.
 
 ## Screenshots to check the interface
 

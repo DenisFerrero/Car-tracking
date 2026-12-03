@@ -8,10 +8,15 @@
 # ghcr.io/<owner>/<repository>:X.Y.Z, X.Y, X and latest, for amd64 and arm64 (Raspberry Pi):
 # a server updates itself with the Watchtower of homelab-edge.
 #
-# Secrets of the repository (Settings > Secrets and variables > Actions):
+# The jobs that publish run in the "release" environment (Settings > Environments): an
+# approval of a maintainer, only tags v*, and the secrets only there (docs/firmware/signing.md):
 #   ANDROID_KEYSTORE_BASE64   base64 of the release keystore (.jks), always the same one:
 #                             Android and Obtainium need a stable certificate
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   FIRMWARE_SIGNING_KEY      private key (PEM, ECDSA P-256) of the firmware images: the
+#                             signature firmware-<variant>.bin.sig goes next to each image, the
+#                             public key is in firmware/release/signing_key.h
+#   FIRMWARE_SIGNING_KEY_PREVIOUS  only for a change of key: the old private key
 name: Release
 
 on:
@@ -51,6 +56,7 @@ jobs:
   firmware:
     needs: [version, checks]
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
       contents: write
     strategy:
@@ -97,15 +103,54 @@ jobs:
           # The version and the variant reported by the HELLO must be in the image
           grep -aq "$VERSION" "firmware-$VARIANT.bin"
           grep -aq "$VARIANT" "firmware-$VARIANT.bin"
+      # ECDSA P-256 of the SHA-256 of the image, checked by the trackers before the download
+      # (FW_OFFER_SIGNED). The private key must match the public one compiled in the image.
+      # Change of key: FIRMWARE_SIGNING_KEY_PREVIOUS, while set, signs in place of the new
+      # key, the one the trackers still trust (docs/firmware/signing.md).
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
+          PREVIOUS_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY_PREVIOUS }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::Secret FIRMWARE_SIGNING_KEY missing in the release environment (docs/firmware/signing.md)"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/signing.pem"
+          trap 'rm -f "$RUNNER_TEMP/signing.pem" "$RUNNER_TEMP/signer.pem"' EXIT
+          printf '%s\n' "${PREVIOUS_KEY:-$SIGNING_KEY}" > "$RUNNER_TEMP/signer.pem"
+          openssl pkey -in "$RUNNER_TEMP/signing.pem" -pubout -out "$RUNNER_TEMP/signing.pub"
+          openssl pkey -in "$RUNNER_TEMP/signer.pem" -pubout -out "$RUNNER_TEMP/signer.pub"
+          derived=$(openssl pkey -pubin -in "$RUNNER_TEMP/signing.pub" -outform DER | od -An -v -tx1 | tr -d ' \n')
+          compiled=$(grep -v '^[[:space:]]*//' firmware/release/signing_key.h | grep -o '0x[0-9a-fA-F][0-9a-fA-F]' \
+            | sed 's/^0x//' | tr -d '\n' | tr 'A-F' 'a-f')
+          if [ -z "$compiled" ]; then
+            echo "::error::No public key in firmware/release/signing_key.h: the images would take unsigned offers"
+            exit 1
+          fi
+          if [ "$derived" != "$compiled" ]; then
+            echo "::error::FIRMWARE_SIGNING_KEY doesn't match the public key of firmware/release/signing_key.h"
+            exit 1
+          fi
+          if [ -n "$PREVIOUS_KEY" ]; then
+            echo "::warning::Signed with FIRMWARE_SIGNING_KEY_PREVIOUS: remove it once every tracker runs this release"
+          fi
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/signer.pem" -out "firmware-$VARIANT.bin.sig" "firmware-$VARIANT.bin"
+          openssl dgst -sha256 -verify "$RUNNER_TEMP/signer.pub" -signature "firmware-$VARIANT.bin.sig" "firmware-$VARIANT.bin"
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "firmware-${{ matrix.variant }}.bin" --repo "$GITHUB_REPOSITORY" --clobber
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          gh release upload "$TAG" "firmware-$VARIANT.bin" "firmware-$VARIANT.bin.sig" --repo "$GITHUB_REPOSITORY" --clobber
 
   apk:
     needs: [version, checks]
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
       contents: write
     defaults:
@@ -161,6 +206,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    environment: release
     permissions:
       contents: read
       packages: write

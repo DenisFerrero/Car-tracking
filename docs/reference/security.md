@@ -1,6 +1,6 @@
 # Sicurezza
 
-- **Chiave per dispositivo**: `HMAC-SHA256(CRYPTO_MASTER_KEY, IMEI)`. La chiave
+- **Chiave per dispositivo**: `HMAC-SHA256(crypto_master_key, IMEI)`. La chiave
   estratta da un tracker non permette di falsificare i dati degli altri.
 - **TLS** fino al proxy (`wss://`, certificato verificato), oltre alla cifratura
   end-to-end dei frame.
@@ -8,12 +8,19 @@
   Il contatore downlink è unico per ACK e comandi; il tracker scarta i comandi con
   contatore non crescente.
 - **Nessun fallback in chiaro**: i frame non autenticati sono scartati.
+- **Firmware firmato**: la pipeline delle release firma ogni immagine (ECDSA P-256 sulla sua
+  SHA-256, file `firmware-<variante>.bin.sig`); il server la conserva e la manda nell'offerta
+  `FW_OFFER_SIGNED`. I tracker compilati con la chiave pubblica installano solo immagini con
+  una firma valida: chi controlla il server o il database non può far girare un firmware suo
+  ([Firmware firmato](../firmware/signing.md)). Cifratura della flash e Secure Boot dell'ESP32
+  (contro chi ha il tracker in mano) sono descritti ma non attivi:
+  [Cifratura della flash](../firmware/flash-encryption.md).
 - **Replay**: un frame ripetuto produce gli stessi punti, ignorati dalla chiave
   primaria `(device_id, time)`.
 - **Gateway dei tracker**: nessuna password, la credenziale è la chiave: il primo frame
   deve essere un HELLO autenticato con la chiave del suo IMEI, altrimenti la connessione
-  è chiusa e il tentativo contato. Poi sono accettati solo TELEMETRY, COMMAND_RESULT,
-  UPDATE_CHECK ed EXTRA con l'id del dispositivo autenticato (un altro tipo di frame chiude la connessione); frame
+  è chiusa e il tentativo contato. Poi sono accettati solo TELEMETRY, COMMAND_RESULT e
+  UPDATE_CHECK con l'id del dispositivo autenticato (un altro tipo di frame chiude la connessione); frame
   massimo 1 KB, coda limitata, una sola connessione per tracker (la nuova sostituisce la
   vecchia).
 - **Web e app**: accesso con [Authelia](../server/access.md) (OpenID Connect, codice con
@@ -25,6 +32,15 @@
   con controllo dell'Origin nel browser, token bearer nell'app. CSP restrittiva,
   HSTS. Ogni API controlla l'accesso al singolo dispositivo (404 per quelli altrui) e
   il realtime arriva solo agli utenti del dispositivo.
+- **Azioni delicate**: pausa dell'antifurto, rimozione di un veicolo o del suo tracker,
+  condivisioni, link pubblici ed eliminazione dell'account chiedono un accesso ad Authelia degli
+  ultimi 15 minuti (`step_up_required`): l'app fa ripetere l'accesso, con il secondo fattore.
+  Una sessione rubata (telefono lasciato sbloccato, token copiato) non spegne la protezione
+  dell'auto né ne dà la posizione ad altri. Sul telefono l'app può anche chiedere impronta o PIN
+  all'apertura.
+- **Nuovo accesso**: ogni accesso mentre l'utente ha altre sessioni aperte gli manda una
+  notifica (browser e sistema, web o app): un accesso che non è suo si vede subito e si chiude
+  da **Account → Sessioni**.
 - **Link temporanei alla posizione**: token di 32 byte casuali, nel database solo l'hash;
   durata 1-24 ore, al massimo 5 attivi per dispositivo, revocabili. La pagina pubblica legge
   solo nome, colore, tipo e ultima posizione (niente storico, IMEI o account) con un rate
@@ -51,9 +67,19 @@
   richieste al secondo e richieste contemporanee per IP, e a parte le connessioni a
   `/tracker` (10/min per IP); il gateway accetta 30 connessioni al minuto per IP e banna
   per 30 minuti chi manda 10 HELLO non validi.
-- **Database**: backend e backup con un account dedicato, proprietario del solo database
+- **Segreti e container**: chiave principale, password del database e token in file montati in
+  sola lettura, mai nel `.env` né nelle variabili d'ambiente (che i container con accesso all'API
+  di Docker possono leggere) ([Segreti](../server/install.md#segreti)). Il backend gira come
+  utente non root, senza capacità di Linux, senza privilegi da acquisire e con il file system in
+  sola lettura.
+- **Privacy verso terzi**: i tasselli della mappa passano dalla cache del server (il fornitore
+  non vede indirizzi né zone guardate dagli utenti) e la posizione dalle celle si cerca in una
+  copia di OpenCelliD sul server; solo le celle che non conosce vanno, se configurata, a un'API
+  esterna ([Mappe](../server/install.md#mappe), [Posizione dalla cella](../server/opencellid.md)).
+- **Database**: il backend con un account dedicato, proprietario del solo database
   dell'applicazione, non superutente e unico a poterlo aprire (anche sul database condiviso di
-  homelab-edge); il superutente di homelab-edge serve solo a crearlo ([Database](../server/install.md#database)).
+  homelab-edge); il superutente di homelab-edge serve solo a crearlo, a fare i backup e a
+  ripristinarli ([Database](../server/install.md#database), [Backup](../server/backup.md)).
   Hypertable TimescaleDB compresse dopo 7 giorni, retention
   `RETENTION_DAYS` (`PHONE_RETENTION_DAYS` per le posizioni personali dei telefoni). Le hypertable (`positions`, `traffic`) non hanno chiave esterna verso
   `devices`: la creazione di un nuovo chunk aggiungerebbe il trigger della chiave

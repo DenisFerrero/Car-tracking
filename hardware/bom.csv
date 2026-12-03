@@ -32,5 +32,3 @@ Q1,1,P-channel MOSFET (optional GNSS),AO3401A,SOT-23 on adapter,Not fitted witho
 R6,1,Resistor (optional GNSS),100 kOhm 0.25 W,Axial,Q1 gate pull-up,0.05
 GNSS1,1,GNSS module (optional),u-blox M10 (MAX-M10S based) or Quectel L76K,Module,Only for modems without GNSS (A7670G),15.00
 ANT1,1,GNSS active antenna (optional),28 dB IPEX/U.FL,,For the external module,5.00
-TAG1,1,Owner beacon (optional),Seeed XIAO nRF52840,Module,OWNER_TAG 2: hardware/owner-beacon,10.00
-TAG2,1,LiPo battery for the beacon (optional),3.7 V 100-150 mAh,,On the BAT+/BAT- pads of the XIAO,4.00

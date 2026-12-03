@@ -283,6 +283,14 @@
       }
     }
   },
+  "cellSource": "fonte: {source}",
+  "@cellSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
   "noFix": "senza fix GPS",
   "commandSent": "Comando inviato",
   "commandQueued": "Comando in coda: il tracker lo riceverà al prossimo collegamento",
@@ -680,7 +688,8 @@
   "securityAccess": "Password e passkey",
   "securityAccessSub": "Si gestiscono sulla pagina di accesso comune",
   "reloginTitle": "Conferma la tua identità",
-  "reloginBody": "Per eliminare l'account serve un accesso recente: accedi di nuovo, poi ripeti l'eliminazione.",
+  "reloginBody": "Questa operazione richiede un accesso degli ultimi 15 minuti: accedi di nuovo e riprenderà da sola.",
+  "reloginBodyWeb": "Questa operazione richiede un accesso degli ultimi 15 minuti: accedi di nuovo, poi ripetila.",
   "deleteAccountProvider": "Il tuo utente della pagina di accesso resta: chiedi all'amministratore di toglierlo dal gruppo del servizio, altrimenti al prossimo accesso ritroverai un account vuoto.",
   "activeSessions": "Sessioni attive",
   "thisSession": " (questa)",
@@ -1579,26 +1588,6 @@
   "priceDate": "Cambia data",
   "wearPerKm": "Usura del veicolo",
   "wearHint": "Pneumatici, manutenzione e svalutazione per km, senza il carburante: dalle tabelle ACI del modello o una tua stima",
-  "extraData": "Dati aggiuntivi",
-  "extraIntro": "Dati letti dal tracker da un'altra scheda del veicolo, mostrati così come arrivano.",
-  "extraEmpty": "Nessun dato aggiuntivo ricevuto",
-  "extraLatest": "Valori più recenti",
-  "extraReadings": "{n, plural, =1{1 lettura} other{{n} letture}}",
-  "@extraReadings": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "extraFields": "{n, plural, =1{1 campo} other{{n} campi}}",
-  "@extraFields": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "autoUpdate": "Aggiornamenti automatici",
   "autoUpdateNever": "Questo firmware non controlla gli aggiornamenti: i firmware personalizzati li hanno disattivati (AUTO_UPDATE 0)",
   "autoUpdateChecked": "Il tracker controlla ogni giorno e installa le versioni ufficiali (circa 1,3 MB di SIM ciascuna) · ultimo controllo {time}",
@@ -1696,36 +1685,35 @@
       }
     }
   },
-  "backupFiles": "{n, plural, =1{1 copia} other{{n} copie}}, {size} in totale",
-  "@backupFiles": {
+  "backupByEdge": "Fatti ogni notte da homelab-edge",
+  "backupNone": "Nessun backup finora",
+  "backupFailed": "Ultimo backup FALLITO: {time}",
+  "@backupFailed": {
     "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "size": {
+      "time": {
         "type": "String"
       }
     }
   },
   "backupStale": "Nessun backup riuscito nelle ultime 26 ore",
-  "backupVerifyOk": "Prova di ripristino riuscita: {time}",
-  "@backupVerifyOk": {
+  "backupCheckOk": "Controllo di integrità riuscito: {time}",
+  "@backupCheckOk": {
     "placeholders": {
       "time": {
         "type": "String"
       }
     }
   },
-  "backupVerifyFailed": "Prova di ripristino FALLITA: {time}",
-  "@backupVerifyFailed": {
+  "backupCheckFailed": "Controllo di integrità FALLITO: {time}",
+  "@backupCheckFailed": {
     "placeholders": {
       "time": {
         "type": "String"
       }
     }
   },
-  "backupVerifyOld": "Nessuna prova di ripristino negli ultimi 9 giorni",
-  "backupNoVerify": "Nessuna prova di ripristino finora",
+  "backupCheckOld": "Nessun controllo di integrità negli ultimi 9 giorni",
+  "backupNoCheck": "Nessun controllo di integrità finora",
   "navDashboards": "Dashboard",
   "errTooManyDashboards": "Hai già il numero massimo di dashboard (20)",
   "dashboardNew": "Nuova dashboard",
@@ -1755,14 +1743,11 @@
   "widgetDuplicate": "Duplica",
   "widgetRemove": "Rimuovi",
   "widgetMetric": "Dato",
-  "widgetExtraKey": "Campo dei dati aggiuntivi",
-  "widgetExtraKeyHint": "Il nome come appare in Dati aggiuntivi, es. rpm",
   "widgetView": "Visualizzazione",
   "widgetDevices": "Veicoli",
   "widgetAllDevices": "Tutti i miei veicoli attivi",
   "widgetAllDevicesSub": "Anche quelli aggiunti in futuro, non gli archiviati",
   "widgetDevicesNeeded": "Scegli almeno un veicolo",
-  "widgetKeyNeeded": "Scrivi il nome del campo",
   "widgetPeriod": "Periodo",
   "widgetPeriodDashboard": "Come la dashboard",
   "widgetAgg": "Valore",
@@ -1829,7 +1814,6 @@
   "mVoltage": "Tensione",
   "mTemperature": "Temperatura",
   "mPressure": "Pressione",
-  "mExtra": "Dato aggiuntivo",
   "mOdometer": "Contachilometri",
   "mDeadlines": "Scadenze",
   "mStatus": "Posizione e stato",
@@ -2258,5 +2242,36 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appLock": "Blocco dell'app",
+  "appLockHint": "Impronta o blocco schermo del telefono all'apertura e dopo {minutes} minuti in background",
+  "@appLockHint": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "appLockReason": "Sblocca l'app",
+  "appLockUnavailable": "Blocco non cambiato: serve un blocco schermo sul telefono e la verifica riuscita",
+  "appLocked": "App bloccata",
+  "unlock": "Sblocca",
+  "kindNewLogin": "Nuovo accesso",
+  "newLoginBody": "{agent} ({client}), ore {time}: se non sei tu, chiudi la sessione in Account",
+  "@newLoginBody": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "client": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "newLoginUnknown": "Dispositivo sconosciuto",
+  "clientWeb": "web",
+  "clientApp": "app"
 }

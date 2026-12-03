@@ -303,6 +303,10 @@ export class Tracker {
 		return this.#frames(TYPE.FW_OFFER).map(data => decodeFirmwareOffer(decryptFrame(parseFrame(data), this.key, DIRECTION_DOWNLINK)!));
 	}
 
+	signedOffers (): FirmwareOffer[] {
+		return this.#frames(TYPE.FW_OFFER_SIGNED).map(data => decodeFirmwareOffer(decryptFrame(parseFrame(data), this.key, DIRECTION_DOWNLINK)!, true));
+	}
+
 	/** FW_CHUNK frames: offset and data */
 	chunks (): { offset: number; data: Buffer }[] {
 		return this.#frames(TYPE.FW_CHUNK).map(data => ({ offset: data.readUInt32LE(1), data: data.subarray(5) }));

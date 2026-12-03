@@ -31,7 +31,6 @@ export async function releaseDevice (sql: Sql, id: number, kind: DeviceKind): Pr
 		await tx`DELETE FROM parkings WHERE device_id = ${id}`;
 		// Links sent by the previous owner stop showing the tracker
 		await tx`DELETE FROM live_links WHERE device_id = ${id}`;
-		await tx`DELETE FROM device_extra WHERE device_id = ${id}`;
 		await tx`DELETE FROM tracker_installations WHERE vehicle_id = ${id}`;
 		await tx`UPDATE commands SET superseded = true WHERE device_id = ${id} AND result IS NULL`;
 		// Only a tracker exists without its owner (it can be paired again)

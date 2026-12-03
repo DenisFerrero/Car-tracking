@@ -28,6 +28,11 @@ Requirements and notes:
   `cartracking://auth`. A browser with Custom Tabs is needed (Chrome, Firefox, Edge...).
 - **Notifications**: they arrive in the open app (on the realtime channel) and stay in the
   list of notifications; no push notifications or external services.
+- **App lock** (optional, *Account → Security*): at the start and after 5 minutes in the
+  background the app asks for the fingerprint (or face) or the screen lock of the phone (PIN,
+  pattern, password). Android does the check: the app stores no PIN of its own. It turns on
+  only after a passed check, so the phone needs a screen lock; it's a setting of the phone,
+  not of the account, and the web app doesn't have it.
 
 ## Updates
 

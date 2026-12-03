@@ -14,8 +14,10 @@ ingrandisce, oppure elenca quelli nello stesso punto.
 - **Live**: posizione in tempo reale (per il proprietario di un tracker attiva la modalità
   live per 10 minuti, rinnovata finché la schermata è aperta), scia delle ultime 2 ore,
   segnale, satelliti, batteria, temperatura; comandi *Live 30 min*, *Localizza*, *Pausa
-  antifurto* (solo tracker). **Raggiungi a piedi** apre Google Maps (app o browser) con il
-  percorso a piedi fino all'auto o all'amico.
+  antifurto* (solo tracker). **Raggiungi a piedi** apre l'app di mappe del telefono (link `geo:`,
+  per esempio OsmAnd o Organic Maps, che calcola il percorso) sulla posizione dell'auto o
+  dell'amico; sul web, o se nessuna app apre il link, le indicazioni a piedi di OpenStreetMap
+  nel browser. Nessun servizio di Google.
 - **Storico**: percorso del periodo colorato per velocità, **segnale LTE** o **satelliti**,
   interruzioni tratteggiate, eventi, cursore per ripercorrere i punti.
 - **Analisi**: km, tempo di guida, viaggi; per i tracker anche velocità, segnale, satelliti,
@@ -146,17 +148,22 @@ del motore propone di impostarla, al massimo una volta ogni 10 minuti e non se �
 Se il backend era fermo alla scadenza e sono passati più di 60 minuti, l'avviso non arriva in
 ritardo.
 
-## Dati aggiuntivi (tracker)
-
-Campi letti dal tracker da un'altra scheda del veicolo (frame `EXTRA`, vedi il
-[protocollo](../reference/protocol.md#dati-aggiuntivi-extra)), mostrati come arrivano: ultimo
-valore di ogni campo e letture con data e ora, senza grafici.
-
 ## I tuoi dati
 
 *Esporta i miei dati* scarica un JSON con profilo, accessi, amici, dispositivi con posizioni,
-aree, notifiche, costi, rifornimenti, soste, link temporanei e dati aggiuntivi. *Elimina account* elimina telefoni, veicoli,
+aree, notifiche, costi, rifornimenti, soste e link temporanei. *Elimina account* elimina telefoni, veicoli,
 posizioni, condivisioni, amici, aree e notifiche; i tracker tornano liberi e si riabbinano con
-il codice dell'etichetta. Serve un accesso degli ultimi 15 minuti (altrimenti l'app chiede di
-accedere di nuovo ad Authelia). L'utente di lldap resta: lo elimina l'amministratore della
+il codice dell'etichetta. L'utente di lldap resta: lo elimina l'amministratore della
 gestione utenti, che può anche toglierlo dal gruppo.
+
+## Accesso recente e nuovi accessi
+
+Le operazioni delicate chiedono un accesso degli ultimi 15 minuti: pausa dell'antifurto,
+rimozione di un tracker, telefono o veicolo, nuova condivisione, nuovo link temporaneo,
+eliminazione dell'account. Con un accesso più vecchio l'app chiede di accedere di nuovo ad
+Authelia: sull'app Android, al ritorno, l'operazione riprende da sola; sul web la pagina
+passa per Authelia e al ritorno l'operazione va ripetuta.
+
+A ogni nuovo accesso all'account arriva la notifica **Nuovo accesso**, con browser o telefono
+(web o app) e ora: se non sei stato tu, toccandola si apre *Account*, dove chiudere la
+sessione in *Sessioni attive* (e cambiare la password in Authelia).

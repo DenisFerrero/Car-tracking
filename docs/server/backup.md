@@ -1,66 +1,53 @@
 # Backup del database
 
-Il servizio `backup` (stessa immagine TimescaleDB, nessun container in più da scaricare) fa
-ogni giorno alle `BACKUP_TIME` (fuso `TIMEZONE`) un `pg_dump` compresso, lo verifica
-rileggendone l'indice e lo mette in `volumes/backups/daily/`; il lunedì una copia va in
-`weekly/`, il primo del mese in `monthly/`. Si tengono `BACKUP_KEEP_DAILY` /
-`BACKUP_KEEP_WEEKLY` / `BACKUP_KEEP_MONTHLY` copie (7 / 4 / 6). Se all'avvio l'ultimo backup
-riuscito ha più di 24 ore ne fa subito uno. Lo stato è in **Account → Amministrazione**
-(ultimo backup, dimensione, avviso se nessun backup è riuscito nelle
-ultime 26 ore) e nell'healthcheck del container.
+I backup del database li fa **homelab-edge**, per tutti i database del suo PostgreSQL
+condiviso (sua guida *Backup dei database*): car-tracking non ha un servizio suo.
 
-```sh
-docker compose exec backup sh /scripts/backup.sh now          # backup immediato
-docker compose exec backup ls -R /backups                     # copie presenti
-```
+- **Ogni notte** (`DATABASE_BACKUP_TIME` nel `.env` di homelab-edge, predefinito 3:30) un
+  `pg_dump` compresso di `car_tracking`, considerato riuscito solo dopo averlo riletto tutto. I
+  dump stanno in `database/backups/car_tracking/` di homelab-edge: `daily/` (ultimi 7),
+  `weekly/` (copia del lunedì, ultime 4), `monthly/` (copia del giorno 1, ultime 6). La copia
+  di OpenCelliD (`opencellid_cells`, `opencellid_imports`) c'è senza dati (`exclude_data` in
+  `databases.toml` lì): dopo un ripristino il backend la riscarica entro un'ora, con i paesi
+  visti di recente dai tracker ([Posizione dalla cella](opencellid.md#backup-e-ripristino)).
+- **Ogni settimana** (`DATABASE_CHECK_DAY`, predefinito domenica) un **controllo di integrità**
+  del database in uso (`pg_amcheck`: indici e tabelle senza pagine rovinate).
+- Se il backup o il controllo non riescono, il monitoraggio di homelab-edge scrive ai membri di
+  `car-tracking-admin` (campo `service` di `databases.toml` lì) e di `monitoring-admin`.
+
+Lo stato è anche in **Account → Amministrazione**: data e dimensione dell'ultimo backup, esito
+del controllo di integrità, con un avviso se l'ultimo backup è fallito o ha più di 26 ore, o se
+il controllo è fallito o ha più di 9 giorni. Il backend legge solo i due file di stato
+(`last-backup.json`, `last-check.json`), montati in sola lettura: i dump non li vede.
 
 ## Copia fuori dal server
 
-Consigliata: un backup sullo stesso disco non protegge da un guasto o da un furto del server.
-La fa homelab-edge (sua guida *Copia dei backup fuori dal server*): un solo job restic, in un
-repository **cifrato** (S3, Backblaze B2, SFTP, un disco di rete...), copia i dump di
-`volumes/backups` (campo `backup` di `edge/service.toml`) insieme a quelli degli altri servizi.
-**Conserva la password di restic e `CRYPTO_MASTER_KEY` in un gestore di password fuori dal
-server**: senza la prima il repository non si legge, senza la seconda i tracker non si
+Un backup sullo stesso disco non protegge da un guasto o da un furto del server. La copia la fa
+homelab-edge (sua guida *Copia dei backup fuori dal server*): un solo job restic, in un
+repository **cifrato** (S3, Backblaze B2, SFTP, un disco di rete...), copia i dump dei database
+e, per car-tracking, la cartella `secrets/` (campo `backup` di `edge/service.toml`).
+**Conserva la password di restic e `secrets/crypto_master_key` in un gestore di password fuori
+dal server**: senza la prima il repository non si legge, senza la seconda i tracker non si
 collegano più al server ripristinato.
-
-## Prova di ripristino automatica
-
-Un backup mai ripristinato è solo una speranza. Ogni settimana, il giorno `BACKUP_VERIFY_DAY`
-(1 lunedì ... 7 domenica, predefinito 7; `off` per mai) dopo il backup, e comunque se l'ultima
-prova ha più di 8 giorni, il servizio ripristina il dump più recente in un database separato
-(`<POSTGRES_DB>_verify`, poi eliminato) e controlla che abbia le stesse migrazioni e le stesse
-hypertable del database in uso e almeno un utente. Il risultato (data, file, durata, utenti,
-dispositivi, posizioni, errore) va in `/backups/last-verify` e in **Account →
-Amministrazione**, con un avviso se l'ultima prova è fallita o ha più di 9 giorni.
-
-```sh
-docker compose exec backup sh /scripts/backup.sh verify       # prova subito
-```
-
-Provata su un database di 200 tracker con 90 giorni di storico: dump di 85 MB, ripristino e
-controlli in 9 secondi (10 milioni di posizioni, chunk compressi compresi). Il database di
-prova occupa per qualche secondo lo stesso spazio di quello in uso: tienine conto sul disco.
 
 ## Ripristino
 
-Verificato: dump e ripristino completo con hypertable e aggregati, anche con chunk compressi e
-lavori di TimescaleDB, con l'account dedicato del backend e non con il superutente
-([Database](install.md#database)): il database ricreato nasce da `template1`, che ha già
-estensioni e permessi, e lo script fa ripartire subito i lavori di compressione e retention
-(`start_background_workers()`). Il dump si carica solo con la stessa versione di TimescaleDB da cui viene.
+Lo fa homelab-edge con il superutente del database (sua guida *Backup dei database*):
 
 ```sh
-# Prova su un database separato, senza toccare quello in uso
-docker compose exec -e RESTORE_DB=ct_restore backup sh /scripts/backup.sh restore /backups/daily/<file>.dump
-# Ripristino vero: ferma il backend, sostituisce il database, riavvia
-docker compose stop backend
-docker compose exec backup sh /scripts/backup.sh restore /backups/daily/<file>.dump --yes
-docker compose start backend
+# Nella cartella di homelab-edge. Prova su un database separato, senza toccare quello in uso
+python3 database/database.py restore car_tracking database/backups/car_tracking/daily/<file>.dump --into car_tracking_prova
+# Ripristino vero: ferma il backend, sostituisce il database, poi riavvia il backend
+docker compose -f <cartella di car-tracking>/docker-compose.yml stop backend
+python3 database/database.py restore car_tracking database/backups/car_tracking/daily/<file>.dump
+docker compose -f <cartella di car-tracking>/docker-compose.yml start backend
 ```
 
-Su un altro server i dump si recuperano prima dalla copia di homelab-edge (sua guida, in
-`volumes/backups`), poi si ripristinano come sopra.
+Il database ricreato ha proprietario, permessi ed estensioni di `databases.toml` e i lavori di
+TimescaleDB (compressione, retention) ripartono subito. Il dump si carica solo con la stessa
+versione di TimescaleDB da cui viene. Su un altro server i dump si recuperano prima dalla copia
+fuori dal server (guida di homelab-edge), poi si ripristinano come sopra; servono anche i file
+di `secrets/` (stessa `crypto_master_key`).
 
 ## Authelia e lldap
 

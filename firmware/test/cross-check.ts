@@ -22,8 +22,14 @@ const command = protocol.encodeCommand(key, 1763625750, 1763625750, [
 
 const sha256 = crypto.createHash("sha256").update("image").digest();
 const offer = protocol.encodeFirmwareOffer(key, 1763625760, 1763625760, { size: 1234567, sha256, version: "2.3.0" });
+// Signature of the release pipeline (openssl dgst -sha256 -sign): ECDSA P-256 of the SHA-256, DER
+const signing = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+const signature = crypto.sign("sha256", Buffer.from("image"), signing.privateKey);
+const publicKey = signing.publicKey.export({ type: "spki", format: "der" });
+const signedOffer = protocol.encodeFirmwareOffer(key, 1763625761, 1763625761, { size: 1234567, sha256, version: "2.3.0", signature });
 
-const output = execFileSync(process.argv[2]!, [key.toString("hex"), ack.toString("hex"), command.toString("hex"), offer.toString("hex")]).toString();
+const output = execFileSync(process.argv[2]!, [key.toString("hex"), ack.toString("hex"), command.toString("hex"), offer.toString("hex"),
+	signedOffer.toString("hex"), publicKey.toString("hex")]).toString();
 const lines = output.trim().split(/\r?\n/).map(text => text.split(" "));
 const line = (name: string) => lines.find(item => item[0] === name)!;
 
@@ -89,6 +95,8 @@ assert.deepStrictEqual(protocol.decodeCommandResult(protocol.decryptFrame(result
 // Firmware update: offer decoded by the firmware, plain frames decoded by the backend
 assert.deepStrictEqual(line("offer"), ["offer", "1763625760", "1234567", "2.3.0", sha256.toString("hex")]);
 assert.deepStrictEqual(line("offer-as-command"), ["offer-as-command", "fail"]);
+assert.deepStrictEqual(line("signed-offer"), ["signed-offer", "1763625761", "1234567", "2.3.0", "ok", "fail"]);
+assert.deepStrictEqual(line("offer-types"), ["offer-types", "fail", "fail"]);
 const request = Buffer.from(line("fw-request")[1]!, "hex");
 assert.strictEqual(protocol.plainType(request), protocol.TYPE.FW_REQUEST);
 assert.deepStrictEqual(protocol.decodeFirmwareRequest(request), { offset: 70000, length: 32768 });
@@ -96,23 +104,10 @@ const fwResult = Buffer.from(line("fw-result")[1]!, "hex");
 assert.strictEqual(protocol.plainType(fwResult), protocol.TYPE.FW_RESULT);
 assert.strictEqual(protocol.decodeFirmwareResult(fwResult), protocol.FW_STATUS.BAD_HASH);
 
-// UPDATE_CHECK: no payload; EXTRA: the JSON as it is, too big or empty: not built
+// UPDATE_CHECK: no payload
 const check = protocol.parseFrame(Buffer.from(line("update-check")[1]!, "hex"));
 assert.deepStrictEqual([check.type, check.deviceId, check.counter, check.timestamp], [protocol.TYPE.UPDATE_CHECK, 300, 2000, 1763625700]);
 assert.strictEqual(protocol.decryptFrame(check, key)!.length, 0);
-const extra = protocol.parseFrame(Buffer.from(line("extra")[1]!, "hex"));
-assert.deepStrictEqual([extra.type, extra.deviceId, extra.timestamp], [protocol.TYPE.EXTRA, 300, 1763625710]);
-assert.deepStrictEqual(protocol.decodeExtra(protocol.decryptFrame(extra, key)!), { rpm: 820, coolant: 88.5, dtc: ["P0420"] });
-assert.deepStrictEqual(line("extra-limits"), ["extra-limits", "0", "0"]);
-
-// Owner beacon: the rolling code of the firmware matches a reference HMAC-SHA256
-const beacon = Buffer.from(line("beacon")[1]!, "hex");
-const message = Buffer.concat([Buffer.from("CTB1"), Buffer.from([7]), Buffer.alloc(4)]);
-message.writeUInt32LE(58787520, 5);
-const code = crypto.createHmac("sha256", key).update(message).digest().subarray(0, 8);
-const expected = Buffer.concat([Buffer.from([0xff, 0xff, 0x43, 0x54, 1, 7]), message.subarray(5), code]);
-assert.strictEqual(beacon.toString("hex"), expected.toString("hex"));
-assert.deepStrictEqual(line("beacon-check"), ["beacon-check", "ok", "fail"]);
 
 const bytes = frames.reduce((total, [, hex]) => total + hex!.length / 2, 0);
-console.log(`OK: hello ${lines[0]![1]!.length / 2} B, 40 points in ${frames.length} frames (${bytes} B, ${(bytes / 40).toFixed(1)} B/point), ack, command (${command.length} B), result, firmware offer, update check, extra data and beacon verified`);
+console.log(`OK: hello ${lines[0]![1]!.length / 2} B, 40 points in ${frames.length} frames (${bytes} B, ${(bytes / 40).toFixed(1)} B/point), ack, command (${command.length} B), result, firmware offers (signed: ${signedOffer.length} B), update check verified`);

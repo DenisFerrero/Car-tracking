@@ -50,3 +50,11 @@ bool parseCpsi(const char *response, CellInfo &cell) {
   cell.id = (uint32_t)id;
   return true;
 }
+
+bool cellWithFixDue(uint32_t now, uint32_t lastSent, uint16_t lastMcc, uint16_t mcc, uint32_t interval) {
+  if (interval == 0) return false;
+  if (lastSent == 0 || mcc != lastMcc) return true;
+  // A point older than the last cell (adaptive sampling): only after a big clock jump
+  if (now < lastSent) return lastSent - now >= interval;
+  return now - lastSent >= interval;
+}

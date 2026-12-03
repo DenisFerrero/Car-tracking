@@ -449,6 +449,11 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String cellSource(String source) {
+    return 'fonte: $source';
+  }
+
+  @override
   String get noFix => 'senza fix GPS';
 
   @override
@@ -1120,7 +1125,11 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get reloginBody =>
-      'Per eliminare l\'account serve un accesso recente: accedi di nuovo, poi ripeti l\'eliminazione.';
+      'Questa operazione richiede un accesso degli ultimi 15 minuti: accedi di nuovo e riprenderà da sola.';
+
+  @override
+  String get reloginBodyWeb =>
+      'Questa operazione richiede un accesso degli ultimi 15 minuti: accedi di nuovo, poi ripetila.';
 
   @override
   String get deleteAccountProvider =>
@@ -2329,41 +2338,6 @@ class AppLocalizationsIt extends AppLocalizations {
       'Pneumatici, manutenzione e svalutazione per km, senza il carburante: dalle tabelle ACI del modello o una tua stima';
 
   @override
-  String get extraData => 'Dati aggiuntivi';
-
-  @override
-  String get extraIntro =>
-      'Dati letti dal tracker da un\'altra scheda del veicolo, mostrati così come arrivano.';
-
-  @override
-  String get extraEmpty => 'Nessun dato aggiuntivo ricevuto';
-
-  @override
-  String get extraLatest => 'Valori più recenti';
-
-  @override
-  String extraReadings(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n letture',
-      one: '1 lettura',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String extraFields(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n campi',
-      one: '1 campo',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get autoUpdate => 'Aggiornamenti automatici';
 
   @override
@@ -2449,35 +2423,35 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String backupFiles(int n, String size) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n copie',
-      one: '1 copia',
-    );
-    return '$_temp0, $size in totale';
+  String get backupByEdge => 'Fatti ogni notte da homelab-edge';
+
+  @override
+  String get backupNone => 'Nessun backup finora';
+
+  @override
+  String backupFailed(String time) {
+    return 'Ultimo backup FALLITO: $time';
   }
 
   @override
   String get backupStale => 'Nessun backup riuscito nelle ultime 26 ore';
 
   @override
-  String backupVerifyOk(String time) {
-    return 'Prova di ripristino riuscita: $time';
+  String backupCheckOk(String time) {
+    return 'Controllo di integrità riuscito: $time';
   }
 
   @override
-  String backupVerifyFailed(String time) {
-    return 'Prova di ripristino FALLITA: $time';
+  String backupCheckFailed(String time) {
+    return 'Controllo di integrità FALLITO: $time';
   }
 
   @override
-  String get backupVerifyOld =>
-      'Nessuna prova di ripristino negli ultimi 9 giorni';
+  String get backupCheckOld =>
+      'Nessun controllo di integrità negli ultimi 9 giorni';
 
   @override
-  String get backupNoVerify => 'Nessuna prova di ripristino finora';
+  String get backupNoCheck => 'Nessun controllo di integrità finora';
 
   @override
   String get navDashboards => 'Dashboard';
@@ -2551,13 +2525,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get widgetMetric => 'Dato';
 
   @override
-  String get widgetExtraKey => 'Campo dei dati aggiuntivi';
-
-  @override
-  String get widgetExtraKeyHint =>
-      'Il nome come appare in Dati aggiuntivi, es. rpm';
-
-  @override
   String get widgetView => 'Visualizzazione';
 
   @override
@@ -2572,9 +2539,6 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get widgetDevicesNeeded => 'Scegli almeno un veicolo';
-
-  @override
-  String get widgetKeyNeeded => 'Scrivi il nome del campo';
 
   @override
   String get widgetPeriod => 'Periodo';
@@ -2719,9 +2683,6 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get mPressure => 'Pressione';
-
-  @override
-  String get mExtra => 'Dato aggiuntivo';
 
   @override
   String get mOdometer => 'Contachilometri';
@@ -3314,4 +3275,42 @@ class AppLocalizationsIt extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get appLock => 'Blocco dell\'app';
+
+  @override
+  String appLockHint(String minutes) {
+    return 'Impronta o blocco schermo del telefono all\'apertura e dopo $minutes minuti in background';
+  }
+
+  @override
+  String get appLockReason => 'Sblocca l\'app';
+
+  @override
+  String get appLockUnavailable =>
+      'Blocco non cambiato: serve un blocco schermo sul telefono e la verifica riuscita';
+
+  @override
+  String get appLocked => 'App bloccata';
+
+  @override
+  String get unlock => 'Sblocca';
+
+  @override
+  String get kindNewLogin => 'Nuovo accesso';
+
+  @override
+  String newLoginBody(String agent, String client, String time) {
+    return '$agent ($client), ore $time: se non sei tu, chiudi la sessione in Account';
+  }
+
+  @override
+  String get newLoginUnknown => 'Dispositivo sconosciuto';
+
+  @override
+  String get clientWeb => 'web';
+
+  @override
+  String get clientApp => 'app';
 }

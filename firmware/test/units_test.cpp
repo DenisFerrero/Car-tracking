@@ -1,7 +1,9 @@
-// Unit tests of the plain C++ modules of the firmware: adaptive sampling and NMEA parser.
+// Unit tests of the plain C++ modules of the firmware: adaptive sampling, NMEA and AT+CPSI
+// parsers, signature of the firmware images.
 //
 // Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp
-// (MSVC: cl /EHsc /TP with the same files). Exit code 0 when every check passes.
+// firmware/cell.cpp firmware/signature.cpp -lmbedcrypto (libmbedtls-dev). Exit code 0 when every
+// check passes.
 
 #include <stdio.h>
 #include <string.h>
@@ -9,7 +11,7 @@
 #include "../track_filter.h"
 #include "../nmea.h"
 #include "../cell.h"
-#include "../owner_code.h"
+#include "../signature.h"
 
 using namespace proto;
 
@@ -122,41 +124,50 @@ static void testCell() {
   check(!parseCpsi("+CPSI: NO SERVICE,Online", cell), "cpsi no service");
   check(!parseCpsi("+CPSI: LTE,Online,000-00,0x0000,0,0", cell), "cpsi empty cell");
   check(!parseCpsi("ERROR", cell), "cpsi error");
+
+  // With a fix: the first one, then every 30 minutes or in another country
+  check(cellWithFixDue(1000, 0, 0, 222, 1800), "cell with fix: first");
+  check(!cellWithFixDue(2000, 1000, 222, 222, 1800), "cell with fix: too early");
+  check(cellWithFixDue(2800, 1000, 222, 222, 1800), "cell with fix: interval elapsed");
+  check(cellWithFixDue(1010, 1000, 222, 208, 1800), "cell with fix: another country");
+  check(!cellWithFixDue(990, 1000, 222, 222, 1800), "cell with fix: older point");
+  check(cellWithFixDue(100, 5000, 222, 222, 1800), "cell with fix: clock jump");
+  check(!cellWithFixDue(1000, 0, 0, 222, 0), "cell with fix: off");
 }
 
-static bool equalsHex(const uint8_t *data, const char *hex) {
-  for (size_t i = 0; hex[2 * i]; i++) {
+static size_t fromHex(const char *hex, uint8_t *out) {
+  size_t length = strlen(hex) / 2;
+  for (size_t i = 0; i < length; i++) {
     unsigned int value;
-    if (sscanf(hex + 2 * i, "%2x", &value) != 1 || data[i] != value) return false;
+    sscanf(hex + 2 * i, "%2x", &value);
+    out[i] = (uint8_t)value;
   }
-  return true;
+  return length;
 }
 
-static void testOwnerCode() {
-  // FIPS 180-2 and RFC 4231 test case 2
-  uint8_t digest[32];
-  owner::sha256((const uint8_t *)"abc", 3, digest);
-  check(equalsHex(digest, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), "sha256 abc");
-  const char *long_message = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-  owner::sha256((const uint8_t *)long_message, strlen(long_message), digest);
-  check(equalsHex(digest, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"), "sha256 two blocks");
-  const char *data = "what do ya want for nothing?";
-  owner::hmacSha256((const uint8_t *)"Jefe", 4, (const uint8_t *)data, strlen(data), digest);
-  check(equalsHex(digest, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"), "hmac rfc4231");
-
-  uint8_t key[owner::KEY_SIZE];
-  for (size_t i = 0; i < sizeof(key); i++) key[i] = (uint8_t)i;
-  uint8_t advertising[owner::ADVERTISING_SIZE];
-  owner::buildAdvertising(advertising, key, 3, 123456);
-  uint8_t tagId = 0;
-  uint32_t counter = 0;
-  check(owner::parseAdvertising(advertising, sizeof(advertising), key, &tagId, &counter) && tagId == 3 &&
-            counter == 123456, "beacon round trip");
-  advertising[6] ^= 1;  // a different counter with the old code
-  check(!owner::parseAdvertising(advertising, sizeof(advertising), key, &tagId, &counter), "beacon forged counter");
-  advertising[6] ^= 1;
-  key[0] ^= 1;
-  check(!owner::parseAdvertising(advertising, sizeof(advertising), key, &tagId, &counter), "beacon other key");
+static void testSignature() {
+  // Made with openssl as the release pipeline: openssl dgst -sha256 -sign <key> of the 23 bytes
+  // "car-tracking test image"; throwaway key, only its public part is here
+  uint8_t publicKey[91], sha256[32], signature[72];
+  size_t keyLength = fromHex("3059301306072a8648ce3d020106082a8648ce3d03010703420004bd3b66833b808d514f97cf61cfe74895"
+                             "ea313b3931d1b64ff16910838465702620e84bd9d60e1f4a5e0d73bf8b0b4e303a46803fdbb950a5e10ce8"
+                             "1f62473bab", publicKey);
+  fromHex("eb6ff89800075e620f1ef696689489ff3d0535c193a2dfacd7e7bb3fcb16f801", sha256);
+  size_t signatureLength = fromHex("30460221009814dd8d9f5b0b0d05bcba94ae33ce9349d16b077a7054b312d05ff5279739aa022100c3"
+                                   "4a50606d64826d24949489ce583bef2d72892625ec27f3fc32842b12486905", signature);
+  check(keyLength == 91 && signatureLength == 72, "signature vector");
+  check(verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature valid");
+  sha256[0] ^= 1;
+  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature other image");
+  sha256[0] ^= 1;
+  signature[10] ^= 1;
+  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature tampered");
+  signature[10] ^= 1;
+  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength - 1), "signature truncated");
+  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, 0), "signature empty");
+  publicKey[40] ^= 1;  // a point that isn't on the curve, or another key
+  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature other key");
+  check(!verifyImageSignature(publicKey, 10, sha256, signature, signatureLength), "signature malformed key");
 }
 
 int main() {
@@ -166,7 +177,7 @@ int main() {
   testFlushAndOrder();
   testNmea();
   testCell();
-  testOwnerCode();
+  testSignature();
   printf(failures == 0 ? "ALL PASSED\n" : "%d FAILED\n", failures);
   return failures == 0 ? 0 : 1;
 }

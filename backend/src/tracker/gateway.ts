@@ -1,13 +1,12 @@
 import type { WebSocket } from "ws";
 import type { Context } from "../context.ts";
 import { IMEI_PATTERN } from "../crypto/device.ts";
-import { FW_CHUNK_SIZE, FW_MAX_WINDOW, MAX_FRAME_SIZE, ProtocolError, TYPE, decodeCommandResult, decodeExtra, decodeFirmwareRequest,
+import { FW_CHUNK_SIZE, FW_MAX_WINDOW, MAX_FRAME_SIZE, ProtocolError, TYPE, decodeCommandResult, decodeFirmwareRequest,
 	decodeFirmwareResult, decodeHello, decodeTelemetry, decryptFrame, encodeFirmwareChunk, parseFrame, plainType } from "../protocol/protocol.ts";
 import type { Point } from "../protocol/protocol.ts";
 import { viewerPosition } from "../services/access.ts";
 import type { Cells } from "../services/cells.ts";
 import type { Downlink } from "../services/commands.ts";
-import { storeExtra } from "../services/extra.ts";
 import { kindsOfEvents } from "../services/notifier.ts";
 import { promptParking } from "../services/parking.ts";
 import { Throttle } from "../services/throttle.ts";
@@ -18,7 +17,7 @@ import { Throttle } from "../services/throttle.ts";
 //
 // - the first frame must be a HELLO authenticated with the key of its IMEI, within
 //   helloMs: the server answers with the ACK, then sends the pending commands
-// - then TELEMETRY, COMMAND_RESULT, EXTRA (data of another board, src/services/extra.ts)
+// - then TELEMETRY, COMMAND_RESULT
 //   and UPDATE_CHECK (daily, automatic updates) with the device id of the ACK; a frame that fails
 //   the authentication is dropped, any other frame type or a text message ends the
 //   connection
@@ -35,7 +34,7 @@ const MAX_CLIENTS = 1000;
 // Frames received and not yet processed: a tracker sends a few at a time
 const MAX_QUEUED = 32;
 // Authenticated frames of the tracker after the ACK
-const SEALED_UPLINK = new Set<number>([TYPE.TELEMETRY, TYPE.COMMAND_RESULT, TYPE.EXTRA, TYPE.UPDATE_CHECK]);
+const SEALED_UPLINK = new Set<number>([TYPE.TELEMETRY, TYPE.COMMAND_RESULT, TYPE.UPDATE_CHECK]);
 
 export interface GatewayTimeouts {
 	/** Time for the first frame (HELLO) after the WebSocket handshake */
@@ -184,8 +183,6 @@ export class Gateway implements Downlink {
 
 		if (frame.type === TYPE.TELEMETRY) {
 			await this.#onTelemetry(session.deviceId, decodeTelemetry(plaintext, frame.timestamp));
-		} else if (frame.type === TYPE.EXTRA) {
-			if (!(await storeExtra(this.#ctx, session.deviceId, frame.timestamp, decodeExtra(plaintext)))) throw new ProtocolError("Invalid extra data");
 		} else if (frame.type === TYPE.UPDATE_CHECK) {
 			await this.#ctx.firmware.autoUpdate(session.deviceId);
 		} else {
@@ -325,7 +322,9 @@ export class Gateway implements Downlink {
 		for (const row of rows) {
 			if (!fresh.has(row.time.getTime())) continue;
 			hub.toDevice(deviceId, { type: "position", deviceId, position: row }, { type: "position", deviceId, position: viewerPosition(row) });
-			if (row.cell_id !== null) this.#cells.resolve({ mcc: row.mcc!, mnc: row.mnc!, area: row.cell_area!, id: row.cell_id });
+			// With a GNSS fix the cell only tells the country (cells of OpenCelliD to download)
+			if (row.cell_id !== null && row.stale) this.#cells.resolve({ mcc: row.mcc!, mnc: row.mnc!, area: row.cell_area!, id: row.cell_id });
+			else if (row.cell_id !== null) this.#cells.seen(row.mcc!);
 			for (const kind of kindsOfEvents(row.events)) {
 				await notifier.notifyDevice(deviceId, kind, row.time, { lat: row.lat, lon: row.lon });
 			}

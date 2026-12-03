@@ -22,11 +22,15 @@ per versioni pubblicate da almeno 14 giorni**, con versioni esatte.
    **Publish release**.
 3. `.github/workflows/release.yml` ripete i controlli della CI, poi in parallelo:
     - compila le immagini del firmware (`firmware-lilygo-sim.bin`, `firmware-lilygo-wifi-sim.bin`)
-      con la versione del tag e le allega alla release;
+      con la versione del tag, le firma (`firmware-<variante>.bin.sig`, vedi
+      [Firma delle immagini](../firmware/signing.md)) e le allega alla release;
     - compila l'APK firmato `car-tracking-X.Y.Z.apk` (`versionCode` = `X×10000 + Y×100 + Z`)
       e lo allega alla release;
     - costruisce l'immagine del backend per amd64 e arm64 e la pubblica su
       `ghcr.io/<proprietario>/<repository>` con i tag `X.Y.Z`, `X.Y`, `X` e `latest`.
+
+    I passi che pubblicano girano nell'ambiente `release`: partono solo dopo l'approvazione
+    (**Review deployments → Approve and deploy** nella pagina dell'esecuzione).
 4. I server con `GITHUB_REPO` vedono la nuova release entro 6 ore (firmware e app); il Watchtower di
    homelab-edge aggiorna il backend la notte successiva.
 
@@ -35,7 +39,21 @@ backend la variabile `GITHUB_REPO`. Rinominare il repository non richiede modifi
 
 ## Segreti e variabili
 
-Da **Settings → Secrets and variables → Actions** del repository.
+### Ambiente `release`
+
+I segreti della pipeline stanno solo nell'**ambiente** `release`, non fra quelli del
+repository: un workflow di un ramo o di una pull request non li vede. Una volta:
+
+1. **Settings → Environments → New environment**, nome `release`.
+2. **Required reviewers**: il manutentore (anche solo, senza *Prevent self-review*); ogni
+   release aspetta la sua approvazione prima di firmare e pubblicare.
+3. **Deployment branches and tags → Selected branches and tags → Add deployment branch or tag
+   rule**: tipo *Tag*, regola `v*`.
+4. **Environment secrets**: i quattro segreti dell'APK e `FIRMWARE_SIGNING_KEY` (sotto). Se
+   erano fra i segreti del repository, spostali qui e cancella quelli del repository
+   (**Settings → Secrets and variables → Actions**).
+5. **Settings → Rules → Rulesets** (consigliato): una regola sui tag `v*` che permette di
+   crearli e cancellarli solo al manutentore.
 
 ### Firma dell'APK (obbligatori)
 
@@ -64,7 +82,7 @@ Passo per passo:
       keystore: `ANDROID_KEY_PASSWORD` = `ANDROID_KEYSTORE_PASSWORD`.
 3. L'alias scelto con `-alias` (qui `car-tracking`) è `ANDROID_KEY_ALIAS`.
 4. Codifica il file in base64 su una sola riga: è `ANDROID_KEYSTORE_BASE64`.
-5. Su GitHub, **Settings → Secrets and variables → Actions → New repository secret**, crea i
+5. Su GitHub, **Settings → Environments → release → Add environment secret**, crea i
    quattro segreti con i nomi esatti della tabella.
 
 ```sh
@@ -83,7 +101,13 @@ Se usi già un keystore per compilare l'APK a mano (`android/key.properties`), m
 `keyAlias` → `ANDROID_KEY_ALIAS`, `keyPassword` → `ANDROID_KEY_PASSWORD`. Così gli APK
 installati finora si aggiornano senza disinstallare.
 
-### Firmware e immagine su GHCR
+### Firma del firmware (obbligatorio)
+
+`FIRMWARE_SIGNING_KEY`: la chiave privata ECDSA P-256 (PEM) delle immagini del firmware; la
+pubblica è in `firmware/release/signing_key.h`. Senza, o se le due non corrispondono, la
+pipeline si ferma. Come crearla: [Firma delle immagini](../firmware/signing.md).
+
+### Immagine su GHCR
 
 Nessun segreto: il firmware usa la libreria LilyGO pubblica fissata per commit, l'immagine del
 backend va su GHCR con il `GITHUB_TOKEN` automatico del workflow (permesso `packages: write`).

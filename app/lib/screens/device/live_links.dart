@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
+import '../../core/recent_login.dart';
 
 /// Active temporary links of a device (owner)
 final liveLinksProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int>(
@@ -25,8 +26,14 @@ class LiveLinksSection extends ConsumerWidget {
     final choice = await showDialog<({int hours, String label})>(context: context, builder: (_) => const _NewLinkDialog());
     if (choice == null || !context.mounted) return;
     try {
-      final created = await ref.read(apiProvider).post('/api/devices/$deviceId/links', {'hours': choice.hours, 'label': choice.label})
-          as Map<String, dynamic>;
+      // A new link needs a recent login
+      late final Map<String, dynamic> created;
+      if (!await withRecentLogin(context, ref, () async {
+        created = await ref.read(apiProvider).post('/api/devices/$deviceId/links', {'hours': choice.hours, 'label': choice.label})
+            as Map<String, dynamic>;
+      })) {
+        return;
+      }
       ref.invalidate(liveLinksProvider(deviceId));
       if (!context.mounted) return;
       final url = created['url'] as String;

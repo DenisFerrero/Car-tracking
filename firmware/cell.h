@@ -18,4 +18,10 @@ struct CellInfo {
 // False when the modem has no service.
 bool parseCpsi(const char *response, CellInfo &cell);
 
+// Serving cell also in the points with a fix, only to tell the server the country (it downloads
+// the cells of OpenCelliD before a garage or a tunnel needs them): due when the last one sent
+// (lastSent, UTC seconds, 0 = never) is at least `interval` seconds old or of another country.
+// Never with interval 0.
+bool cellWithFixDue(uint32_t now, uint32_t lastSent, uint16_t lastMcc, uint16_t mcc, uint32_t interval);
+
 #endif

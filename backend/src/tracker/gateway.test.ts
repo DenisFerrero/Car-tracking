@@ -115,7 +115,8 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 		assert.equal(await tracker.hello(), deviceId);
 		await waitFor(() => live.of("registered").length === 1);
 
-		// Drive: 30 points, 10 s apart, a tilt alarm, a cell, a stale point with only the cell
+		// Drive: 30 points, 10 s apart, a tilt alarm, cells (with a fix only the country, then
+		// two stale points), a stale point with only the cell
 		const start = Date.now() - 400e3;
 		const points = Array.from({ length: 30 }, (_, i) => point(new Date(start + i * 10e3), 45.4642 + i * 0.0008, 9.19 + i * 0.0006, {
 			speed: 40 + i,
@@ -123,6 +124,7 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 			signal: -70 - i,
 			events: i === 5 ? EVENT.TILT : 0,
 			cell: i === 0 ? { mcc: 222, mnc: 1, area: 16001, id: 123456789 } : i === 1 ? { mcc: 222, mnc: 1, area: 16001, id: 500 } : i === 2 ? { mcc: 222, mnc: 1, area: 1, id: 7 } : null,
+			stale: i === 1 || i === 2,
 			status: i === 29 ? STATUS.ENGINE_OFF : STATUS.MOVING
 		}));
 		points.push(point(new Date(start + 305e3), 0, 0, { stale: true, cell: { mcc: 222, mnc: 1, area: 16001, id: 123456789 } }));
@@ -200,8 +202,8 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 		assert.equal(positions.body.positions.length, 32);
 		assert.equal(positions.body.truncated, false);
 		assert.equal(positions.body.positions[0].cell_id, 123456789);
-		const stale = positions.body.positions.find((item: { stale: boolean }) => item.stale);
-		assert.equal(stale.lat, null);
+		// The stale point with only the cell: the position estimated from it
+		const stale = positions.body.positions.find((item: { stale: boolean; lat: number | null }) => item.stale && item.lat === null);
 		assert.equal(stale.cell_lat, 45.46);
 
 		const stats = await h.api("GET", `/api/devices/${deviceId}/stats?${range}`, { token: user.token });

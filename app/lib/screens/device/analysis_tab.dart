@@ -79,13 +79,6 @@ class AnalysisTab extends ConsumerWidget {
                   label: Text(context.l10n.maintenance),
                   onPressed: () => context.push('/devices/${device.id}/maintenance'),
                 ),
-              if (device.isTracker)
-                ActionChip(
-                  key: const Key('openExtra'),
-                  avatar: const Icon(Icons.data_object, size: 18),
-                  label: Text(context.l10n.extraData),
-                  onPressed: () => context.push('/devices/${device.id}/extra'),
-                ),
             ]),
           ),
           _ExportBar(period: period),

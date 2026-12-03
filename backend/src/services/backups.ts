@@ -2,85 +2,63 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 
-// State of the backups made by the "backup" service (backup/backup.sh) in the folder shared
-// read-only with the backend: shown to the administrator, so that a backup that stopped
-// working doesn't go unnoticed. Once a week the service restores the newest dump into a
-// separate database and checks it (last-verify): a dump that can't be restored is no backup.
+// State of the backups of the database, made by homelab-edge (its service database-backup,
+// one folder per database mounted read-only here): shown to the administrator, so that a
+// backup that stopped working doesn't go unnoticed. homelab-edge writes there
+//   last-backup.json  {"time","ok","error","file","bytes"}: last nightly dump, read again
+//                     in full before counting as good
+//   last-check.json   {"time","ok","error"}: last integrity check of the database (pg_amcheck,
+//                     weekly)
+// The dumps themselves stay unreadable to the backend; the restore is done in homelab-edge.
 
 /** A good dump at least once a day, with some margin */
 const STALE_MS = 26 * 3600e3;
-const FOLDERS = ["daily", "weekly", "monthly"] as const;
-/** A restore test every week, with some margin */
-const VERIFY_STALE_MS = 9 * 86400e3;
+/** An integrity check every week, with some margin */
+const CHECK_STALE_MS = 9 * 86400e3;
 
-const count = z.number().int().min(0);
-const verifySchema = z.object({
-	time: z.iso.datetime({ offset: true }).transform(value => new Date(value)),
-	file: z.string().max(200),
+const time = z.iso.datetime({ offset: true }).transform(value => new Date(value));
+const error = z.string().max(2000).nullable();
+const backupSchema = z.object({
+	time,
 	ok: z.boolean(),
-	seconds: count,
-	users: count,
-	devices: count,
-	positions: count,
-	error: z.string().max(500)
+	error,
+	file: z.string().max(300).nullable(),
+	bytes: z.number().int().min(0).nullable()
 });
-export type RestoreTest = z.output<typeof verifySchema>;
+const checkSchema = z.object({ time, ok: z.boolean(), error });
+export type LastBackup = z.output<typeof backupSchema>;
+export type LastCheck = z.output<typeof checkSchema>;
 
 export interface BackupState {
 	configured: boolean;
-	lastSuccess: Date | null;
-	/** No good dump in the last 26 hours */
+	/** Last nightly dump, null when never done (or unreadable) */
+	lastBackup: LastBackup | null;
+	/** No dump, the last one failed or it is older than 26 hours */
 	stale: boolean;
-	/** Last restore test, null when never done (or unreadable) */
-	verify: RestoreTest | null;
-	/** The last restore test failed or is older than 9 days */
-	verifyStale: boolean;
-	latest: { name: string; size: number } | null;
-	files: number;
-	totalBytes: number;
+	/** Last integrity check, null when never done (or unreadable) */
+	check: LastCheck | null;
+	/** The last integrity check failed or is older than 9 days */
+	checkStale: boolean;
 }
 
-async function readVerify (file: string): Promise<RestoreTest | null> {
+async function read<T> (file: string, schema: z.ZodType<T>): Promise<T | null> {
 	try {
-		const parsed = verifySchema.safeParse(JSON.parse(await fs.readFile(file, "utf8")));
+		const parsed = schema.safeParse(JSON.parse(await fs.readFile(file, "utf8")));
 		return parsed.success ? parsed.data : null;
 	} catch {
 		return null;
 	}
 }
 
-async function readTime (file: string): Promise<Date | null> {
-	try {
-		const time = new Date((await fs.readFile(file, "utf8")).trim());
-		return Number.isNaN(time.getTime()) ? null : time;
-	} catch {
-		return null;
-	}
-}
-
 export async function backupState (dir: string, now = Date.now()): Promise<BackupState> {
-	if (!dir) {
-		return { configured: false, lastSuccess: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0 };
-	}
-	const dumps: { name: string; size: number; time: number }[] = [];
-	for (const folder of FOLDERS) {
-		const names = await fs.readdir(path.join(dir, folder)).catch(() => [] as string[]);
-		for (const name of names.filter(item => item.endsWith(".dump"))) {
-			const stat = await fs.stat(path.join(dir, folder, name));
-			dumps.push({ name: `${folder}/${name}`, size: stat.size, time: stat.mtimeMs });
-		}
-	}
-	const lastSuccess = await readTime(path.join(dir, "last-success"));
-	const verify = await readVerify(path.join(dir, "last-verify"));
-	const latest = dumps.filter(dump => dump.name.startsWith("daily/")).sort((a, b) => b.time - a.time)[0];
+	if (!dir) return { configured: false, lastBackup: null, stale: true, check: null, checkStale: false };
+	const lastBackup = await read(path.join(dir, "last-backup.json"), backupSchema);
+	const check = await read(path.join(dir, "last-check.json"), checkSchema);
 	return {
 		configured: true,
-		lastSuccess,
-		stale: lastSuccess === null || now - lastSuccess.getTime() > STALE_MS,
-		verify,
-		verifyStale: verify !== null && (!verify.ok || now - verify.time.getTime() > VERIFY_STALE_MS),
-		latest: latest ? { name: latest.name, size: latest.size } : null,
-		files: dumps.length,
-		totalBytes: dumps.reduce((sum, dump) => sum + dump.size, 0)
+		lastBackup,
+		stale: !lastBackup?.ok || now - lastBackup.time.getTime() > STALE_MS,
+		check,
+		checkStale: check !== null && (!check.ok || now - check.time.getTime() > CHECK_STALE_MS)
 	};
 }

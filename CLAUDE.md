@@ -26,11 +26,19 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
 - Node.js 24, Fastify 5, TypeScript, postgres.js, TimescaleDB.
 - **zod validation on every call** (body, query, params, WebSocket messages), strict schemas.
 - Migrations in `backend/migrations/NNN_name.sql`, applied at startup.
-- The backend and the backups run as a **dedicated database account**, not a superuser
-  (`databases.toml` of homelab-edge on its shared PostgreSQL): migrations must not need a
-  superuser. A new extension that isn't trusted goes in `databases.toml` of homelab-edge.
-  TimescaleDB image: same version in `docker-compose.yml`, CI, e2e and homelab-edge (dumps move
-  between them only with the same version).
+- The backend runs as a **dedicated database account**, not a superuser (`databases.toml` of
+  homelab-edge on its shared PostgreSQL): migrations must not need a superuser. A new extension
+  that isn't trusted goes in `databases.toml` of homelab-edge. TimescaleDB version: the same in
+  CI, e2e and homelab-edge (dumps move between them only with the same version).
+- **Backups and restore of the database belong to homelab-edge** (nightly dump, weekly
+  integrity check, `database.py restore`): no backup service here; the administration page only
+  reads its `last-backup.json` / `last-check.json` (`src/services/backups.ts`).
+- **Secrets only as files** (`NAME_FILE`, `readSecretFiles` in `src/config.ts`): never in
+  `environment` of the compose nor in `.env` — the Docker API proxies of homelab-edge can read
+  the environment of every container. New secrets: a file in `secrets/` (documented in
+  `docs/server/install.md#segreti`). The backend container stays read-only, `cap_drop: ALL`.
+- Sensitive actions (antitheft pause, removals, shares, public links, account deletion) call
+  `requireRecentLogin` (`src/http/session.ts`): the app logs in again on `step_up_required`.
 - **Migrations are additive**: they must upgrade a populated production database without
   losing data or breaking its integrity. Add tables, indexes, policies and columns that are
   nullable or have a default; never drop or rename tables or columns holding data, never

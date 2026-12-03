@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.ts";
 import type { Sql } from "../db.ts";
 import { hashToken, randomToken } from "../auth/secrets.ts";
-import { forbidden, unauthorized } from "./errors.ts";
+import { ApiError, forbidden, unauthorized } from "./errors.ts";
 
 // Sessions: opaque random tokens, stored hashed, created after a login with OpenID Connect
 // (routes/auth.ts). The browser keeps the token in an HttpOnly cookie (not readable by
@@ -49,8 +49,19 @@ const LIFETIME = {
 };
 const RENEW_EVERY = 5 * 60e3;
 
-// Deleting the account requires a login at the provider younger than this
+// Sensitive actions (deleting the account, removing a device or its tracker, pausing the
+// antitheft, sharing, public links) require a login at the provider younger than this
 export const RECENT_AUTH = 15 * 60e3;
+
+/**
+ * A stolen session (a phone left unlocked, a token copied) can't turn off the protection of
+ * the car or hand out its position: the app logs in again at the provider ("fresh") and repeats
+ */
+export function requireRecentLogin (request: FastifyRequest): void {
+	if (Date.now() - request.auth!.authenticatedAt.getTime() >= RECENT_AUTH) {
+		throw new ApiError(401, "step_up_required", "Log in again to confirm");
+	}
+}
 
 interface SessionRow {
 	user_id: number;

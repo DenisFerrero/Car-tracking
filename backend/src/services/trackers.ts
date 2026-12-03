@@ -118,7 +118,6 @@ export async function pairInVehicle (tx: Tx, trackerRow: number, vehicle: number
 	await allowDecompression(tx);
 	await tx`DELETE FROM positions WHERE device_id = ${trackerRow}`;
 	await tx`DELETE FROM traffic WHERE device_id = ${trackerRow}`;
-	await tx`DELETE FROM device_extra WHERE device_id = ${trackerRow}`;
 	await tx`DELETE FROM devices WHERE id = ${trackerRow}`;
 	await installHardware(tx, vehicle, hardware);
 }

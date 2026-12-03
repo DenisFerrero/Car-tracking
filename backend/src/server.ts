@@ -41,7 +41,7 @@ export interface Server {
 }
 
 async function applyRetention (sql: Sql, days: number, logDays: number): Promise<void> {
-	for (const [table, keep] of [["positions", days], ["traffic", days], ["device_extra", days], ["platform_log", logDays]] as const) {
+	for (const [table, keep] of [["positions", days], ["traffic", days], ["platform_log", logDays]] as const) {
 		await sql`SELECT remove_retention_policy(${table}, if_exists => true)`;
 		await sql`SELECT add_retention_policy(${table}, ${`${keep} days`}::interval)`;
 	}
@@ -87,6 +87,8 @@ export async function runJobs (ctx: Context): Promise<void> {
 		// Public data: each at most every 6 hours, failures only logged
 		await ctx.fuel.refreshIfStale();
 		await ctx.releases.checkIfDue();
+		// Minutes for a country: in the background, one download at a time
+		void ctx.cells.refreshIfStale().catch(error => ctx.log.warn({ err: error }, "OpenCelliD cells not checked"));
 		await ctx.platformLog.snapshotQueries(ctx.sql);
 		await purgeLinks(ctx);
 	}
@@ -152,10 +154,14 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		geofences: new Geofences(sql, notifier, config.TIMEZONE),
 		fuel: new FuelPrices(sql, of("fuel"), config.FUEL_PRICES_URL),
 		releases: new Releases(sql, of("releases"), firmware, notifier, { repo: config.GITHUB_REPO, apiUrl: config.GITHUB_API_URL, token: config.GITHUB_TOKEN }),
+		cells: new Cells(sql, of("cells"), config.CELL_GEOLOCATION_URL, {
+			token: config.OPENCELLID_TOKEN, mcc: config.OPENCELLID_MCC, refreshDays: config.OPENCELLID_REFRESH_DAYS,
+			autoDays: config.OPENCELLID_AUTO_DAYS, url: config.OPENCELLID_URL
+		}),
 		platformLog
 	};
 
-	const gateway = new Gateway(ctx, new Cells(sql, of("cells"), config.CELL_GEOLOCATION_URL), trackerTimeouts);
+	const gateway = new Gateway(ctx, ctx.cells, trackerTimeouts);
 	commands.setDownlink(gateway);
 	firmware.setDownlink(gateway);
 

@@ -884,6 +884,12 @@ abstract class AppLocalizations {
   /// **'stimata dalla cella (±{meters} m)'**
   String cellEstimate(String meters);
 
+  /// No description provided for @cellSource.
+  ///
+  /// In it, this message translates to:
+  /// **'fonte: {source}'**
+  String cellSource(String source);
+
   /// No description provided for @noFix.
   ///
   /// In it, this message translates to:
@@ -2045,8 +2051,14 @@ abstract class AppLocalizations {
   /// No description provided for @reloginBody.
   ///
   /// In it, this message translates to:
-  /// **'Per eliminare l\'account serve un accesso recente: accedi di nuovo, poi ripeti l\'eliminazione.'**
+  /// **'Questa operazione richiede un accesso degli ultimi 15 minuti: accedi di nuovo e riprenderà da sola.'**
   String get reloginBody;
+
+  /// No description provided for @reloginBodyWeb.
+  ///
+  /// In it, this message translates to:
+  /// **'Questa operazione richiede un accesso degli ultimi 15 minuti: accedi di nuovo, poi ripetila.'**
+  String get reloginBodyWeb;
 
   /// No description provided for @deleteAccountProvider.
   ///
@@ -3920,42 +3932,6 @@ abstract class AppLocalizations {
   /// **'Pneumatici, manutenzione e svalutazione per km, senza il carburante: dalle tabelle ACI del modello o una tua stima'**
   String get wearHint;
 
-  /// No description provided for @extraData.
-  ///
-  /// In it, this message translates to:
-  /// **'Dati aggiuntivi'**
-  String get extraData;
-
-  /// No description provided for @extraIntro.
-  ///
-  /// In it, this message translates to:
-  /// **'Dati letti dal tracker da un\'altra scheda del veicolo, mostrati così come arrivano.'**
-  String get extraIntro;
-
-  /// No description provided for @extraEmpty.
-  ///
-  /// In it, this message translates to:
-  /// **'Nessun dato aggiuntivo ricevuto'**
-  String get extraEmpty;
-
-  /// No description provided for @extraLatest.
-  ///
-  /// In it, this message translates to:
-  /// **'Valori più recenti'**
-  String get extraLatest;
-
-  /// No description provided for @extraReadings.
-  ///
-  /// In it, this message translates to:
-  /// **'{n, plural, =1{1 lettura} other{{n} letture}}'**
-  String extraReadings(int n);
-
-  /// No description provided for @extraFields.
-  ///
-  /// In it, this message translates to:
-  /// **'{n, plural, =1{1 campo} other{{n} campi}}'**
-  String extraFields(int n);
-
   /// No description provided for @autoUpdate.
   ///
   /// In it, this message translates to:
@@ -4082,11 +4058,23 @@ abstract class AppLocalizations {
   /// **'Ultimo: {time} · {size}'**
   String backupLast(String time, String size);
 
-  /// No description provided for @backupFiles.
+  /// No description provided for @backupByEdge.
   ///
   /// In it, this message translates to:
-  /// **'{n, plural, =1{1 copia} other{{n} copie}}, {size} in totale'**
-  String backupFiles(int n, String size);
+  /// **'Fatti ogni notte da homelab-edge'**
+  String get backupByEdge;
+
+  /// No description provided for @backupNone.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessun backup finora'**
+  String get backupNone;
+
+  /// No description provided for @backupFailed.
+  ///
+  /// In it, this message translates to:
+  /// **'Ultimo backup FALLITO: {time}'**
+  String backupFailed(String time);
 
   /// No description provided for @backupStale.
   ///
@@ -4094,29 +4082,29 @@ abstract class AppLocalizations {
   /// **'Nessun backup riuscito nelle ultime 26 ore'**
   String get backupStale;
 
-  /// No description provided for @backupVerifyOk.
+  /// No description provided for @backupCheckOk.
   ///
   /// In it, this message translates to:
-  /// **'Prova di ripristino riuscita: {time}'**
-  String backupVerifyOk(String time);
+  /// **'Controllo di integrità riuscito: {time}'**
+  String backupCheckOk(String time);
 
-  /// No description provided for @backupVerifyFailed.
+  /// No description provided for @backupCheckFailed.
   ///
   /// In it, this message translates to:
-  /// **'Prova di ripristino FALLITA: {time}'**
-  String backupVerifyFailed(String time);
+  /// **'Controllo di integrità FALLITO: {time}'**
+  String backupCheckFailed(String time);
 
-  /// No description provided for @backupVerifyOld.
+  /// No description provided for @backupCheckOld.
   ///
   /// In it, this message translates to:
-  /// **'Nessuna prova di ripristino negli ultimi 9 giorni'**
-  String get backupVerifyOld;
+  /// **'Nessun controllo di integrità negli ultimi 9 giorni'**
+  String get backupCheckOld;
 
-  /// No description provided for @backupNoVerify.
+  /// No description provided for @backupNoCheck.
   ///
   /// In it, this message translates to:
-  /// **'Nessuna prova di ripristino finora'**
-  String get backupNoVerify;
+  /// **'Nessun controllo di integrità finora'**
+  String get backupNoCheck;
 
   /// No description provided for @navDashboards.
   ///
@@ -4250,18 +4238,6 @@ abstract class AppLocalizations {
   /// **'Dato'**
   String get widgetMetric;
 
-  /// No description provided for @widgetExtraKey.
-  ///
-  /// In it, this message translates to:
-  /// **'Campo dei dati aggiuntivi'**
-  String get widgetExtraKey;
-
-  /// No description provided for @widgetExtraKeyHint.
-  ///
-  /// In it, this message translates to:
-  /// **'Il nome come appare in Dati aggiuntivi, es. rpm'**
-  String get widgetExtraKeyHint;
-
   /// No description provided for @widgetView.
   ///
   /// In it, this message translates to:
@@ -4291,12 +4267,6 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Scegli almeno un veicolo'**
   String get widgetDevicesNeeded;
-
-  /// No description provided for @widgetKeyNeeded.
-  ///
-  /// In it, this message translates to:
-  /// **'Scrivi il nome del campo'**
-  String get widgetKeyNeeded;
 
   /// No description provided for @widgetPeriod.
   ///
@@ -4549,12 +4519,6 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Pressione'**
   String get mPressure;
-
-  /// No description provided for @mExtra.
-  ///
-  /// In it, this message translates to:
-  /// **'Dato aggiuntivo'**
-  String get mExtra;
 
   /// No description provided for @mOdometer.
   ///
@@ -5455,6 +5419,72 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'{n, plural, =1{Errore nuovo nel log} other{{n} errori nuovi nel log}}'**
   String platformErrorTitle(int n);
+
+  /// No description provided for @appLock.
+  ///
+  /// In it, this message translates to:
+  /// **'Blocco dell\'app'**
+  String get appLock;
+
+  /// No description provided for @appLockHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Impronta o blocco schermo del telefono all\'apertura e dopo {minutes} minuti in background'**
+  String appLockHint(String minutes);
+
+  /// No description provided for @appLockReason.
+  ///
+  /// In it, this message translates to:
+  /// **'Sblocca l\'app'**
+  String get appLockReason;
+
+  /// No description provided for @appLockUnavailable.
+  ///
+  /// In it, this message translates to:
+  /// **'Blocco non cambiato: serve un blocco schermo sul telefono e la verifica riuscita'**
+  String get appLockUnavailable;
+
+  /// No description provided for @appLocked.
+  ///
+  /// In it, this message translates to:
+  /// **'App bloccata'**
+  String get appLocked;
+
+  /// No description provided for @unlock.
+  ///
+  /// In it, this message translates to:
+  /// **'Sblocca'**
+  String get unlock;
+
+  /// No description provided for @kindNewLogin.
+  ///
+  /// In it, this message translates to:
+  /// **'Nuovo accesso'**
+  String get kindNewLogin;
+
+  /// No description provided for @newLoginBody.
+  ///
+  /// In it, this message translates to:
+  /// **'{agent} ({client}), ore {time}: se non sei tu, chiudi la sessione in Account'**
+  String newLoginBody(String agent, String client, String time);
+
+  /// No description provided for @newLoginUnknown.
+  ///
+  /// In it, this message translates to:
+  /// **'Dispositivo sconosciuto'**
+  String get newLoginUnknown;
+
+  /// No description provided for @clientWeb.
+  ///
+  /// In it, this message translates to:
+  /// **'web'**
+  String get clientWeb;
+
+  /// No description provided for @clientApp.
+  ///
+  /// In it, this message translates to:
+  /// **'app'**
+  String get clientApp;
 }
 
 class _AppLocalizationsDelegate

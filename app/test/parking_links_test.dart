@@ -71,6 +71,12 @@ void main() {
     expect(notificationText(en, 'parking_expired', data), (title: en.parkingExpiredTitle, body: en.parkingExpiredBody('Panda', '09:05')));
     expect(notificationText(it, 'platform_error', data), (title: it.platformErrorTitle(3), body: 'backup: Disk full'));
     expect(kindLabel(it, 'platform_error'), it.kindPlatformError);
+    // New login: browser or phone and client, unknown when the server couldn't tell
+    final login = NotificationData.fromJson({'device': '', 'client': 'app', 'agent': 'Android 15'}, DateTime(2026, 11, 20, 9, 5));
+    expect(notificationText(it, 'new_login', login), (title: it.kindNewLogin, body: it.newLoginBody('Android 15', it.clientApp, '09:05')));
+    expect(notificationText(en, 'new_login', NotificationData(device: '', time: DateTime(2026, 11, 20, 9, 5), client: 'web', agent: '')).body,
+        en.newLoginBody(en.newLoginUnknown, en.clientWeb, '09:05'));
+    expect(kindLabel(en, 'new_login'), 'New login');
     expect(kindLabel(it, 'parking_expired'), it.kindParking);
     final km = NotificationData(device: 'Panda', time: DateTime(2026, 11, 20), maintenance: 'service', due: 'soon', km: 900, expected: '2026-12-04');
     expect(notificationText(it, 'maintenance', km).body, contains(it.expectedAround('')));
@@ -78,10 +84,11 @@ void main() {
     AppNotification notification(String kind, {int? deviceId = 1}) =>
         AppNotification(id: 1, deviceId: deviceId, kind: kind, data: data, createdAt: DateTime(2026, 11, 20));
     expect(notificationTarget(notification('platform_error', deviceId: null), owner: false), '/account/admin/logs');
+    expect(notificationTarget(notification('new_login', deviceId: null), owner: false), '/account');
     expect(notificationTarget(notification('parking_reminder'), owner: true), '/devices/1?tab=0');
     expect(notificationTarget(notification('tilt'), owner: true), '/devices/1?tab=1');
     expect(notificationTarget(notification('tilt'), owner: false), '/devices/1?tab=0');
-    for (final kind in ['platform_error', 'parking_prompt', 'parking_reminder', 'parking_expired']) {
+    for (final kind in ['platform_error', 'new_login', 'parking_prompt', 'parking_reminder', 'parking_expired']) {
       expect(notification(kind).icon, isNot(Icons.directions_car));
     }
   });

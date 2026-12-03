@@ -9,7 +9,7 @@ using namespace proto;
 #define SPOOL_HEAD_FILE "/spool.idx"
 #define SPOOL_TMP_FILE "/spool.tmp"
 // 192 KB: about 4900 points, many hours of driving with the adaptive sampling. Reduced
-// on the small file systems (Minimal SPIFFS partition scheme, needed by OWNER_TAG): the
+// on the small file systems (Minimal SPIFFS partition scheme): the
 // queue gets at most 40% of the partition, dropOldest() needs room for a copy of half.
 #ifndef SPOOL_MAX_BYTES
   #define SPOOL_MAX_BYTES 196608

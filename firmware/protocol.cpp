@@ -344,10 +344,17 @@ size_t buildUpdateCheck(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZ
   return buildBytes(out, capacity, key, UPDATE_CHECK, deviceId, counter, timestamp, nullptr, 0);
 }
 
-size_t buildExtra(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZE], uint32_t deviceId,
-                  uint32_t counter, uint32_t timestamp, const char *json, size_t jsonLength) {
-  if (jsonLength == 0) return 0;
-  return buildBytes(out, capacity, key, EXTRA, deviceId, counter, timestamp, (const uint8_t *)json, jsonLength);
+// Size, SHA-256 and version of an offer; the bytes used, 0 when malformed
+static size_t decodeOffer(const uint8_t *plain, size_t plainLength, FirmwareOffer &out) {
+  if (plainLength < 4 + 32 + 1) return 0;
+  out.size = 0;
+  for (int i = 0; i < 4; i++) out.size |= (uint32_t)plain[i] << (8 * i);
+  memcpy(out.sha256, plain + 4, 32);
+  size_t versionLength = plain[36];
+  if (37 + versionLength > plainLength || versionLength >= sizeof(out.version)) return 0;
+  memcpy(out.version, plain + 37, versionLength);
+  out.version[versionLength] = 0;
+  return 37 + versionLength;
 }
 
 bool parseFirmwareOffer(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], FirmwareOffer &out) {
@@ -357,14 +364,25 @@ bool parseFirmwareOffer(const uint8_t *frame, size_t length, const uint8_t key[K
   if (!openDownlink(frame, length, key, FW_OFFER, plain, sizeof(plain), &plainLength, &out.counter, &timestamp)) {
     return false;
   }
-  if (plainLength < 4 + 32 + 1) return false;
-  out.size = 0;
-  for (int i = 0; i < 4; i++) out.size |= (uint32_t)plain[i] << (8 * i);
-  memcpy(out.sha256, plain + 4, 32);
-  size_t versionLength = plain[36];
-  if (37 + versionLength != plainLength || versionLength >= sizeof(out.version)) return false;
-  memcpy(out.version, plain + 37, versionLength);
-  out.version[versionLength] = 0;
+  size_t used = decodeOffer(plain, plainLength, out);
+  return used > 0 && used == plainLength;
+}
+
+bool parseSignedFirmwareOffer(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], FirmwareOffer &out,
+                              uint8_t signature[MAX_SIGNATURE_SIZE], size_t *signatureLength) {
+  uint8_t plain[4 + 32 + 1 + 255 + 1 + MAX_SIGNATURE_SIZE];
+  size_t plainLength = 0;
+  uint32_t timestamp = 0;
+  if (!openDownlink(frame, length, key, FW_OFFER_SIGNED, plain, sizeof(plain), &plainLength, &out.counter,
+                    &timestamp)) {
+    return false;
+  }
+  size_t used = decodeOffer(plain, plainLength, out);
+  if (used == 0 || used >= plainLength) return false;
+  size_t size = plain[used];
+  if (size == 0 || size > MAX_SIGNATURE_SIZE || used + 1 + size != plainLength) return false;
+  memcpy(signature, plain + used + 1, size);
+  *signatureLength = size;
   return true;
 }
 

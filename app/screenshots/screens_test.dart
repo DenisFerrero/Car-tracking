@@ -115,24 +115,12 @@ FakeBackend demoBackend() {
           'costPerKm': 0.226,
           'average': {'week': '2026-11-16', 'price': 1.97},
         })
-    ..on('GET', '/api/devices/1/extra', (_) => {
-          'latest': [
-            {'key': 'coolant', 'value': 88.5, 'time': iso(ago(const Duration(minutes: 2)))},
-            {'key': 'fuelLevel', 'value': 41, 'time': iso(ago(const Duration(minutes: 2)))},
-            {'key': 'rpm', 'value': 820, 'time': iso(ago(const Duration(minutes: 2)))},
-          ],
-          'items': [
-            {'time': iso(ago(const Duration(minutes: 2))), 'data': {'rpm': 820, 'coolant': 88.5, 'fuelLevel': 41}},
-            {'time': iso(ago(const Duration(minutes: 7))), 'data': {'rpm': 0, 'coolant': 61.0}},
-          ],
-        })
     ..on('GET', '/api/admin/backup', (_) => {
           'configured': true,
+          'lastBackup': {'time': iso(ago(const Duration(hours: 5))), 'ok': true, 'error': null, 'file': 'daily/x.dump', 'bytes': 3 * 1024 * 1024},
           'stale': false,
-          'files': 17,
-          'totalBytes': 48 * 1024 * 1024,
-          'latest': {'size': 3 * 1024 * 1024},
-          'lastSuccess': iso(ago(const Duration(hours: 5))),
+          'check': {'time': iso(ago(const Duration(days: 2))), 'ok': true, 'error': null},
+          'checkStale': false,
         })
     ..on('GET', '/api/admin/users', (_) => [
           {'id': 1, 'name': 'Anna', 'email': 'anna@example.com', 'isAdmin': true, 'devices': 1, 'linked': true, 'lastLoginAt': iso(ago(const Duration(minutes: 3)))},
@@ -244,10 +232,6 @@ void main() {
     await reveal(tester, find.byKey(const Key('add_price')));
     await tapAndSettle(tester, find.byKey(const Key('add_price')));
     await shot(tester, '11_fuel_price');
-  });
-  testWidgets('22 extra data', (tester) async {
-    await open(tester, '/devices/1/extra');
-    await shot(tester, '22_extra');
   });
   testWidgets('12 areas', (tester) async {
     await open(tester, '/devices/1?tab=3');

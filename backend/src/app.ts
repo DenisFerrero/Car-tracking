@@ -17,9 +17,9 @@ import { registerAuthRoutes } from "./routes/auth.ts";
 import { registerDashboardRoutes } from "./routes/dashboards.ts";
 import { registerDataRoutes } from "./routes/data.ts";
 import { registerDeviceRoutes } from "./routes/devices.ts";
-import { registerExtraRoutes } from "./routes/extra.ts";
 import { registerFirmwareRoutes } from "./routes/firmware.ts";
 import { registerLinkRoutes } from "./routes/links.ts";
+import { registerTileRoutes, tileUrl } from "./routes/tiles.ts";
 import { registerParkingRoutes } from "./routes/parking.ts";
 import { registerRefuelRoutes } from "./routes/refuels.ts";
 import { registerSummaryRoutes } from "./routes/summary.ts";
@@ -78,7 +78,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		ctx.platformLog.request(request.method, route, reply.statusCode, reply.elapsedTime);
 	});
 
-	const tileOrigin = new URL(config.MAP_TILE_URL.replace(/\{[a-z]\}/g, "a")).origin;
+	// Tiles from the cache of the server or from the provider
+	const tileOrigin = new URL(tileUrl(config).replace(/\{[a-z]\}/g, "a")).origin;
 	await app.register(helmet, {
 		contentSecurityPolicy: {
 			directives: {
@@ -115,9 +116,11 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	});
 	// createRateLimit only counts: the stricter route limits still run after it
 	const globalLimit = app.createRateLimit({ max: config.RATE_LIMIT, timeWindow: "1 minute" });
+	// A map asks dozens of tiles at a time: their own limit
+	const tileLimit = app.createRateLimit({ max: config.MAP_TILE_RATE_LIMIT, timeWindow: "1 minute", keyGenerator: request => `tiles:${request.ip}` });
 	app.addHook("onRequest", async (request, reply) => {
 		if (request.url === "/tracker") return;
-		const limit = await globalLimit(request);
+		const limit = await (request.url.startsWith("/api/tiles/") ? tileLimit : globalLimit)(request);
 		if (limit.isAllowed || !limit.isExceeded) return;
 		reply.header("retry-after", limit.ttlInSeconds);
 		throw new ApiError(429, "rate_limited", `Too many requests, retry in ${limit.ttlInSeconds} seconds`);
@@ -140,11 +143,13 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 
 	app.get("/api/config", { config: { auth: "none" } }, async () => ({
 		appName: config.APP_NAME,
-		mapTileUrl: config.MAP_TILE_URL,
+		mapTileUrl: tileUrl(config),
 		mapAttribution: config.MAP_ATTRIBUTION,
 		simBudgetMb: config.SIM_BUDGET_MB,
 		offlineAfterHours: config.OFFLINE_AFTER_HOURS,
-		cellGeolocation: config.CELL_GEOLOCATION_URL !== ""
+		cellGeolocation: config.CELL_GEOLOCATION_URL !== "" || config.OPENCELLID_TOKEN !== "",
+		// Licence of the positions of the cells (CC BY-SA 4.0): shown with them
+		cellAttribution: config.OPENCELLID_TOKEN ? "OpenCelliD (CC BY-SA 4.0)" : null
 	}));
 
 	// Trackers: one binary frame of the protocol per WebSocket message
@@ -167,12 +172,12 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	registerPhoneRoutes(app, ctx);
 	registerFriendRoutes(app, ctx);
 	registerFirmwareRoutes(app, ctx);
-	registerExtraRoutes(app, ctx);
 	registerDataRoutes(app, ctx);
 	registerVehicleRoutes(app, ctx);
 	registerRefuelRoutes(app, ctx);
 	registerParkingRoutes(app, ctx);
 	registerLinkRoutes(app, ctx);
+	registerTileRoutes(app, ctx);
 	registerSummaryRoutes(app, ctx);
 	registerDashboardRoutes(app, ctx);
 	registerGeofenceRoutes(app, ctx);

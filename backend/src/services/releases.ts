@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { FastifyBaseLogger } from "fastify";
 import { z } from "zod";
 import type { Sql } from "../db.ts";
+import { MAX_SIGNATURE_SIZE } from "../protocol/protocol.ts";
 import { FirmwareError, MAX_IMAGE_SIZE, VERSION_PATTERN, compareVersions, splitFirmware } from "./firmware.ts";
 import type { Firmware } from "./firmware.ts";
 import type { Notifier } from "./notifier.ts";
@@ -108,14 +109,13 @@ export class Releases {
 			if (!variant || asset.size > MAX_IMAGE_SIZE) continue;
 			const [known] = await this.#sql`SELECT 1 FROM firmware_images WHERE version = ${version} AND variant = ${variant}`;
 			if (known) continue;
-			const data = Buffer.from(await (await this.#download(asset.browser_download_url)).arrayBuffer());
-			const expected = asset.digest?.startsWith("sha256:") ? asset.digest.slice(7) : null;
-			if (expected && createHash("sha256").update(data).digest("hex") !== expected) {
-				this.#log.warn({ asset: asset.name }, "Firmware asset with a wrong digest");
-				continue;
-			}
+			const data = await this.#asset(asset);
+			// Signature of the release pipeline, next to the image
+			const signatureAsset = release.assets.find(item => item.name === `${asset.name}.sig`);
+			const signature = signatureAsset && signatureAsset.size <= MAX_SIGNATURE_SIZE ? await this.#asset(signatureAsset) : null;
+			if (!data || (signatureAsset && !signature)) continue;
 			try {
-				await this.#firmware.upload(data, version, variant, release.name ?? release.tag_name, release.html_url);
+				await this.#firmware.upload(data, version, variant, release.name ?? release.tag_name, release.html_url, signature);
 			} catch (error) {
 				if (!(error instanceof FirmwareError)) throw error;
 				this.#log.warn({ asset: asset.name, err: error }, "Firmware asset rejected");
@@ -126,6 +126,17 @@ export class Releases {
 			await this.#announce(version, variant);
 		}
 		return added;
+	}
+
+	/** Content of an asset, null with a digest that doesn't match */
+	async #asset (asset: { name: string; browser_download_url: string; digest?: string | null | undefined }): Promise<Buffer | null> {
+		const data = Buffer.from(await (await this.#download(asset.browser_download_url)).arrayBuffer());
+		const expected = asset.digest?.startsWith("sha256:") ? asset.digest.slice(7) : null;
+		if (expected && createHash("sha256").update(data).digest("hex") !== expected) {
+			this.#log.warn({ asset: asset.name }, "Release asset with a wrong digest");
+			return null;
+		}
+		return data;
 	}
 
 	async #download (url: string): Promise<Response> {

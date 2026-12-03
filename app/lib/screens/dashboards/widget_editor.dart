@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -42,20 +41,13 @@ class _WidgetEditorState extends ConsumerState<WidgetEditor> {
   late Object? _period = widget.widget?.period;
   late int _width = widget.widget?.width ?? 1;
   late int _height = widget.widget?.height ?? 1;
-  late final _key = TextEditingController(text: widget.widget?.key ?? '');
   late final _title = TextEditingController(text: widget.widget?.title ?? '');
-
-  /// Field of the extra data in the preview: applied after a pause in the typing
-  late String _previewKey = _key.text.trim();
-  Timer? _typing;
   String? _error;
 
   MetricInfo get _info => metricByKey[_metric]!;
 
   @override
   void dispose() {
-    _typing?.cancel();
-    _key.dispose();
     _title.dispose();
     super.dispose();
   }
@@ -76,11 +68,10 @@ class _WidgetEditorState extends ConsumerState<WidgetEditor> {
   List<Device> _choices(List<Device> devices) =>
       [for (final d in devices) if (_info.kinds.contains(d.kind) && (d.isOwner || !_info.ownerOnly)) d];
 
-  DashWidget _build(String key) => DashWidget(
+  DashWidget _build() => DashWidget(
         id: _id,
         metric: _metric,
         view: _view,
-        key: _info.source == Source.extra ? key : null,
         agg: _info.sampled ? _agg : null,
         bucket: overTime(_view) ? _bucket : null,
         devices: _all ? 'all' : (_devices.toList()..sort()),
@@ -95,8 +86,7 @@ class _WidgetEditorState extends ConsumerState<WidgetEditor> {
     final available = {for (final d in _choices(ref.read(devicesProvider).value ?? const [])) d.id};
     _devices.retainWhere(available.contains);
     if (!_all && _devices.isEmpty) return setState(() => _error = l.widgetDevicesNeeded);
-    if (_info.source == Source.extra && _key.text.trim().isEmpty) return setState(() => _error = l.widgetKeyNeeded);
-    Navigator.pop(context, _build(_key.text.trim()));
+    Navigator.pop(context, _build());
   }
 
   Future<void> _pickPeriod(String? choice) async {
@@ -117,8 +107,7 @@ class _WidgetEditorState extends ConsumerState<WidgetEditor> {
     final l = context.l10n;
     final devices = _choices(ref.watch(devicesProvider).value ?? const []);
     final info = _info;
-    final ready = !(info.source == Source.extra && _previewKey.isEmpty) && (_all || _devices.isNotEmpty);
-    final preview = ready ? _build(_previewKey) : null;
+    final preview = _all || _devices.isNotEmpty ? _build() : null;
 
     DropdownMenuItem<String> header(String text) => DropdownMenuItem(
           enabled: false,
@@ -138,7 +127,7 @@ class _WidgetEditorState extends ConsumerState<WidgetEditor> {
           decoration: InputDecoration(labelText: l.widgetMetric),
           items: [
             for (final source in Source.values) ...[
-              if (source != Source.extra && source.index <= Source.odometer.index) header(sourceGroup(l, source)),
+              if (source.index <= Source.odometer.index) header(sourceGroup(l, source)),
               for (final m in metrics)
                 if (m.source == source)
                   DropdownMenuItem(
@@ -149,19 +138,6 @@ class _WidgetEditorState extends ConsumerState<WidgetEditor> {
           ],
           onChanged: (value) => _setMetric(value!),
         ),
-        if (info.source == Source.extra)
-          TextField(
-            key: const Key('widgetKey'),
-            controller: _key,
-            maxLength: 64,
-            decoration: InputDecoration(labelText: l.widgetExtraKey, helperText: l.widgetExtraKeyHint),
-            onChanged: (value) {
-              _typing?.cancel();
-              _typing = Timer(const Duration(milliseconds: 600), () {
-                if (mounted) setState(() => _previewKey = value.trim());
-              });
-            },
-          ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           key: ValueKey('widgetView$_metric'),
