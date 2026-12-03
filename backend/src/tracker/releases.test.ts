@@ -67,6 +67,9 @@ describe("automatic updates, releases, fuel prices", { skip: SKIP }, () => {
 		// Nothing newer yet
 		check();
 		await waitFor(async () => (await state()).updateCheckedAt !== null);
+		// The check writes the time first, then looks for a newer image: it must end before the
+		// uploads below, or it would offer them
+		await sleep(200);
 		assert.equal(tracker.offers().length, 0);
 
 		await firmware.upload(image(2000), "2.1.0", "lilygo-sim");

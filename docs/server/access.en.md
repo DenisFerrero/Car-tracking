@@ -51,12 +51,11 @@ the Authelia session is open), then for the confirmation again.
 
 ## Account linking
 
-At the first login the backend looks for the account with the lldap **email**
-(case-insensitive) and links it to the identifier of the Authelia user (`sub`); from the
-following logins the identifier is used, and the email is updated when it changes in lldap. A
-new user of the group gets an empty account at the first login. If the lldap email already
-belongs to another linked account, the login is refused. Accounts never entered with Authelia
-are marked in **Account → Administration** (*not logged in with the shared login yet*).
+A user of the group gets an empty account at the first login, linked to the identifier of
+the Authelia user (`sub`); the email is updated when it changes in lldap. If the identifier
+changes (Authelia database created again) the account is found by the lldap **email**
+(case-insensitive). If the lldap email already belongs to another account, the login is
+refused.
 
 ## Settings
 

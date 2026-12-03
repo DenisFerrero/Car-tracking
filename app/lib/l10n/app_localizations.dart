@@ -2138,12 +2138,6 @@ abstract class AppLocalizations {
   /// **'{email} · {devices, plural, =1{1 dispositivo} other{{devices} dispositivi}}'**
   String userSummary(String email, int devices);
 
-  /// No description provided for @notLinked.
-  ///
-  /// In it, this message translates to:
-  /// **' · non ancora entrato con l\'accesso comune'**
-  String get notLinked;
-
   /// No description provided for @blockUser.
   ///
   /// In it, this message translates to:

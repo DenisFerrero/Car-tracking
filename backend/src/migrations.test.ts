@@ -12,11 +12,8 @@ import { describe, test } from "node:test";
 
 const DIRECTORY = path.join(import.meta.dirname, "..", "migrations");
 
-// Applied before this check, reviewed: they keep every row
-const REVIEWED: Record<string, string> = {
-	"002_phones_friends.sql": "imei DROP NOT NULL: relaxes, phones have no IMEI",
-	"009_vehicles.sql": "devices_kind_check dropped and added again with one more kind: widens"
-};
+// Applied before this check, reviewed: they keep every row (file: why)
+const REVIEWED: Record<string, string> = {};
 
 const RISKY: [RegExp, string][] = [
 	[/\bDROP\s+(TABLE|SCHEMA|TYPE|VIEW|MATERIALIZED\s+VIEW|FUNCTION)\b/i, "drops an object"],

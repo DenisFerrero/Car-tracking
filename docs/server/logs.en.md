@@ -45,17 +45,10 @@ Alerts of new errors*.
 ## Slow queries: pg_stat_statements
 
 Slow queries come from `pg_stat_statements`, which the database must load at startup. The
-`docker-compose.yml` already does it:
-
-```yaml
-timescaledb:
-  command: postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
-```
-
-On an existing installation update the `docker-compose.yml` and restart the database
-(`docker compose up -d`): the backend creates the extension by itself. Without the library
-slow queries aren't collected (the app says so) and the rest of the log works. Every hour the
-backend reads the statistics of the queries of its own database and resets them.
+shared PostgreSQL of homelab-edge already loads it (`database/compose.yml` there) and its
+`databases.toml` declares the extension for `car_tracking` ([Database](install.md#database)):
+the backend creates it by itself at startup. Without the library slow queries aren't collected
+(the app says so) and the rest of the log works. Every hour the backend reads the statistics of the queries of its own database and resets them.
 
 ## Settings
 
@@ -69,7 +62,8 @@ backend reads the statistics of the queries of its own database and resets them.
 
 The log is the table `platform_log` (hypertable): `time`, `kind` (`error`, `warning`,
 `slow_request`, `slow_query`), `source`, `message`, `count`, `duration_ms` (the longest one),
-`details` (JSON). Some examples (`docker compose exec backup sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`):
+`details` (JSON). Some examples (in the folder of homelab-edge,
+`docker compose exec database psql -U postgres -d car_tracking`):
 
 ```sql
 -- Most frequent errors of the last 7 days

@@ -52,12 +52,14 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.deepEqual(events.map(row => row.event), ["account_created", "login", "login", "login", "login"]);
 	});
 
-	test("accounts of the previous versions are linked by email, then by subject", async () => {
-		const [old] = await h.sql<{ id: number }[]>`
-			INSERT INTO users (email, name, locale) VALUES ('anna@example.com', 'Anna', 'it') RETURNING id`;
+	test("accounts are found by subject, then by email when the subject changes", async () => {
+		const first = await h.oidcSession(provider, anna);
+		const [old] = await h.sql<{ id: number }[]>`SELECT id FROM users WHERE oidc_subject = 'anna'`;
+		await h.sql`UPDATE users SET name = 'Anna' WHERE id = ${old!.id}`;
 		const token = await h.oidcSession(provider, anna);
 		const session = (await h.api("GET", "/api/auth/session", { token })).body;
 		assert.equal(session.user.id, old!.id);
+		assert.equal((await h.api("GET", "/api/auth/session", { token: first })).body.user.id, old!.id);
 		// The name chosen in the app stays
 		assert.equal(session.user.name, "Anna");
 		const [row] = await h.sql<{ oidc_subject: string; identity_checked_at: Date }[]>`SELECT oidc_subject, identity_checked_at FROM users WHERE id = ${old!.id}`;
@@ -247,7 +249,7 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		await assert.rejects(client.redeem("unknown", "v", "n"), (error: OidcError) => /answered 400/.test(error.message));
 	});
 
-	test("sessions end after OIDC_REAUTH_DAYS and with the old local login", async () => {
+	test("sessions end after OIDC_REAUTH_DAYS and without a login at the provider", async () => {
 		const token = await h.oidcSession(provider, anna);
 		await h.sql`UPDATE users SET identity_checked_at = now() - interval '29 days' WHERE oidc_subject = 'anna'`;
 		assert.equal((await h.api("GET", "/api/devices", { token })).status, 200);
@@ -257,15 +259,9 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		const again = await h.oidcSession(provider, anna);
 		assert.equal((await h.api("GET", "/api/devices", { token: again })).status, 200);
 
-		// Sessions of the previous versions (no login at the provider yet, or half-way stages)
-		const [old] = await h.sql<{ id: number }[]>`INSERT INTO users (email, name) VALUES ('old@example.com', 'Old') RETURNING id`;
-		const legacy = await h.session(old!.id);
-		assert.equal((await h.api("GET", "/api/devices", { token: legacy })).status, 401);
-		const pending = randomToken();
-		await h.sql`
-			INSERT INTO sessions (token_hash, user_id, client, stage, expires_at)
-			SELECT ${hashToken(pending)}, id, 'app', 'mfa_pending', now() + interval '1 hour' FROM users WHERE oidc_subject = 'anna'`;
-		assert.equal((await h.api("GET", "/api/devices", { token: pending })).status, 401);
+		// An account without a login at the provider
+		const [other] = await h.sql<{ id: number }[]>`INSERT INTO users (email, name) VALUES ('other@example.com', 'Other') RETURNING id`;
+		assert.equal((await h.api("GET", "/api/devices", { token: await h.session(other!.id) })).status, 401);
 	});
 
 	test("new login: notified while other sessions are open, not when a session logs in again", async () => {
@@ -332,9 +328,8 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.deepEqual((await h.api("GET", "/api/admin/access", { token: admin.token })).body,
 			{ usersUrl: null, accessGroup: "car-tracking", adminGroup: "car-tracking-admin", reauthDays: 30 });
 
-		const users = (await h.api("GET", "/api/admin/users", { token: admin.token })).body as { email: string; linked: boolean; identityCheckedAt: string }[];
+		const users = (await h.api("GET", "/api/admin/users", { token: admin.token })).body as { email: string; identityCheckedAt: string }[];
 		const mario = users.find(item => item.email === "mario@example.com")!;
-		assert.equal(mario.linked, true);
 		assert.ok(mario.identityCheckedAt);
 		assert.equal((await h.api("GET", "/api/admin/backup", { token: user.token })).status, 403);
 		assert.deepEqual((await h.api("GET", "/api/admin/backup", { token: admin.token })).body,

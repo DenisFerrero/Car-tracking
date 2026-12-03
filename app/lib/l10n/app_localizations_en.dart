@@ -1176,9 +1176,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get notLinked => ' · not logged in with the shared login yet';
-
-  @override
   String get blockUser => 'Block (out at once)';
 
   @override

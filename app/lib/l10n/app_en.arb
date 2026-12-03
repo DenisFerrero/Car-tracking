@@ -340,7 +340,6 @@
   "androidApp": "Android app",
   "users": "Users",
   "userSummary": "{email} · {devices, plural, =1{1 device} other{{devices} devices}}",
-  "notLinked": " · not logged in with the shared login yet",
   "blockUser": "Block (out at once)",
   "unblockUser": "Unblock",
   "accessManagedTitle": "Users and groups",

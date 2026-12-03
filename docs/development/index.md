@@ -39,9 +39,8 @@ transazione, e devono essere **additive**: aggiornano un database esistente senz
 alterare dati. Si aggiungono tabelle, colonne nullable o con default, indici e vincoli più
 larghi; non si eliminano o rinominano tabelle e colonne, non si cambiano tipi e non si
 aggiornano o cancellano righe. Unica eccezione, voluta: togliere tabelle e colonne che nessun
-codice legge più (es. `022_drop_local_login.sql`, vecchio accesso e notifiche push), con la nota
-`-- additive:` e il loro nome in `DROPPED` di `scripts/check-upgrade.ts`. Due controlli, anche
-nella CI:
+codice legge più, con la nota `-- additive:` e il loro nome in `DROPPED` di
+`scripts/check-upgrade.ts`. Due controlli, anche nella CI:
 
 - **lint** (`src/migrations.test.ts`, con i test del backend): rifiuta `DROP`, `RENAME`,
   `ALTER ... TYPE`, `SET NOT NULL`, `TRUNCATE`, `DELETE`, `UPDATE`, nuovi vincoli e indici

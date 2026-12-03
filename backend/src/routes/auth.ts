@@ -176,7 +176,7 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 		const previous = request.auth?.user.id === login.user_id ? request.auth.tokenHash : null;
 		const [others] = await sql<{ count: number }[]>`
 			SELECT count(*)::int AS count FROM sessions
-			WHERE user_id = ${login.user_id} AND stage = 'full' AND expires_at > now() AND token_hash IS DISTINCT FROM ${previous}`;
+			WHERE user_id = ${login.user_id} AND expires_at > now() AND token_hash IS DISTINCT FROM ${previous}`;
 		const token = await ctx.sessions.create(request, reply, login.user_id, body.client);
 		if (previous) await sql`DELETE FROM sessions WHERE token_hash = ${previous}`;
 		// Someone else with the password and the second factor would show up here
@@ -198,9 +198,8 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 }
 
 /**
- * Account of the identity: by subject; the first time by email (accounts of the previous
- * versions, or an Authelia database created again); otherwise a new account. null when the
- * email belongs to another account.
+ * Account of the identity: by subject; by email when the subject is new (Authelia database
+ * created again); otherwise a new account. null when the email belongs to another account.
  */
 async function linkAccount (ctx: Context, identity: OidcIdentity, email: string, request: FastifyRequest): Promise<UserRow | null> {
 	const { sql } = ctx;

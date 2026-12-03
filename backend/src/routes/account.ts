@@ -80,7 +80,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		const sessions = await sql`
 			SELECT encode(token_hash, 'hex') AS id, client, user_agent, host(ip) AS ip, created_at, last_seen_at,
 				token_hash = ${request.auth!.tokenHash} AS current
-			FROM sessions WHERE user_id = ${userId} AND stage = 'full' AND expires_at > now() ORDER BY last_seen_at DESC`;
+			FROM sessions WHERE user_id = ${userId} AND expires_at > now() ORDER BY last_seen_at DESC`;
 		const [preferences] = await sql<{ monthly_summary: boolean; admin_alerts: boolean; push: boolean }[]>`
 			SELECT monthly_summary, admin_alerts,
 				EXISTS (SELECT 1 FROM push_targets WHERE session_hash = ${request.auth!.tokenHash}) AS push

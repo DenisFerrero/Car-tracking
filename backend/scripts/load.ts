@@ -104,8 +104,8 @@ async function seed (): Promise<{ users: User[]; trackers: Tracker[] }> {
 			ON CONFLICT (email) DO UPDATE SET name = excluded.name, identity_checked_at = now() RETURNING id`;
 		const token = randomToken();
 		await sql`
-			INSERT INTO sessions (token_hash, user_id, client, stage, user_agent, expires_at)
-			VALUES (${hashToken(token)}, ${user!.id}, 'app', 'full', 'load test', now() + interval '1 day')`;
+			INSERT INTO sessions (token_hash, user_id, client, user_agent, expires_at)
+			VALUES (${hashToken(token)}, ${user!.id}, 'app', 'load test', now() + interval '1 day')`;
 		result.push({ id: user!.id, token, devices: [] });
 	}
 	const list: Tracker[] = [];

@@ -72,7 +72,6 @@ class AdminScreen extends ConsumerWidget {
                 title: Text('${user['name']}${user['id'] == me?.id ? ' (${l.you})' : ''}'),
                 subtitle: Text([
                   l.userSummary(user['email'] as String, user['devices'] as int),
-                  if (user['linked'] != true) l.notLinked,
                   if (user['lastLoginAt'] != null) l.lastLogin(formatAgo(l, DateTime.parse(user['lastLoginAt'] as String).toLocal())),
                 ].join()),
                 trailing: user['id'] == me?.id

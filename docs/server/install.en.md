@@ -87,9 +87,6 @@ touch secrets/fcm_service_account.json secrets/google-services.json
 chmod 644 secrets/*
 ```
 
-When upgrading from an earlier version, create the missing files (e.g. those of the push
-notifications) before `docker compose up -d`.
-
 Keep `secrets/crypto_master_key` in a password manager **off the server** too. The folder
 `secrets/` also goes in the encrypted copy off the server of homelab-edge (field `backup` of
 `edge/service.toml`).

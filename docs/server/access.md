@@ -51,12 +51,11 @@ richiede un accesso degli ultimi 15 minuti: altrimenti l'app chiede un nuovo log
 
 ## Collegamento degli account
 
-Al primo accesso il backend cerca l'account con l'**email** di lldap (senza distinguere
-maiuscole) e lo collega all'identificativo dell'utente di Authelia (`sub`); dagli accessi
-successivi vale l'identificativo, e l'email si aggiorna se cambia in lldap. Un utente nuovo
-del gruppo riceve un account vuoto al primo accesso. Se l'email di lldap appartiene già a un
-altro account collegato, l'accesso viene rifiutato. Gli account mai entrati con Authelia sono
-segnati in **Account → Amministrazione** (*non ancora entrato con l'accesso comune*).
+Un utente del gruppo riceve un account vuoto al primo accesso, legato all'identificativo
+dell'utente di Authelia (`sub`); l'email si aggiorna se cambia in lldap. Se l'identificativo
+cambia (database di Authelia ricreato) l'account si ritrova con l'**email** di lldap (senza
+distinguere maiuscole). Se l'email di lldap appartiene già a un altro account, l'accesso viene
+rifiutato.
 
 ## Impostazioni
 

@@ -27,7 +27,7 @@ OpenStreetMap maps, no Google token.
   phone shares the position of the person or of a **vehicle** of the user, which has trips,
   costs, odometer and deadlines like a tracker.
 - **Platform**: users created in lldap (no public sign-up), login with Authelia (password and
-  passkeys, the same as the other home services), friends and temporary shares, arrival areas, notifications in the app.
+  passkeys, the same as the other home services), friends and temporary shares, arrival areas, notifications in the app and [push](server/push.md).
 - **Analysis** ([features](app/features.md)): trips, trip log for reimbursements, costs with
   the history of price, consumption and wear, national average fuel prices, statistics over
   time, deadlines (service, inspection, insurance, road tax).

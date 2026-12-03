@@ -1182,9 +1182,6 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get notLinked => ' · non ancora entrato con l\'accesso comune';
-
-  @override
   String get blockUser => 'Blocca (subito fuori)';
 
   @override
