@@ -1,13 +1,14 @@
 // Host program for the cross test with the server: builds frames with the firmware
-// encoder and verifies the ACK and COMMAND frames built by the server, plus the rolling
-// code of the owner beacon. Driven by cross-check.ts.
+// encoder and verifies the ACK, COMMAND and FW_OFFER frames built by the server, with the
+// signature of the firmware images. Driven by cross-check.ts.
 //
-// Usage: protocol_test <device key hex> <ack hex> <command hex>
+// Usage: protocol_test <device key hex> <ack hex> <command hex> <offer hex> <signed offer hex>
+//        <public key of the signature hex>
 
 #include <stdio.h>
 #include <string.h>
-#include "../owner_code.h"
 #include "../protocol.h"
+#include "../signature.h"
 
 using namespace proto;
 
@@ -29,7 +30,7 @@ static size_t fromHex(const char *hex, uint8_t *out, size_t capacity) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 4) return 2;
+  if (argc < 7) return 2;
 
   uint8_t key[KEY_SIZE];
   if (!parseHexKey(argv[1], key)) return 3;
@@ -132,32 +133,36 @@ int main(int argc, char **argv) {
   }
   CommandFrame offerAsCommand;
   printf("offer-as-command %s\n", parseCommand(offerFrame, offerLength, key, offerAsCommand) ? "ok" : "fail");
+
+  // FW_OFFER_SIGNED: the same offer with the signature of the SHA-256, checked with the public key
+  uint8_t signedFrame[MAX_FRAME_SIZE];
+  size_t signedLength = fromHex(argv[5], signedFrame, sizeof(signedFrame));
+  uint8_t publicKey[128];
+  size_t publicKeyLength = fromHex(argv[6], publicKey, sizeof(publicKey));
+  uint8_t signature[MAX_SIGNATURE_SIZE];
+  size_t signatureLength = 0;
+  FirmwareOffer signedOffer;
+  if (parseSignedFirmwareOffer(signedFrame, signedLength, key, signedOffer, signature, &signatureLength)) {
+    bool valid = verifyImageSignature(publicKey, publicKeyLength, signedOffer.sha256, signature, signatureLength);
+    signedOffer.sha256[31] ^= 1;
+    bool otherImage = verifyImageSignature(publicKey, publicKeyLength, signedOffer.sha256, signature, signatureLength);
+    printf("signed-offer %u %u %s %s %s\n", signedOffer.counter, signedOffer.size, signedOffer.version,
+           valid ? "ok" : "fail", otherImage ? "ok" : "fail");
+  } else {
+    printf("signed-offer fail\n");
+  }
+  // Each parser takes only its own type
+  bool signedAsPlain = parseFirmwareOffer(signedFrame, signedLength, key, signedOffer);
+  bool plainAsSigned = parseSignedFirmwareOffer(offerFrame, offerLength, key, signedOffer, signature, &signatureLength);
+  printf("offer-types %s %s\n", signedAsPlain ? "ok" : "fail", plainAsSigned ? "ok" : "fail");
   length = buildFirmwareRequest(frame, 70000, 32768);
   printHex("fw-request", frame, length);
   length = buildFirmwareResult(frame, FW_BAD_HASH);
   printHex("fw-result", frame, length);
 
-  // Daily update check and extra data of the vehicle (JSON as it is)
+  // Daily update check
   length = buildUpdateCheck(frame, sizeof(frame), key, 300, 2000, 1763625700);
   printHex("update-check", frame, length);
-  const char *json = "{\"rpm\":820,\"coolant\":88.5,\"dtc\":[\"P0420\"]}";
-  length = buildExtra(frame, sizeof(frame), key, 300, 2001, 1763625710, json, strlen(json));
-  printHex("extra", frame, length);
-  char big[MAX_FRAME_SIZE];
-  memset(big, 'x', sizeof(big));
-  printf("extra-limits %u %u\n", (unsigned)buildExtra(frame, sizeof(frame), key, 300, 2002, 1763625710, big, sizeof(big)),
-         (unsigned)buildExtra(frame, sizeof(frame), key, 300, 2002, 1763625710, json, 0));
-
-  // Owner beacon, key = the device key
-  uint8_t advertising[owner::ADVERTISING_SIZE];
-  owner::buildAdvertising(advertising, key, 7, 58787520);
-  printHex("beacon", advertising, sizeof(advertising));
-  uint8_t tagId = 0;
-  uint32_t beaconCounter = 0;
-  bool beaconValid = owner::parseAdvertising(advertising, sizeof(advertising), key, &tagId, &beaconCounter);
-  advertising[17] ^= 0x80;
-  bool beaconTampered = owner::parseAdvertising(advertising, sizeof(advertising), key, &tagId, &beaconCounter);
-  printf("beacon-check %s %s\n", beaconValid ? "ok" : "fail", beaconTampered ? "ok" : "fail");
 
   return 0;
 }

@@ -386,47 +386,6 @@ void main() {
       expect(find.text(it.errOwnerOnly), findsOneWidget);
     });
 
-    testWidgets('extra data of the tracker: latest values, readings, realtime, empty', (tester) async {
-      var data = <String, dynamic>{'latest': [], 'items': []};
-      final backend = fullBackend()..on('GET', '/api/devices/1/extra', (_) => data);
-      final app = TestApp(backend);
-      await app.start(tester);
-      app.go(tester, '/devices/1?tab=2');
-      await settle(tester);
-      await tapAndSettle(tester, find.byKey(const Key('openExtra')));
-      await settle(tester);
-      expect(find.byKey(const Key('extraEmpty')), findsOneWidget);
-
-      final time = iso(ago(const Duration(minutes: 2)));
-      data = {
-        'latest': [
-          {'key': 'coolant', 'value': 88.5, 'time': time},
-          {'key': 'door', 'value': 'open', 'time': time},
-          {'key': 'dtc', 'value': ['P0420'], 'time': time},
-          {'key': 'ok', 'value': true, 'time': time},
-          {'key': 'rpm', 'value': 900, 'time': time},
-          {'key': 'none', 'value': null, 'time': time},
-          {'key': 'gear', 'value': 3.0, 'time': time},
-        ],
-        'items': [
-          {'time': time, 'data': {'rpm': 900, 'door': 'open'}},
-          {'time': time, 'data': {'rpm': 820}},
-        ],
-      };
-      app.socket.emit({'type': 'extra', 'deviceId': 1, 'time': time, 'data': {'rpm': 900}});
-      await settle(tester);
-      expect(find.text('88,50'), findsOneWidget);
-      expect(find.text('open'), findsOneWidget);
-      expect(find.text('["P0420"]'), findsOneWidget);
-      expect(find.text('✓'), findsOneWidget);
-      expect(find.text('—'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
-      expect(find.text(it.extraReadings(2)), findsOneWidget);
-      expect(find.text(it.extraFields(1)), findsOneWidget);
-      await reveal(tester, find.text(it.extraFields(2)));
-      await tapAndSettle(tester, find.text(it.extraFields(2)));
-      expect(find.text('900'), findsNWidgets(2));
-    });
 
     testWidgets('costs that cannot be loaded', (tester) async {
       final backend = fullBackend()..on('GET', '/api/devices/2/vehicle', (_) => Reply.error(403, 'owner_only'));
@@ -590,32 +549,24 @@ void main() {
 
   group('backups', () {
     testWidgets('state for the administrator, warning when stale, hidden when not set up', (tester) async {
+      Map<String, dynamic>? last = {'time': iso(ago(const Duration(hours: 3))), 'ok': true, 'error': null, 'file': 'daily/x.dump', 'bytes': 2 * 1024 * 1024};
       var stale = false;
-      Map<String, dynamic>? verify = {'time': iso(ago(const Duration(days: 2))), 'ok': true, 'error': ''};
-      var verifyStale = false;
+      Map<String, dynamic>? check = {'time': iso(ago(const Duration(days: 2))), 'ok': true, 'error': null};
+      var checkStale = false;
       final backend = fullBackend()
         ..on('GET', '/api/admin/users', (_) => [])
-                ..on('GET', '/api/admin/firmware', (_) => [])
-        ..on('GET', '/api/admin/backup', (_) => {
-              'configured': true,
-              'lastSuccess': iso(ago(const Duration(hours: 3))),
-              'stale': stale,
-              'verify': verify,
-              'verifyStale': verifyStale,
-              'latest': stale ? null : {'name': 'daily/2026-11-21_0330.dump', 'size': 2 * 1024 * 1024},
-              'files': 12,
-              'totalBytes': 30 * 1024 * 1024,
-            });
+        ..on('GET', '/api/admin/firmware', (_) => [])
+        ..on('GET', '/api/admin/backup', (_) => {'configured': true, 'lastBackup': last, 'stale': stale, 'check': check, 'checkStale': checkStale});
       final app = TestApp(backend);
       await app.start(tester);
       app.go(tester, '/account/admin');
       await settle(tester);
       expect(find.byKey(const Key('backupCard')), findsOneWidget);
-      expect(find.textContaining(it.backupFiles(12, formatBytes(30 * 1024 * 1024))), findsOneWidget);
+      expect(find.textContaining(it.backupByEdge), findsOneWidget);
+      expect(find.textContaining(formatBytes(2 * 1024 * 1024)), findsOneWidget);
       expect(find.byIcon(Icons.backup), findsOneWidget);
-      expect(find.textContaining(it.backupVerifyOk('').trim()), findsOneWidget);
+      expect(find.textContaining(it.backupCheckOk('').trim()), findsOneWidget);
 
-      // Restore test failed, then old, then never done
       Future<void> reopen() async {
         app.go(tester, '/account');
         await settle(tester);
@@ -623,31 +574,39 @@ void main() {
         await settle(tester);
       }
 
-      verify = {'time': iso(ago(const Duration(days: 1))), 'ok': false, 'error': 'restore failed: out of disk'};
-      verifyStale = true;
+      // Integrity check failed, then old, then never done
+      check = {'time': iso(ago(const Duration(days: 1))), 'ok': false, 'error': 'pg_amcheck: corruption in positions'};
+      checkStale = true;
       await reopen();
       expect(find.byIcon(Icons.warning_amber), findsOneWidget);
-      expect(find.textContaining('restore failed: out of disk'), findsOneWidget);
-      verify = {'time': iso(ago(const Duration(days: 12))), 'ok': true, 'error': ''};
+      expect(find.textContaining('pg_amcheck: corruption in positions'), findsOneWidget);
+      check = {'time': iso(ago(const Duration(days: 12))), 'ok': true, 'error': null};
       await reopen();
-      expect(find.textContaining(it.backupVerifyOld), findsOneWidget);
-      verify = null;
-      verifyStale = false;
+      expect(find.textContaining(it.backupCheckOld), findsOneWidget);
+      check = null;
+      checkStale = false;
       await reopen();
-      expect(find.textContaining(it.backupNoVerify), findsOneWidget);
+      expect(find.textContaining(it.backupNoCheck), findsOneWidget);
 
+      // Backup old, failed, never done
       stale = true;
-      app.go(tester, '/account');
-      await settle(tester);
-      app.go(tester, '/account/admin');
-      await settle(tester);
+      last = {...last, 'time': iso(ago(const Duration(hours: 30))), 'bytes': null};
+      await reopen();
       expect(find.textContaining(it.backupStale), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber), findsOneWidget);
+      last = {'time': iso(ago(const Duration(hours: 2))), 'ok': false, 'error': 'pg_dump: connection refused', 'file': null, 'bytes': null};
+      await reopen();
+      expect(find.textContaining(it.backupFailed('').trim()), findsOneWidget);
+      expect(find.textContaining('pg_dump: connection refused'), findsOneWidget);
+      last = {'time': iso(ago(const Duration(hours: 2))), 'ok': false, 'error': null, 'file': null, 'bytes': null};
+      await reopen();
+      expect(find.textContaining(it.backupFailed('').trim()), findsOneWidget);
+      last = null;
+      await reopen();
+      expect(find.textContaining(it.backupNone), findsOneWidget);
 
-      backend.on('GET', '/api/admin/backup', (_) => {'configured': false, 'stale': true, 'files': 0, 'totalBytes': 0});
-      app.go(tester, '/account');
-      await settle(tester);
-      app.go(tester, '/account/admin');
-      await settle(tester);
+      backend.on('GET', '/api/admin/backup', (_) => {'configured': false, 'lastBackup': null, 'stale': true, 'check': null, 'checkStale': true});
+      await reopen();
       expect(find.byKey(const Key('backupCard')), findsNothing);
     });
   });

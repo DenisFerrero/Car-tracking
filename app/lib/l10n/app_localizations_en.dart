@@ -448,6 +448,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String cellSource(String source) {
+    return 'source: $source';
+  }
+
+  @override
   String get noFix => 'no GPS fix';
 
   @override
@@ -1114,7 +1119,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reloginBody =>
-      'Deleting the account needs a recent login: log in again, then delete it again.';
+      'This operation needs a login of the last 15 minutes: log in again and it will continue on its own.';
+
+  @override
+  String get reloginBodyWeb =>
+      'This operation needs a login of the last 15 minutes: log in again, then repeat it.';
 
   @override
   String get deleteAccountProvider =>
@@ -2319,41 +2328,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tyres, maintenance and depreciation per km, without fuel: from the ACI tables of the model or your own estimate';
 
   @override
-  String get extraData => 'Extra data';
-
-  @override
-  String get extraIntro =>
-      'Data read by the tracker from another board of the vehicle, shown as they arrive.';
-
-  @override
-  String get extraEmpty => 'No extra data received';
-
-  @override
-  String get extraLatest => 'Latest values';
-
-  @override
-  String extraReadings(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n readings',
-      one: '1 reading',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String extraFields(int n) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n fields',
-      one: '1 field',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get autoUpdate => 'Automatic updates';
 
   @override
@@ -2439,34 +2413,34 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String backupFiles(int n, String size) {
-    String _temp0 = intl.Intl.pluralLogic(
-      n,
-      locale: localeName,
-      other: '$n copies',
-      one: '1 copy',
-    );
-    return '$_temp0, $size in total';
+  String get backupByEdge => 'Made every night by homelab-edge';
+
+  @override
+  String get backupNone => 'No backup yet';
+
+  @override
+  String backupFailed(String time) {
+    return 'Last backup FAILED: $time';
   }
 
   @override
   String get backupStale => 'No successful backup in the last 26 hours';
 
   @override
-  String backupVerifyOk(String time) {
-    return 'Restore test passed: $time';
+  String backupCheckOk(String time) {
+    return 'Integrity check passed: $time';
   }
 
   @override
-  String backupVerifyFailed(String time) {
-    return 'Restore test FAILED: $time';
+  String backupCheckFailed(String time) {
+    return 'Integrity check FAILED: $time';
   }
 
   @override
-  String get backupVerifyOld => 'No restore test in the last 9 days';
+  String get backupCheckOld => 'No integrity check in the last 9 days';
 
   @override
-  String get backupNoVerify => 'No restore test yet';
+  String get backupNoCheck => 'No integrity check yet';
 
   @override
   String get navDashboards => 'Dashboards';
@@ -2539,12 +2513,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get widgetMetric => 'Value';
 
   @override
-  String get widgetExtraKey => 'Extra data field';
-
-  @override
-  String get widgetExtraKeyHint => 'The name as shown in Extra data, e.g. rpm';
-
-  @override
   String get widgetView => 'View';
 
   @override
@@ -2559,9 +2527,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get widgetDevicesNeeded => 'Choose at least one vehicle';
-
-  @override
-  String get widgetKeyNeeded => 'Enter the name of the field';
 
   @override
   String get widgetPeriod => 'Period';
@@ -2706,9 +2671,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mPressure => 'Pressure';
-
-  @override
-  String get mExtra => 'Extra data';
 
   @override
   String get mOdometer => 'Odometer';
@@ -3298,4 +3260,42 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get appLock => 'App lock';
+
+  @override
+  String appLockHint(String minutes) {
+    return 'Fingerprint or screen lock of the phone at the start and after $minutes minutes in the background';
+  }
+
+  @override
+  String get appLockReason => 'Unlock the app';
+
+  @override
+  String get appLockUnavailable =>
+      'Lock not changed: the phone needs a screen lock and a passed check';
+
+  @override
+  String get appLocked => 'App locked';
+
+  @override
+  String get unlock => 'Unlock';
+
+  @override
+  String get kindNewLogin => 'New login';
+
+  @override
+  String newLoginBody(String agent, String client, String time) {
+    return '$agent ($client), at $time: if it wasn\'t you, end the session in Account';
+  }
+
+  @override
+  String get newLoginUnknown => 'Unknown device';
+
+  @override
+  String get clientWeb => 'web';
+
+  @override
+  String get clientApp => 'app';
 }

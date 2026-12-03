@@ -14,6 +14,8 @@ import type { MonthTotals } from "./summary.ts";
 // - summary of the month: each user who wants it, no device
 // - errors never seen before in the platform log: the administrators who want them
 // - parking: proposal at the ignition off (owners who want it), reminder and end (who set it)
+// - new login of the user while other sessions of theirs are open: a login that wasn't them
+//   shows up on the phone they use, which can end that session (Account > Sessions)
 
 export const KINDS = ["motion", "tilt", "power_lost", "low_battery", "offline", "online", "battery_health", "maintenance", "firmware"] as const;
 export type Kind = typeof KINDS[number];
@@ -26,6 +28,16 @@ export function kindsOfEvents (events: number): Kind[] {
 	if ((events & EVENT.MOTION) && kinds.length === 0) kinds.push("motion");
 	if (events & EVENT.LOW_BATTERY) kinds.push("low_battery");
 	return kinds;
+}
+
+/** Browser and system of a user agent, short ("Firefox, Windows"); empty for the app and the unknown ones */
+export function shortAgent (userAgent: string | undefined): string {
+	const ua = userAgent ?? "";
+	const browser = ua.includes("Firefox/") ? "Firefox" : ua.includes("Edg/") ? "Edge" : ua.includes("Chrome/") ? "Chrome"
+		: ua.includes("Safari/") ? "Safari" : "";
+	const system = ua.includes("Android") ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : ua.includes("Windows") ? "Windows"
+		: ua.includes("Mac OS") ? "macOS" : ua.includes("Linux") ? "Linux" : "";
+	return [browser, system].filter(Boolean).join(", ");
 }
 
 export function deviceName (device: { name: string; imei: string | null }): string {
@@ -94,6 +106,11 @@ export class Notifier {
 		if (!recipient) return;
 		await this.#deliver(userId, deviceId, kind, { device: deviceName(recipient), time: at.toISOString(), ...extra },
 			{ lat: position.lat, lon: position.lon });
+	}
+
+	/** New login of the user (the session just opened sees it too) */
+	async notifyLogin (userId: number, client: "web" | "app", agent: string): Promise<void> {
+		await this.#deliver(userId, null, "new_login", { device: "", client, agent, time: new Date().toISOString() }, { lat: null, lon: null });
 	}
 
 	/** New errors of the platform log: the first one in the text, the count of the others */

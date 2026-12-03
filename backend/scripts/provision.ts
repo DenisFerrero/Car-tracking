@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { readSecretFiles } from "../src/config.ts";
 import { DeviceSecrets, IMEI_PATTERN } from "../src/crypto/device.ts";
 
 // Secrets of a tracker given its IMEI:
@@ -18,7 +19,7 @@ if (!IMEI_PATTERN.test(imei) || (labelIndex >= 0 && !labelFile)) {
 	console.error("Usage: npm run provision -- <IMEI (15 digits)> [--label label.svg]");
 	process.exit(1);
 }
-const masterKey = process.env.CRYPTO_MASTER_KEY ?? "";
+const masterKey = readSecretFiles(process.env).CRYPTO_MASTER_KEY ?? "";
 if (masterKey.length < 32) {
 	console.error("CRYPTO_MASTER_KEY is not set (min 32 characters)");
 	process.exit(1);

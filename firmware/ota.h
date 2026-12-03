@@ -4,7 +4,8 @@
 #include "protocol.h"
 
 // Firmware update over the air, on the connection of the server. The FW_OFFER (size and
-// SHA-256, authenticated with the device key) arrives after the ACK; otaRun() downloads
+// SHA-256, authenticated with the device key; on the official images only the FW_OFFER_SIGNED
+// with the signature of the release pipeline, checked in uplink.cpp) arrives after the ACK; otaRun() downloads
 // the image in windows into the other OTA partition and activates it only if the SHA-256
 // matches, then reboots. The new firmware is confirmed at its first ACK: if it never
 // reaches the server, the bootloader goes back to the previous one (when the rollback is

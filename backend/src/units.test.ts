@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
-import { loadConfig } from "./config.ts";
+import { loadConfig, readSecretFiles } from "./config.ts";
 import { oidcSettings } from "./auth/oidc.ts";
 import { ApiError, errorHandler } from "./http/errors.ts";
 import { phoneTrack, splitTrips, toCsv, toGpx, toLogbook } from "./services/analytics.ts";
@@ -19,6 +19,7 @@ import { summarize } from "./routes/vehicle.ts";
 import { backupState } from "./services/backups.ts";
 import { inSchedule, localTime, scheduleSchema } from "./services/schedule.ts";
 import { Throttle } from "./services/throttle.ts";
+import { shortAgent } from "./services/notifier.ts";
 
 // Unit tests without database
 
@@ -172,43 +173,32 @@ describe("car: battery, deadlines, trip log, summaries", () => {
 });
 
 describe("state of the backups", () => {
-	test("dumps, last success and off-site copy, stale", async () => {
+	test("last dump and integrity check of homelab-edge, stale", async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-backups-"));
 		try {
-			assert.equal((await backupState(dir)).stale, true);
-			assert.equal((await backupState(dir)).latest, null);
-			for (const folder of ["daily", "weekly", "monthly"]) fs.mkdirSync(path.join(dir, folder));
-			fs.writeFileSync(path.join(dir, "daily", "2026-11-20_0330.dump"), Buffer.alloc(100));
-			fs.writeFileSync(path.join(dir, "daily", "notes.txt"), "x");
-			fs.utimesSync(path.join(dir, "daily", "2026-11-20_0330.dump"), new Date("2026-11-20T03:30:00Z"), new Date("2026-11-20T03:30:00Z"));
-			fs.writeFileSync(path.join(dir, "daily", "2026-11-21_0330.dump"), Buffer.alloc(150));
-			fs.writeFileSync(path.join(dir, "weekly", "2026-11-16_0330.dump"), Buffer.alloc(80));
-			fs.writeFileSync(path.join(dir, "last-success"), "2026-11-21T03:30:12+01:00\n");
-			fs.writeFileSync(path.join(dir, "last-verify"), "not json");
-			assert.equal((await backupState(dir)).verify, null);
-			fs.writeFileSync(path.join(dir, "last-verify"), JSON.stringify({ time: "2026-11-21T03:40:00+01:00", ok: "yes" }));
-			assert.equal((await backupState(dir)).verify, null);
-			const verify = { time: "2026-11-15T03:41:07+01:00", file: "daily/2026-11-15_0330.dump", ok: true, seconds: 41, users: 3, devices: 5, positions: 120000, error: "" };
-			fs.writeFileSync(path.join(dir, "last-verify"), `${JSON.stringify(verify)}
+			assert.deepEqual(await backupState(dir), { configured: true, lastBackup: null, stale: true, check: null, checkStale: false });
+			fs.writeFileSync(path.join(dir, "last-backup.json"), "not json");
+			fs.writeFileSync(path.join(dir, "last-check.json"), JSON.stringify({ time: "2026-11-16T04:00:00+01:00", ok: "yes" }));
+			assert.deepEqual([(await backupState(dir)).lastBackup, (await backupState(dir)).check], [null, null]);
+			const backup = { time: "2026-11-21T03:30:12+01:00", ok: true, error: null, file: "daily/car_tracking-20261121-033000.dump", bytes: 150 };
+			const check = { time: "2026-11-16T04:00:00+01:00", ok: true, error: null };
+			fs.writeFileSync(path.join(dir, "last-backup.json"), `${JSON.stringify(backup)}
 `);
-			const state = await backupState(dir, Date.parse("2026-11-21T12:00:00Z"));
-			assert.deepEqual(state, {
+			fs.writeFileSync(path.join(dir, "last-check.json"), JSON.stringify(check));
+			assert.deepEqual(await backupState(dir, Date.parse("2026-11-21T12:00:00Z")), {
 				configured: true,
-				lastSuccess: new Date("2026-11-21T02:30:12Z"),
+				lastBackup: { ...backup, time: new Date("2026-11-21T02:30:12Z") },
 				stale: false,
-				verify: { ...verify, time: new Date("2026-11-15T02:41:07Z") },
-				verifyStale: false,
-				latest: { name: "daily/2026-11-21_0330.dump", size: 150 },
-				files: 3,
-				totalBytes: 330
+				check: { ...check, time: new Date("2026-11-16T03:00:00Z") },
+				checkStale: false
 			});
-			const later = await backupState(dir, Date.parse("2026-11-25T12:00:00Z"));
-			assert.deepEqual([later.stale, later.verifyStale], [true, true]);
-			fs.writeFileSync(path.join(dir, "last-verify"), JSON.stringify({ ...verify, ok: false, error: "restore failed" }));
-			assert.equal((await backupState(dir, Date.parse("2026-11-15T12:00:00Z"))).verifyStale, true);
-			assert.deepEqual(await backupState(""), {
-				configured: false, lastSuccess: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0
-			});
+			const later = await backupState(dir, Date.parse("2026-11-26T12:00:00Z"));
+			assert.deepEqual([later.stale, later.checkStale], [true, true]);
+			fs.writeFileSync(path.join(dir, "last-backup.json"), JSON.stringify({ ...backup, ok: false, error: "pg_dump: connection refused", file: null, bytes: null }));
+			fs.writeFileSync(path.join(dir, "last-check.json"), JSON.stringify({ ...check, ok: false, error: "pg_amcheck: corruption" }));
+			const failed = await backupState(dir, Date.parse("2026-11-21T12:00:00Z"));
+			assert.deepEqual([failed.stale, failed.checkStale, failed.lastBackup?.error], [true, true, "pg_dump: connection refused"]);
+			assert.deepEqual(await backupState(""), { configured: false, lastBackup: null, stale: true, check: null, checkStale: false });
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
@@ -280,6 +270,22 @@ describe("trips of the phones and export", () => {
 	});
 });
 
+describe("new login", () => {
+	test("short description of the browser", () => {
+		const cases: [string | undefined, string][] = [
+			["Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0", "Firefox, Windows"],
+			["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0", "Edge, Windows"],
+			["Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36", "Chrome, Android"],
+			["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", "Safari, iOS"],
+			["Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "Safari, macOS"],
+			["Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "Firefox, Linux"],
+			["Dart/3.10 (dart:io)", ""],
+			[undefined, ""]
+		];
+		for (const [agent, expected] of cases) assert.equal(shortAgent(agent), expected, agent);
+	});
+});
+
 describe("throttle", () => {
 	test("bans after the limit, forgets old entries", () => {
 		const throttle = new Throttle(2, 1000, 5000);
@@ -308,6 +314,8 @@ describe("configuration", () => {
 		assert.equal(config.PUBLIC_URL, "https://cars.example.com");
 		assert.equal(config.TIMEZONE, "Europe/Rome");
 		assert.equal(config.RATE_LIMIT, 300);
+		// OpenCelliD: Italy always, empty = only the countries where the trackers have been
+		assert.deepEqual([config.OPENCELLID_MCC, loadConfig({ ...base, OPENCELLID_MCC: "" }).OPENCELLID_MCC], [["222"], []]);
 			});
 
 	test("login provider: defaults, production checks, client secret", () => {
@@ -333,6 +341,32 @@ describe("configuration", () => {
 			assert.throws(() => oidcSettings(loadConfig({ ...base, OIDC_CLIENT_SECRET_FILE: path.join(dir, "missing") })), /OIDC_CLIENT_SECRET_FILE: can't read .* \(ENOENT\)/);
 			assert.throws(() => oidcSettings(loadConfig(base)), /client secret missing/);
 			assert.throws(() => oidcSettings(loadConfig({ ...base, NODE_ENV: "production", OIDC_CLIENT_SECRET: "short" })), /too short/);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("secrets from files: password into the address, optional files may be missing", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-secrets-"));
+		const file = (name: string, value: string) => {
+			fs.writeFileSync(path.join(dir, name), value);
+			return path.join(dir, name);
+		};
+		try {
+			const files = {
+				DATABASE_URL: "postgres://car_tracking@homelab-db:5432/car_tracking", PUBLIC_URL: base.PUBLIC_URL, OIDC_ISSUER: base.OIDC_ISSUER,
+				CRYPTO_MASTER_KEY_FILE: file("key", `${"m".repeat(64)}\n`), DATABASE_PASSWORD_FILE: file("db", "0a1b2c\n"),
+				GITHUB_TOKEN_FILE: file("github", ""), OPENCELLID_TOKEN_FILE: path.join(dir, "missing")
+			};
+			const config = loadConfig(files);
+			assert.equal(config.CRYPTO_MASTER_KEY, "m".repeat(64));
+			assert.equal(config.DATABASE_URL, "postgres://car_tracking:0a1b2c@homelab-db:5432/car_tracking");
+			assert.deepEqual([config.GITHUB_TOKEN, config.OPENCELLID_TOKEN], ["", ""]);
+			assert.equal(readSecretFiles({ DATABASE_PASSWORD: "x", DATABASE_URL: "not a url" }).DATABASE_URL, "not a url");
+			assert.throws(() => loadConfig({ ...files, CRYPTO_MASTER_KEY_FILE: path.join(dir, "missing") }), /CRYPTO_MASTER_KEY_FILE: can't read .* \(ENOENT\)/);
+			// A folder created by Docker for a file that didn't exist
+			assert.throws(() => loadConfig({ ...files, GITHUB_TOKEN_FILE: dir }), /GITHUB_TOKEN_FILE: can't read/);
+			assert.throws(() => loadConfig({ ...files, CRYPTO_MASTER_KEY: "k".repeat(32) }), /set CRYPTO_MASTER_KEY or CRYPTO_MASTER_KEY_FILE, not both/);
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}

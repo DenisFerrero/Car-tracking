@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app.dart';
 import 'core/api.dart';
+import 'core/app_lock.dart';
+import 'core/device_auth.dart';
 import 'core/live.dart';
 import 'core/phone_service.dart';
 import 'core/phone_tracker.dart';
@@ -25,6 +28,9 @@ Future<void> main() async {
   final channel = lookupAppLocalizations(Locale(detectLanguage(Locale(system)))).phoneChannel;
   final phone = PhoneTracker(api, session, ForegroundPhoneService(channelName: channel));
   session.load();
+  // Lock of the app (optional, Android only): read before the first frame
+  final lock = !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? AppLock(LocalDeviceAuth()) : null;
+  await lock?.load();
 
   registerFontLicense();
   runApp(ProviderScope(
@@ -34,7 +40,8 @@ Future<void> main() async {
       liveProvider.overrideWithValue(live),
       sessionProvider.overrideWithValue(session),
       phoneTrackerProvider.overrideWithValue(phone),
+      appLockProvider.overrideWithValue(lock),
     ],
-    child: CarTrackingApp(session: session),
+    child: CarTrackingApp(session: session, lock: lock),
   ));
 }

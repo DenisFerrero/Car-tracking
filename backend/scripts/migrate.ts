@@ -1,9 +1,10 @@
+import { readSecretFiles } from "../src/config.ts";
 import { connect, migrate } from "../src/db.ts";
 
 // Applies the pending migrations (the backend does it at startup too).
 // Usage: npm run migrate
 
-const url = process.env.DATABASE_URL;
+const url = readSecretFiles(process.env).DATABASE_URL;
 if (!url) {
 	console.error("DATABASE_URL is not set");
 	process.exit(1);

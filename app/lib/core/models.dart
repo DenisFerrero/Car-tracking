@@ -286,6 +286,8 @@ class NotificationData {
     this.source,
     this.message,
     this.others,
+    this.client,
+    this.agent,
   });
 
   factory NotificationData.fromJson(Map<String, dynamic>? json, DateTime fallback) => NotificationData(
@@ -310,6 +312,8 @@ class NotificationData {
         source: json?['source'] as String?,
         message: json?['message'] as String?,
         others: _int(json?['others']),
+        client: json?['client'] as String?,
+        agent: json?['agent'] as String?,
         time: _date(json?['time']) ?? fallback,
       );
 
@@ -350,6 +354,10 @@ class NotificationData {
   /// firmware: new version, installed by the tracker itself or by the owner
   final String? version;
   final bool? automatic;
+
+  /// new_login: 'web' or 'app', and the browser or phone (e.g. "Chrome su Windows", may be empty)
+  final String? client;
+  final String? agent;
   final DateTime time;
 }
 
@@ -381,7 +389,7 @@ class AppNotification {
 
   final int id;
 
-  /// null for the summary of the month and the errors of the platform
+  /// null for the summary of the month, the errors of the platform and the new logins
   final int? deviceId;
   final String kind;
   final NotificationData data;
@@ -405,6 +413,7 @@ class AppNotification {
         'firmware' => Icons.system_update,
         'monthly_summary' => Icons.insights,
         'platform_error' => Icons.report,
+        'new_login' => Icons.login,
         'parking_prompt' || 'parking_reminder' || 'parking_expired' => Icons.local_parking,
         _ => Icons.directions_car,
       };
@@ -570,6 +579,7 @@ class ServerConfig {
     required this.mapAttribution,
     required this.simBudgetMb,
     this.offlineAfterHours = 9,
+    this.cellAttribution,
   });
 
   factory ServerConfig.fromJson(Map<String, dynamic> json) => ServerConfig(
@@ -578,6 +588,7 @@ class ServerConfig {
         mapAttribution: json['mapAttribution'] as String? ?? '© OpenStreetMap contributors',
         simBudgetMb: (json['simBudgetMb'] as num?)?.toDouble() ?? 200,
         offlineAfterHours: (json['offlineAfterHours'] as num?)?.toDouble() ?? 9,
+        cellAttribution: json['cellAttribution'] as String?,
       );
 
   final String appName;
@@ -587,4 +598,8 @@ class ServerConfig {
 
   /// A tracker silent for longer is unreachable
   final double offlineAfterHours;
+
+  /// Source of the positions of the cells, to cite (e.g. "OpenCelliD (CC BY-SA 4.0)"); null
+  /// when none needs it or the server is older
+  final String? cellAttribution;
 }

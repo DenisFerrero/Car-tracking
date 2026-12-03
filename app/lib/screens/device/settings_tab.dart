@@ -6,6 +6,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../core/recent_login.dart';
 import '../vehicle_dialog.dart' show deviceIcon;
 import '../../l10n/app_localizations.dart';
 import '../add_device.dart' show deviceColors;
@@ -136,9 +137,10 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   Future<Map<String, dynamic>> _loadKinds() async =>
       await api.get('/api/devices/${device.id}/notification-settings') as Map<String, dynamic>;
 
+  /// Removal and shares need a recent login (withRecentLogin), the other changes don't
   Future<void> _guard(Future<void> Function() action, [String? done]) async {
     try {
-      await action();
+      if (!await withRecentLogin(context, ref, action)) return;
       if (mounted && done != null) showMessage(context, done);
     } on ApiException catch (error) {
       if (mounted) showError(context, error);

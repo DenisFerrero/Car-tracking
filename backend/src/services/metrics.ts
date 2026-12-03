@@ -22,8 +22,8 @@ import { deadlineState, kmPerDay, odometer } from "./vehicle.ts";
 //  - refuels: the refuels of each day (amount, litres, price, consumption measured)
 //  Litres and kWh are different metrics: the ones of the fuels skip the electric vehicles,
 //  the ones in kWh show only them.
-//  - positions / extra: the points of the trackers and their extra data, aggregated in
-//    TimescaleDB (time_bucket), periods up to 93 days
+//  - positions: the points of the trackers, aggregated in TimescaleDB (time_bucket),
+//    periods up to 93 days
 //  - odometer, deadlines, status: the current state, no period
 //
 // Every new value of the platform (a sensor, a daily total, a cost) gets its metric here,
@@ -37,7 +37,7 @@ export const MAX_POINTS = 2000;
 export const MAX_SAMPLED_DAYS = 93;
 export const MAX_DAYS = 3 * 366;
 
-type Source = "days" | "costs" | "refuels" | "positions" | "extra" | "odometer" | "deadlines" | "status";
+type Source = "days" | "costs" | "refuels" | "positions" | "odometer" | "deadlines" | "status";
 type Total = "sum" | "max" | "avg";
 
 interface Metric {
@@ -98,7 +98,6 @@ export const METRICS = {
 	voltage: { source: "positions", kinds: TRACKERS, column: "voltage" },
 	temperature: { source: "positions", kinds: TRACKERS, column: "temperature" },
 	pressure: { source: "positions", kinds: TRACKERS, column: "pressure" },
-	extra: { source: "extra", kinds: TRACKERS },
 	odometer: { source: "odometer", kinds: CARS },
 	deadlines: { source: "deadlines", kinds: CARS },
 	status: { source: "status", kinds: ALL }
@@ -109,7 +108,7 @@ export const METRIC_KEYS = Object.keys(METRICS) as [MetricKey, ...MetricKey[]];
 
 export const VIEWS = ["number", "line", "bars", "vehicles", "table", "list", "map"] as const;
 type View = typeof VIEWS[number];
-/** Aggregation of the points (positions, extra data) */
+/** Aggregation of the points */
 export const AGGS = ["avg", "min", "max", "last"] as const;
 export const BUCKETS = ["auto", "hour", "day", "week", "month"] as const;
 export const PERIOD_PRESETS = ["today", "7d", "30d", "90d", "12m", "ytd"] as const;
@@ -120,7 +119,6 @@ const VIEWS_OF: Record<Source, readonly View[]> = {
 	costs: SERIES_VIEWS,
 	refuels: SERIES_VIEWS,
 	positions: SERIES_VIEWS,
-	extra: SERIES_VIEWS,
 	odometer: ["number", "vehicles", "table"],
 	deadlines: ["list"],
 	status: ["map", "list"]
@@ -128,7 +126,7 @@ const VIEWS_OF: Record<Source, readonly View[]> = {
 /** A value for the period, a value per device, a series per device */
 type Group = "total" | "vehicle" | "time";
 const GROUP: Partial<Record<View, Group>> = { number: "total", vehicles: "vehicle", table: "vehicle", line: "time", bars: "time" };
-const SAMPLED: readonly Source[] = ["positions", "extra"];
+const SAMPLED: readonly Source[] = ["positions"];
 const DAILY: readonly Source[] = ["days", "costs", "refuels"];
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -144,8 +142,6 @@ const deviceId = z.number().int().positive().max(2 ** 31 - 1);
 export const widgetSchema = z.strictObject({
 	id: z.string().regex(/^[A-Za-z0-9_-]{1,24}$/),
 	metric: z.enum(METRIC_KEYS),
-	/** Field of the extra data */
-	key: z.string().trim().min(1).max(64).optional(),
 	view: z.enum(VIEWS),
 	agg: z.enum(AGGS).optional(),
 	bucket: z.enum(BUCKETS).optional(),
@@ -159,10 +155,9 @@ export const widgetSchema = z.strictObject({
 	const { source } = METRICS[widget.metric] as Metric;
 	const issue = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
 	if (!VIEWS_OF[source].includes(widget.view)) issue("view", `not available for ${widget.metric}`);
-	if ((source === "extra") !== (widget.key !== undefined)) issue("key", "the field of the extra data, only for extra");
-	if (widget.agg !== undefined && !SAMPLED.includes(source)) issue("agg", "only for positions and extra data");
+	if (widget.agg !== undefined && !SAMPLED.includes(source)) issue("agg", "only for the points of the trackers");
 	if (widget.bucket !== undefined && GROUP[widget.view] !== "time") issue("bucket", "only for charts over time");
-	if (widget.bucket === "hour" && DAILY.includes(source)) issue("bucket", "hours only for positions and extra data");
+	if (widget.bucket === "hour" && DAILY.includes(source)) issue("bucket", "hours only for the points of the trackers");
 	if (Array.isArray(widget.devices) && new Set(widget.devices).size !== widget.devices.length) issue("devices", "repeated");
 });
 export type Widget = z.output<typeof widgetSchema>;
@@ -354,10 +349,8 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 		const empty = { total: { value: null }, vehicle: { values: [] }, time: { bucket, series: [] } }[group];
 		if (list.length === 0) return empty;
 
-		const table = sql.unsafe(metric.source === "extra" ? "device_extra" : "positions");
-		const value = metric.source === "extra"
-			? sql`CASE WHEN jsonb_typeof(data -> ${widget.key!}) = 'number' THEN (data ->> ${widget.key!})::float END`
-			: sql.unsafe(metric.column!);
+		const table = sql`positions`;
+		const value = sql.unsafe(metric.column!);
 		const agg = widget.agg ?? "avg";
 		const aggregate = agg === "last" ? sql`last(${value}, time)` : sql`${sql.unsafe(agg)}(${value})`;
 		const result = sql`round((${aggregate} FILTER (WHERE ${value} IS NOT NULL))::numeric, 2)::float`;

@@ -3,17 +3,17 @@ import crypto from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
-import { FW_STATUS, TYPE, VERSION, encodeExtra, encodeUpdateCheck } from "../protocol/protocol.ts";
+import { FW_STATUS, TYPE, VERSION, encodeUpdateCheck } from "../protocol/protocol.ts";
 import { resetDailyJobs, runJobs } from "../server.ts";
 import { Harness, SKIP, Tracker, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
 
-// Automatic firmware updates (UPDATE_CHECK), extra data of the trackers (EXTRA), latest
-// release of the repository (firmware images and app), national fuel prices: the public
-// sources are a local server
+// Automatic firmware updates (UPDATE_CHECK), latest release of the repository (firmware
+// images and app), national fuel prices: the public sources are a local server
 
 const IMEI = "860000000000078";
 const OTHER_IMEI = "860000000000086";
+const SIGNED_IMEI = "860000000000094";
 
 function image (size: number): Buffer {
 	const data = crypto.randomBytes(size);
@@ -29,7 +29,7 @@ interface Route {
 	body: string | Buffer;
 }
 
-describe("automatic updates, extra data, releases, fuel prices", { skip: SKIP }, () => {
+describe("automatic updates, releases, fuel prices", { skip: SKIP }, () => {
 	let h: Harness;
 	let owner: User;
 	let deviceId: number;
@@ -105,41 +105,29 @@ describe("automatic updates, extra data, releases, fuel prices", { skip: SKIP },
 		await again.close();
 	});
 
-	test("extra data: stored as it comes, latest value of each field, owner only", async () => {
-		const tracker = await Tracker.connect(h, IMEI);
-		await tracker.hello("2.0.0+lilygo-sim");
-		const live = await h.live(owner.token);
-		const now = Math.floor(Date.now() / 1000);
-		const extra = (json: string, timestamp = now) => tracker.raw(encodeExtra(tracker.key, tracker.deviceId, tracker.counter++, timestamp, json));
-		extra(JSON.stringify({ rpm: 820, coolant: 88.5, dtc: ["P0420"] }), now - 120);
-		extra(JSON.stringify({ rpm: 900, fuelLevel: 41 }), now - 60);
-		// Clock not synchronized: stored at reception
-		extra(JSON.stringify({ door: "open" }), 0);
-		await waitFor(() => live.of("extra").length === 3);
-		assert.deepEqual(live.of("extra")[0]!.data, { rpm: 820, coolant: 88.5, dtc: ["P0420"] });
+	test("signed images: offered also with the signature, which must look like one", async () => {
+		const firmware = h.server.ctx.firmware;
+		const keys = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+		const data = image(2000);
+		const signature = crypto.sign("sha256", data, keys.privateKey);
+		await assert.rejects(firmware.upload(image(2000), "3.0.0", "signed", "", "", Buffer.alloc(70, 1)), /ECDSA/);
+		await assert.rejects(firmware.upload(image(2000), "3.0.0", "signed", "", "", Buffer.alloc(80, 0x30)), /ECDSA/);
+		await firmware.upload(data, "3.0.0", "signed", "", "", signature);
 
-		// Not a JSON object, too many fields, too big, not UTF-8: dropped, the connection stays
-		extra("[1, 2]");
-		extra("not json");
-		extra(JSON.stringify(Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`k${i}`, i]))));
-		extra(JSON.stringify({ text: "x".repeat(500) }));
-		await sleep(100);
-		assert.equal(tracker.closed, null);
-		extra(JSON.stringify({ rpm: 0 }), now - 60);
-
-		const path = `/api/devices/${deviceId}/extra`;
-		const data = (await h.api("GET", path, { token: owner.token })).body;
-		assert.equal(data.items.length, 3);
-		assert.deepEqual(data.items[0].data, { door: "open" });
-		assert.ok(Date.now() - Date.parse(data.items[0].time) < 60e3);
-		assert.deepEqual(Object.fromEntries(data.latest.map((item: { key: string; value: unknown }) => [item.key, item.value])),
-			{ coolant: 88.5, door: "open", dtc: ["P0420"], fuelLevel: 41, rpm: 900 });
-		const period = await h.api("GET", `${path}?from=${new Date((now - 90) * 1000).toISOString()}&to=${new Date((now - 30) * 1000).toISOString()}&limit=5`, { token: owner.token });
-		assert.deepEqual(period.body.items.map((item: { data: { rpm: number } }) => item.data.rpm), [900]);
-		assert.equal((await h.api("GET", `${path}?limit=0`, { token: owner.token })).status, 400);
-		const viewer = await h.onboard("viewer-extra@example.com", "Viewer");
-		assert.equal((await h.api("GET", path, { token: viewer.token })).status, 404);
-		live.close();
+		const id = await h.claim(owner, SIGNED_IMEI);
+		const tracker = await Tracker.connect(h, SIGNED_IMEI);
+		await tracker.hello("2.9.0+signed");
+		tracker.raw(encodeUpdateCheck(tracker.key, tracker.deviceId, tracker.counter++, Math.floor(Date.now() / 1000)));
+		await waitFor(() => tracker.signedOffers().length === 1);
+		const [offer] = tracker.offers();
+		const [signed] = tracker.signedOffers();
+		assert.deepEqual([offer!.version, offer!.signature], ["3.0.0", undefined]);
+		assert.deepEqual(signed!.sha256, offer!.sha256);
+		// The tracker checks the signature of the SHA-256 of the image with the public key
+		assert.ok(crypto.verify("sha256", data, keys.publicKey, signed!.signature!));
+		const traffic = await h.sql<{ frame_type: number }[]>`
+			SELECT frame_type FROM traffic WHERE device_id = ${id} AND NOT uplink AND frame_type IN (${TYPE.FW_OFFER}, ${TYPE.FW_OFFER_SIGNED})`;
+		assert.deepEqual(traffic.map(row => row.frame_type).sort((a, b) => a - b), [TYPE.FW_OFFER, TYPE.FW_OFFER_SIGNED]);
 		await tracker.close();
 	});
 
@@ -166,9 +154,15 @@ describe("automatic updates, extra data, releases, fuel prices", { skip: SKIP },
 		const tracker = await Tracker.connect(h, OTHER_IMEI);
 		await tracker.hello("2.3.0+lilygo-wifi-sim");
 		await tracker.close();
+		const signature = crypto.sign("sha256", good, crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey);
+		const unsigned = image(2000);
 		release("v2.5.0", [
 			asset("firmware-lilygo-sim.bin", good),
+			asset("firmware-lilygo-sim.bin.sig", signature),
 			asset("firmware-lilygo-wifi-sim.bin", image(2000), "sha256:00"),
+			// Signature with a wrong digest: the image waits for the next check
+			asset("firmware-lilygo-gps.bin", unsigned),
+			asset("firmware-lilygo-gps.bin.sig", signature, "sha256:00"),
 			asset("firmware-broken.bin", Buffer.alloc(300)),
 			{ name: "firmware-huge.bin", size: 3 * 1024 * 1024, browser_download_url: `${base}/download/huge` },
 			asset("checksums.txt", Buffer.from("x")),
@@ -181,6 +175,8 @@ describe("automatic updates, extra data, releases, fuel prices", { skip: SKIP },
 		const downloaded = images.find((item: { version: string; variant: string }) => item.version === "2.5.0");
 		assert.deepEqual([downloaded.variant, downloaded.notes, downloaded.releaseUrl],
 			["lilygo-sim", "Car tracking v2.5.0", "https://github.com/me/car-tracking/releases/tag/v2.5.0"]);
+		const [stored] = await h.sql<{ signature: Buffer }[]>`SELECT signature FROM firmware_images WHERE version = '2.5.0'`;
+		assert.deepEqual(stored!.signature, signature);
 		// Owner of the tracker with that variant: it asks every day, it installs by itself
 		await waitFor(() => live.of("notification").some(item => item.notification.kind === "firmware"));
 		const notice = live.of("notification").find(item => item.notification.kind === "firmware")!;

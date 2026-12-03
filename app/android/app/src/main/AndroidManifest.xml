@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Optional lock of the app: biometrics or the screen lock of the phone (local_auth) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <application
         android:label="Car Tracking"
         android:name="${applicationName}"

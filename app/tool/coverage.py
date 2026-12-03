@@ -18,6 +18,7 @@ EXCLUDED = [
     r"^lib/core/ws_connect(_io|_web)?\.dart$",
     r"^lib/core/save_file(_io|_web)?\.dart$",
     r"^lib/core/open_url\.dart$",
+    r"^lib/core/device_auth\.dart$",
     r"^lib/core/login_browser_(io|web)\.dart$",
 ]
 

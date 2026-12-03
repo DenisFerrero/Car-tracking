@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Context } from "../context.ts";
 import { IMEI_PATTERN } from "../crypto/device.ts";
 import { badRequest, conflict, notFound, parse } from "../http/errors.ts";
+import { requireRecentLogin } from "../http/session.ts";
 import { requireDevice, requireTracker, viewerPosition } from "../services/access.ts";
 import type { Access, PositionRow } from "../services/access.ts";
 import { releaseDevice } from "../services/accounts.ts";
@@ -234,6 +235,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 	app.delete("/api/devices/:id", async (request) => {
 		const { id } = parse(idParams, request.params);
 		const access = await requireDevice(sql, request.auth!.user, id, "owner");
+		requireRecentLogin(request);
 		const users = await releaseDevice(sql, id, access.kind);
 		for (const userId of users) await ctx.hub.refreshUser(userId);
 		return { ok: true };
@@ -263,6 +265,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 	app.delete("/api/devices/:id/tracker", async (request) => {
 		const { id } = parse(idParams, request.params);
 		await requireTracker(sql, request.auth!.user, id);
+		requireRecentLogin(request);
 		const imei = await sql.begin(tx => detachTracker(tx, id));
 		trackers.disconnect(imei);
 		await ctx.hub.devicesChanged([id]);
@@ -285,6 +288,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const { id } = parse(idParams, request.params);
 		const body = parse(z.strictObject({ userId, expiresAt: shareEnd }), request.body);
 		await requireDevice(sql, request.auth!.user, id, "owner");
+		requireRecentLogin(request);
 		if (body.userId === request.auth!.user.id) throw badRequest("You already own this device", "share_self");
 		const [user] = await sql<{ id: number }[]>`
 			SELECT u.id FROM users u JOIN friendships f ON f.friend_id = u.id
@@ -353,6 +357,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		}), request.body);
 		await requireTracker(sql, request.auth!.user, id);
 		if (body.type === "live" && body.seconds > 7200) throw badRequest("Live tracking for 2 hours at most", "live_too_long");
+		// Pausing the antitheft: what a thief with the phone would do first
+		if (body.type === "antitheft" && body.seconds > 0) requireRecentLogin(request);
 		const command = await ctx.commands.create(id, body.type as CommandType, body.seconds, request.auth!.user.id);
 		return { command };
 	});

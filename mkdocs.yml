@@ -65,6 +65,7 @@ plugins:
             Accesso con Authelia: Login with Authelia
             Aggiornamenti: Updates
             Backup: Backups
+            Posizione dalla cella: Position from the cell
             Log della piattaforma: Platform log
             App: App
             Funzioni: Features
@@ -74,8 +75,9 @@ plugins:
             Nuovo tracker: New tracker
             Catalogo: Catalog
             Scheda di alimentazione: Power board
-            Portachiavi del proprietario: Owner key fob
             Firmware: Firmware
+            Firma delle immagini: Signed images
+            Cifratura della flash: Flash encryption
             Riferimento: Reference
             Protocollo: Protocol
             Sicurezza: Security
@@ -102,6 +104,7 @@ nav:
       - Accesso con Authelia: server/access.md
       - Aggiornamenti: server/updates.md
       - Backup: server/backup.md
+      - Posizione dalla cella: server/opencellid.md
       - Log della piattaforma: server/logs.md
   - App:
       - App: app/index.md
@@ -113,8 +116,10 @@ nav:
       - Catalogo: devices/index.md
       - LilyGO T-Call A7670 V1.0: devices/lilygo-t-call-a7670-v1-0.md
       - Scheda di alimentazione: devices/carrier-board.md
-      - Portachiavi del proprietario: devices/owner-beacon.md
-  - Firmware: firmware/index.md
+  - Firmware:
+      - Firmware: firmware/index.md
+      - Firma delle immagini: firmware/signing.md
+      - Cifratura della flash: firmware/flash-encryption.md
   - Riferimento:
       - Protocollo: reference/protocol.md
       - Sicurezza: reference/security.md

@@ -1,7 +1,12 @@
+import fs from "node:fs";
 import { z } from "zod";
 
 // Every setting comes from the environment (.env in development, docker compose in
 // production). Invalid values stop the process at startup.
+//
+// Secrets in production come from files mounted read-only (NAME_FILE instead of NAME): the
+// environment of a container can be read by every container that sees the Docker API
+// (the proxies and the monitoring of homelab-edge).
 
 const list = z.string().transform(value => value.split(",").map(item => item.trim()).filter(Boolean));
 
@@ -11,6 +16,8 @@ const schema = z.object({
 	PORT: z.coerce.number().int().min(0).max(65535).default(4000),
 	LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 
+	// Address of the database; the password can come from DATABASE_PASSWORD(_FILE), the file
+	// of homelab-edge (database/data/secrets/db_<account>)
 	DATABASE_URL: z.string().url(),
 
 	// Secret of the platform (min 32 characters): device keys and pairing codes are
@@ -77,13 +84,32 @@ const schema = z.object({
 	// Map tiles for the app, OpenStreetMap by default (fair use policy: light personal use)
 	MAP_TILE_URL: z.string().default("https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
 	MAP_ATTRIBUTION: z.string().default("© OpenStreetMap contributors"),
+	// Cache of the tiles on the server (src/routes/tiles.ts): the app asks the backend, which
+	// downloads each tile once and keeps it as long as the provider allows. Empty = the app
+	// asks MAP_TILE_URL directly. At most MAP_TILE_CACHE_MB, the least used tiles go first
+	MAP_TILE_CACHE_DIR: z.string().default(""),
+	MAP_TILE_CACHE_MB: z.coerce.number().int().min(10).default(2048),
+	// Tiles per minute and client address (also without login: pages of the public links)
+	MAP_TILE_RATE_LIMIT: z.coerce.number().int().positive().default(600),
 
-	// Optional geolocation of the serving cells (MLS compatible API, e.g. BeaconDB):
-	// cell ids are sent to that service. Empty = disabled.
+	// Optional geolocation of the serving cells, when a point has no GNSS fix:
+	//  - OpenCelliD (CC BY-SA 4.0): the cells of the countries OPENCELLID_MCC (mobile country
+	//    codes) and of those where the trackers have been in the last OPENCELLID_AUTO_DAYS days
+	//    (0 = only OPENCELLID_MCC; OPENCELLID_MCC empty = only those), downloaded every OPENCELLID_REFRESH_DAYS days with the free
+	//    token of an account, looked up locally (nothing leaves the server);
+	//  - CELL_GEOLOCATION_URL (MLS compatible API, e.g. BeaconDB) for the cells missing there:
+	//    the cell ids are sent to that service.
+	// Both empty = disabled.
+	OPENCELLID_TOKEN: z.string().default(""),
+	OPENCELLID_MCC: list.pipe(z.array(z.string().regex(/^\d{3}$/, "mobile country codes, e.g. 222"))).default(["222"]),
+	OPENCELLID_REFRESH_DAYS: z.coerce.number().int().min(7).max(365).default(30),
+	OPENCELLID_AUTO_DAYS: z.coerce.number().int().min(0).max(730).default(90),
+	OPENCELLID_URL: z.string().url().default("https://opencellid.org/ocid/downloads"),
 	CELL_GEOLOCATION_URL: z.string().default(""),
 
-	// Folder of the dumps of the "backup" service (read-only), for the administration page.
-	// Empty = not shown
+	// Folder of the backups of this database made by homelab-edge (read-only,
+	// database/backups/<database> there): state of the last dump and of the integrity check
+	// on the administration page. Empty = not shown
 	BACKUP_DIR: z.string().default(""),
 	// National average prices of the fuels (weekly survey of the Ministry, CSV), for the
 	// costs of the trips. Empty = disabled
@@ -105,8 +131,48 @@ function production (config: Config, context: z.RefinementCtx): void {
 	if (config.OIDC_CA_FILE) context.addIssue({ code: "custom", path: ["OIDC_CA_FILE"], message: "development only" });
 }
 
+/** Secrets that can come from a file: NAME_FILE (path) instead of NAME */
+const SECRET_FILES = ["CRYPTO_MASTER_KEY", "DATABASE_PASSWORD", "GITHUB_TOKEN", "OPENCELLID_TOKEN"] as const;
+/** Without these the platform doesn't start; the others are optional, their file may be missing */
+const REQUIRED_FILES = new Set<string>(["CRYPTO_MASTER_KEY", "DATABASE_PASSWORD"]);
+
+/**
+ * The environment with the secrets of the NAME_FILE files, the password of the database put
+ * into DATABASE_URL. Used by the backend and by the scripts (provision, firmware…).
+ */
+export function readSecretFiles (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	const result: NodeJS.ProcessEnv = { ...env };
+	const issues: string[] = [];
+	for (const name of SECRET_FILES) {
+		const file = env[`${name}_FILE`];
+		if (!file) continue;
+		if (env[name]) {
+			issues.push(`${name}: set ${name} or ${name}_FILE, not both`);
+			continue;
+		}
+		try {
+			result[name] = fs.readFileSync(file, "utf8").trim();
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code !== "ENOENT" || REQUIRED_FILES.has(name)) issues.push(`${name}_FILE: can't read ${file} (${code})`);
+		}
+	}
+	if (issues.length > 0) throw new Error(`Invalid configuration:\n  ${issues.join("\n  ")}`);
+	if (result.DATABASE_PASSWORD && result.DATABASE_URL) {
+		try {
+			const url = new URL(result.DATABASE_URL);
+			url.password = result.DATABASE_PASSWORD;
+			result.DATABASE_URL = url.toString();
+		} catch {
+			// Invalid address: reported by the validation
+		}
+	}
+	delete result.DATABASE_PASSWORD;
+	return result;
+}
+
 export function loadConfig (env: NodeJS.ProcessEnv = process.env): Config {
-	const result = schema.superRefine(production).safeParse(env);
+	const result = schema.superRefine(production).safeParse(readSecretFiles(env));
 	if (!result.success) {
 		const issues = result.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n  ");
 		throw new Error(`Invalid configuration:\n  ${issues}`);

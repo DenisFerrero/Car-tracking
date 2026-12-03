@@ -15,9 +15,3 @@
 // Saved in NVS at the first boot: images for the updates over the air are built with all
 // zeros here and use the saved key.
 #define DEVICE_KEY "0000000000000000000000000000000000000000000000000000000000000000"
-
-// Owner keychain (OWNER_TAG in configurations.h)
-// 1: address of the BLE tag, as shown by a BLE scanner app (nRF Connect)
-// #define OWNER_TAG_ADDRESS "c3:12:ab:45:67:89"
-// 2: key shared with hardware/owner-beacon, e.g. openssl rand -hex 32
-// #define OWNER_TAG_KEY "0000000000000000000000000000000000000000000000000000000000000000"

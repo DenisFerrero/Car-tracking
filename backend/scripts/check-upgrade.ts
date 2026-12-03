@@ -21,7 +21,7 @@ const BACKEND = path.join(import.meta.dirname, "..");
 
 // Removed on purpose by a migration, once no code read them (with an "-- additive:" note there):
 // tables, and columns per table. Not compared.
-const DROPPED_TABLES = new Set(["passkeys", "recovery_codes", "webauthn_challenges", "invites", "push_tokens"]);
+const DROPPED_TABLES = new Set(["passkeys", "recovery_codes", "webauthn_challenges", "invites", "push_tokens", "device_extra"]);
 const DROPPED_COLUMNS: Record<string, string[]> = {
 	users: ["password_hash", "totp_secret", "totp_pending", "totp_last_step", "failed_logins", "locked_until"]
 };

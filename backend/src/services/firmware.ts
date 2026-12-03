@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import type { FastifyBaseLogger } from "fastify";
 import type { DeviceSecrets } from "../crypto/device.ts";
 import type { Sql } from "../db.ts";
-import { FW_STATUS, encodeFirmwareOffer } from "../protocol/protocol.ts";
+import { FW_STATUS, MAX_SIGNATURE_SIZE, TYPE, encodeFirmwareOffer } from "../protocol/protocol.ts";
+import type { FirmwareOffer } from "../protocol/protocol.ts";
 import type { Commands, Downlink } from "./commands.ts";
 import type { Hub } from "./hub.ts";
 
@@ -72,6 +73,7 @@ interface PendingRow {
 	version: string;
 	size: number;
 	sha256: Buffer;
+	signature?: Buffer | null;
 	sent: number;
 	status: string | null;
 	requested_at: Date;
@@ -101,16 +103,25 @@ export class Firmware {
 		this.#downlink = downlink;
 	}
 
-	/** New image: an ESP32 application binary, version and variant as reported by the HELLO */
-	async upload (data: Buffer, version: string, variant: string, notes = "", releaseUrl = ""): Promise<{ id: number; sha256: string }> {
+	/**
+	 * New image: an ESP32 application binary, version and variant as reported by the HELLO.
+	 * signature: ECDSA P-256 (DER) of the SHA-256 of the image, made by the release pipeline;
+	 * checked by the trackers that have the public key, here only its shape.
+	 */
+	async upload (data: Buffer, version: string, variant: string, notes = "", releaseUrl = "",
+		signature: Buffer | null = null): Promise<{ id: number; sha256: string }> {
 		if (!VERSION_PATTERN.test(version)) throw new FirmwareError("invalid_version", "Version like 2.3.0");
 		if (!VARIANT_PATTERN.test(variant)) throw new FirmwareError("invalid_variant", "Variant of lower case letters, digits, - and _");
 		if (data.length < 256 || data[0] !== ESP_IMAGE_MAGIC) throw new FirmwareError("invalid_image", "Not an ESP32 application image");
 		if (data.length > MAX_IMAGE_SIZE) throw new FirmwareError("image_too_big", `At most ${MAX_IMAGE_SIZE} bytes`);
+		// DER SEQUENCE of the two integers r and s
+		if (signature && (signature.length < 8 || signature.length > MAX_SIGNATURE_SIZE || signature[0] !== 0x30)) {
+			throw new FirmwareError("invalid_signature", "Not an ECDSA P-256 signature (DER)");
+		}
 		const sha256 = createHash("sha256").update(data).digest();
 		const [row] = await this.#sql<{ id: number }[]>`
-			INSERT INTO firmware_images (version, variant, size, sha256, data, notes, release_url)
-			VALUES (${version}, ${variant}, ${data.length}, ${sha256}, ${data}, ${notes.slice(0, 500)}, ${releaseUrl.slice(0, 300)})
+			INSERT INTO firmware_images (version, variant, size, sha256, data, notes, release_url, signature)
+			VALUES (${version}, ${variant}, ${data.length}, ${sha256}, ${data}, ${notes.slice(0, 500)}, ${releaseUrl.slice(0, 300)}, ${signature})
 			ON CONFLICT (version, variant) DO NOTHING RETURNING id`;
 		if (!row) throw new FirmwareError("version_exists", `Version ${version} of ${variant} already uploaded`);
 		return { id: row.id, sha256: sha256.toString("hex") };
@@ -226,17 +237,25 @@ export class Firmware {
 		return this.offer(deviceId);
 	}
 
-	/** Sends the offer if an update is pending and the tracker is connected */
+	/**
+	 * Sends the offer if an update is pending and the tracker is connected. A signed image
+	 * goes out twice: FW_OFFER for the trackers without the public key, then FW_OFFER_SIGNED
+	 * for those with it (each one ignores the other type).
+	 */
 	async offer (deviceId: number): Promise<number | null> {
 		const pending = await this.#pending(deviceId);
 		const [device] = await this.#sql<{ imei: string | null }[]>`SELECT imei FROM devices WHERE id = ${deviceId}`;
 		const imei = device?.imei;
 		if (!pending || !imei || !this.#downlink?.isReady(imei)) return null;
-		const counter = await this.#commands.nextCounter(deviceId);
-		const frame = encodeFirmwareOffer(this.#secrets.deviceKey(imei), counter, Math.floor(Date.now() / 1000),
-			{ size: pending.size, sha256: pending.sha256, version: pending.version });
-		if (!this.#downlink.send(imei, frame)) return null;
-		await this.#sql`INSERT INTO traffic (time, device_id, frame_type, uplink, bytes) VALUES (now(), ${deviceId}, 6, false, ${frame.length})`;
+		const offer = { size: pending.size, sha256: pending.sha256, version: pending.version };
+		const offers: FirmwareOffer[] = pending.signature ? [offer, { ...offer, signature: pending.signature }] : [offer];
+		for (const item of offers) {
+			const counter = await this.#commands.nextCounter(deviceId);
+			const frame = encodeFirmwareOffer(this.#secrets.deviceKey(imei), counter, Math.floor(Date.now() / 1000), item);
+			if (!this.#downlink.send(imei, frame)) return null;
+			const type = item.signature ? TYPE.FW_OFFER_SIGNED : TYPE.FW_OFFER;
+			await this.#sql`INSERT INTO traffic (time, device_id, frame_type, uplink, bytes) VALUES (now(), ${deviceId}, ${type}, false, ${frame.length})`;
+		}
 		return pending.firmware_id;
 	}
 
@@ -270,7 +289,7 @@ export class Firmware {
 
 	async #pending (deviceId: number): Promise<PendingRow | null> {
 		const [row] = await this.#sql<PendingRow[]>`
-			SELECT u.firmware_id, i.version, i.size, i.sha256, u.sent, u.status, u.requested_at, u.finished_at
+			SELECT u.firmware_id, i.version, i.size, i.sha256, i.signature, u.sent, u.status, u.requested_at, u.finished_at
 			FROM firmware_updates u JOIN firmware_images i ON i.id = u.firmware_id
 			WHERE u.device_id = ${deviceId} AND u.finished_at IS NULL`;
 		return row ?? null;

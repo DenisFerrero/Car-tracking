@@ -16,7 +16,7 @@ scheda si sceglie con `BOARD` in `firmware/configurations.h` (vedi il
 
 Principali opzioni: `SERVER_HOST` (= `DOMAIN`), `CONNECTION_MODE` (SIM, WiFi, WiFi + SIM),
 `BATCH_SIZE`, `THRESHOLD_DISTANCE`, `IGNITION_ACTIVE_LEVEL`, `VEHICLE_VOLTAGE_SENSE`,
-`POWER_GOOD_SENSE`, `GNSS_SOURCE`, `OWNER_TAG`, `AUTO_UPDATE`.
+`POWER_GOOD_SENSE`, `GNSS_SOURCE`, `AUTO_UPDATE`.
 
 ## Provisioning
 
@@ -56,8 +56,9 @@ PIN): le immagini senza credenziali le riprendono da lì.
 
 Con `GITHUB_REPO=<proprietario>/<repository>` il backend legge ogni 6 ore l'ultima release.
 Le immagini `firmware-<variante>.bin` allegate dalla pipeline entrano fra gli aggiornamenti
-disponibili (verificate con lo SHA-256 calcolato da GitHub) e i proprietari dei tracker di
-quella variante ricevono la notifica *Nuovo firmware*. Controllo immediato:
+disponibili (verificate con lo SHA-256 calcolato da GitHub), con la firma
+`firmware-<variante>.bin.sig` (vedi [Firma delle immagini](signing.md)), e i proprietari dei
+tracker di quella variante ricevono la notifica *Nuovo firmware*. Controllo immediato:
 `POST /api/admin/releases/check` (amministratore).
 
 Le immagini ufficiali sono compilate con `SERVER_HOST ""` e senza chiave, WiFi o APN
@@ -88,10 +89,15 @@ possibile.
    ```
 3. Il proprietario apre *Impostazioni* del tracker → *Installa*.
 
+Un tracker con un'immagine ufficiale accetta solo immagini firmate con la chiave delle release
+([Firma delle immagini](signing.md)): un'immagine compilata a mano gli arriva solo con la sua
+firma, altrimenti va installata via USB.
+
 ### Come avviene
 
-Alla connessione il tracker riceve l'offerta (firmata con la sua chiave), scarica l'immagine a
-blocchi da 1 KB, verifica lo SHA-256, la scrive nello slot libero e si riavvia. Il nuovo
+Alla connessione il tracker riceve l'offerta (autenticata con la sua chiave; nelle immagini
+ufficiali anche firmata dalla pipeline delle release, verificata prima di scaricare), scarica
+l'immagine a blocchi da 1 KB, verifica lo SHA-256, la scrive nello slot libero e si riavvia. Il nuovo
 firmware diventa definitivo solo al primo ACK del server: se non riesce a collegarsi il
 bootloader torna alla versione precedente (stato *non applicato*). Il download dura al massimo
 `OTA_MAX_SEC` (15 minuti) per ciclo e riprende dal punto raggiunto.
@@ -106,21 +112,12 @@ bootloader torna alla versione precedente (stato *non applicato*). Il download d
 | Movimento (LIS3DH) | Allarme: tracciamento per 60 s, esteso finché l'auto si sposta (max 15 min) |
 | Auto sollevata | Inclinazione oltre 4° rispetto al parcheggio (carro attrezzi, cric) |
 | Alimentazione staccata | Con la [scheda di alimentazione](../devices/carrier-board.md): allarme e tracciamento a batteria |
-| Portachiavi vicino | Con `OWNER_TAG` il movimento è ignorato ([dettagli](../devices/owner-beacon.md)) |
 | Antifurto in pausa | Comando `ANTITHEFT`: nessun allarme fino alla scadenza |
 
 - Il rilevamento di movimento si arma 3 minuti dopo lo spegnimento e resta in pausa 10 minuti
   dopo un allarme, per limitare i dati in caso di falsi allarmi.
 - Senza fix GPS heartbeat e allarmi usano l'ultima posizione nota, marcata *stale*, con la
   cella servente.
-
-## Dati aggiuntivi
-
-`uplinkQueueExtra("{\"rpm\":820}")` mette in coda un oggetto JSON (al massimo 400 byte) letto
-da un'altra scheda del veicolo; viene inviato appena la connessione è pronta (frame `EXTRA`,
-vedi il [protocollo](../reference/protocol.md#dati-aggiuntivi-extra)). La lettura dalla scheda
-esterna (es. seriale) è da scrivere: protocollo, backend e app non cambiano quando si
-aggiungono campi.
 
 ## TLS
 

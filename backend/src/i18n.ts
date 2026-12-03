@@ -6,7 +6,7 @@ export const LOCALES = ["it", "en"] as const;
 export type NotificationKind =
 	"motion" | "tilt" | "power_lost" | "low_battery" | "offline" | "online" | "geofence_enter" | "geofence_exit" |
 	"phone_battery" | "long_stop" | "battery_health" | "maintenance" | "firmware" | "monthly_summary" | "platform_error" |
-	"parking_prompt" | "parking_reminder" | "parking_expired";
+	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login";
 
 export interface NotificationData {
 	device: string;
@@ -39,5 +39,8 @@ export interface NotificationData {
 	source?: string;
 	message?: string;
 	others?: number;
+	/** new_login: kind of session and short description of the browser ("Firefox, Windows"), empty for the app */
+	client?: "web" | "app";
+	agent?: string;
 	time: string;
 }

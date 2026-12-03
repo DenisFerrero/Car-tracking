@@ -45,11 +45,11 @@ aggiornerebbe lo stesso container una seconda volta. Basta `BACKEND_IMAGE` nel `
   secondi) controlla il tag di
   `BACKEND_IMAGE`; se è cambiato scarica la nuova immagine, ricrea **solo il backend** (unico
   container con l'etichetta `com.centurylinklabs.watchtower.enable`) e cancella la vecchia.
-- L'orario viene dopo il backup giornaliero delle 3:30 (`BACKUP_TIME`): c'è sempre un dump del
-  database precedente all'aggiornamento.
+- L'orario viene dopo il [backup](backup.md) notturno del database di homelab-edge (3:30,
+  `DATABASE_BACKUP_TIME` lì): c'è sempre un dump precedente all'aggiornamento.
 - Le migrazioni del database girano all'avvio del nuovo container.
-- `UPDATES_NOTIFICATION_URL` di homelab-edge (formato [shoutrrr](https://shoutrrr.nickfedor.com/):
-  `telegram://`, `ntfy://`, `smtp://`...) manda un resoconto di ogni aggiornamento.
+- Il monitoraggio di homelab-edge manda un'email dopo ogni aggiornamento ai membri di `car-tracking-admin` e
+  `monitoring-admin`, con le versioni.
 
 ### Valutazione
 

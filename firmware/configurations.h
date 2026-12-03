@@ -94,6 +94,11 @@
 // position from it. While driving a point every CELL_FALLBACK_INTERVAL_SEC without fix.
 #define CELL_LOCATION 1
 #define CELL_FALLBACK_INTERVAL_SEC 60
+// Serving cell also in the points with a fix, every CELL_WITH_FIX_INTERVAL_SEC and as soon as
+// the country changes (modem asked every CELL_FALLBACK_INTERVAL_SEC): the server learns the
+// countries where the car is and downloads their cells before a garage or a tunnel needs
+// them. About 10 bytes each, a few KB a month; 0 = off.
+#define CELL_WITH_FIX_INTERVAL_SEC 1800
 
 // --- Power management ---
 // Ignition sense (+12V under key, through an optocoupler or a voltage divider), pin
@@ -122,15 +127,6 @@
 // (a wake up of about 0.5 seconds without the modem). 0 disables it.
 #define TILT_THRESHOLD_DEG 4
 #define TILT_CHECK_INTERVAL_SEC 900
-
-// Owner keychain, a BLE scan at the motion alarm (tilt and power loss always alarm):
-// 0 off, 1 any BLE tag with a fixed address (OWNER_TAG_ADDRESS in secrets.h, clonable),
-// 2 beacon with rolling code of hardware/owner-beacon (OWNER_TAG_KEY in secrets.h).
-// Samsung SmartTag / AirTag rotate address and identifiers: not usable.
-// The BLE stack takes ~740 KB of flash: select the partition scheme "Minimal SPIFFS
-// (1.9MB APP with OTA/190KB SPIFFS)" (arduino-cli: --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs)
-#define OWNER_TAG 0
-#define OWNER_TAG_SCAN_MS 4000
 
 // --- Optional hardware, see docs/devices/carrier-board.md (disabled: 0) ---
 // Vehicle battery voltage through a divider on an ADC1 pin (GPIO 32-39),

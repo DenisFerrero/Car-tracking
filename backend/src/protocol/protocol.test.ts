@@ -127,6 +127,42 @@ describe("protocol", () => {
 		assert.throws(() => protocol.decodeTelemetry(plaintext, 1763625600), protocol.ProtocolError);
 	});
 
+	it("round trips the optional fields, also the unknown ones, within the limits", () => {
+		const points = drive(3);
+		points[0]!.fields = new Map([[1, Buffer.from([0x2a])], [900, Buffer.alloc(protocol.FIELD_MAX_LENGTH, 7)]]);
+		points[2]!.fields = new Map([[3, Buffer.alloc(0)]]);
+		const decoded = roundTrip(points);
+		assert.deepEqual(decoded[0]!.fields, points[0]!.fields);
+		assert.equal(decoded[1]!.fields, undefined);
+		assert.deepEqual(decoded[2]!.fields, points[2]!.fields);
+		assert.ok(Math.abs(decoded[2]!.lat - points[2]!.lat) < 1e-9, "the points after the fields are read");
+
+		const tooMany = drive(1);
+		tooMany[0]!.fields = new Map(Array.from({ length: protocol.FIELD_MAX_COUNT + 1 }, (_, i) => [i, Buffer.alloc(1)]));
+		assert.throws(() => roundTrip(tooMany), protocol.ProtocolError);
+		const tooLong = drive(1);
+		tooLong[0]!.fields = new Map([[1, Buffer.alloc(protocol.FIELD_MAX_LENGTH + 1)]]);
+		assert.throws(() => roundTrip(tooLong), protocol.ProtocolError);
+	});
+
+	it("round trips a firmware offer, signed or not", () => {
+		const offer = { size: 1234567, sha256: Buffer.alloc(32, 3), version: "2.1.0+lilygo-sim" };
+		const open = (buffer: Buffer) => {
+			const frame = protocol.parseFrame(buffer);
+			return { type: frame.type, plaintext: protocol.decryptFrame(frame, KEY, protocol.DIRECTION_DOWNLINK)! };
+		};
+		const plain = open(protocol.encodeFirmwareOffer(KEY, 5, 1763625600, offer));
+		assert.equal(plain.type, protocol.TYPE.FW_OFFER);
+		assert.deepEqual(protocol.decodeFirmwareOffer(plain.plaintext), offer);
+
+		const signature = Buffer.alloc(protocol.MAX_SIGNATURE_SIZE, 0x30);
+		const signed = open(protocol.encodeFirmwareOffer(KEY, 6, 1763625600, { ...offer, signature }));
+		assert.equal(signed.type, protocol.TYPE.FW_OFFER_SIGNED);
+		assert.deepEqual(protocol.decodeFirmwareOffer(signed.plaintext, true), { ...offer, signature });
+		assert.throws(() => protocol.encodeFirmwareOffer(KEY, 7, 1763625600, { ...offer, signature: Buffer.alloc(protocol.MAX_SIGNATURE_SIZE + 1) }),
+			protocol.ProtocolError);
+	});
+
 	it("encodes negative coordinates and keeps frames small", () => {
 		const points = drive(3).map(point => ({ ...point, lat: -point.lat, lon: -point.lon - 100 }));
 		const decoded = roundTrip(points);

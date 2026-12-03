@@ -338,12 +338,13 @@ void main() {
       await tapAndSettle(tester, find.text(it.cancel));
       expect(app.browser.opened, isEmpty);
 
-      // Accepted: a fresh login at the provider, then the deletion again
+      // Accepted: a fresh login at the provider, then the deletion again on its own
       await delete();
+      expect(find.text(it.reloginBody), findsOneWidget);
       await tapAndSettle(tester, find.byKey(const Key('relogin')));
       expect(app.browser.opened.single.queryParameters['fresh'], '1');
-      expect(app.store.value, 'new');
-      await delete();
+      expect(backend.calls('/api/auth/oidc/exchange', 'POST'), hasLength(1));
+      expect(backend.calls('/api/account', 'DELETE'), hasLength(3));
       expect(backend.lastBody('/api/account', 'DELETE'), {'email': 'Anna@Example.com'});
       expect(find.byType(LoginScreen), findsOneWidget);
     });
@@ -558,8 +559,8 @@ void main() {
       expect(it.kindLongStop('Pixel', 1), contains("un'ora"));
       expect(en.kindLongStop('Pixel', 1), contains('an hour'));
       // Singular and plural
-      expect([it.inDays(1), it.inDays(3), en.overdueDays(1), it.backupFiles(1, '1 MB'), en.phoneQueued(2)],
-          ['tra 1 giorno', 'tra 3 giorni', 'overdue by 1 day', '1 copia, 1 MB in totale', '2 positions to send']);
+      expect([it.inDays(1), it.inDays(3), en.overdueDays(1), en.phoneQueued(2)],
+          ['tra 1 giorno', 'tra 3 giorni', 'overdue by 1 day', '2 positions to send']);
       final firmware = NotificationData.fromJson({'device': 'Panda', 'version': '2.5.0', 'automatic': true}, DateTime(2026));
       expect(notificationText(it, 'firmware', firmware), (title: it.firmwareNewTitle('2.5.0'), body: it.firmwareNewAutomatic('Panda')));
       expect(notificationText(it, 'firmware', NotificationData(device: 'Panda', time: DateTime(2026))).body, it.firmwareNewManual('Panda'));

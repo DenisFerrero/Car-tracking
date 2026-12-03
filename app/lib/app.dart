@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 
+import 'core/app_lock.dart';
 import 'core/session.dart';
 import 'l10n/app_localizations.dart';
 import 'router.dart';
+import 'screens/lock_screen.dart';
 import 'theme.dart';
 
 /// License of the bundled typeface, in the licenses page of the app
@@ -15,9 +17,12 @@ void registerFontLicense() => LicenseRegistry.addLicense(() async* {
     });
 
 class CarTrackingApp extends StatefulWidget {
-  const CarTrackingApp({super.key, required this.session});
+  const CarTrackingApp({super.key, required this.session, this.lock});
 
   final Session session;
+
+  /// Lock of the Android app, null on the web
+  final AppLock? lock;
 
   @override
   State<CarTrackingApp> createState() => _CarTrackingAppState();
@@ -50,6 +55,7 @@ class _CarTrackingAppState extends State<CarTrackingApp> {
             GlobalCupertinoLocalizations.delegate,
           ],
           routerConfig: router,
+          builder: (context, child) => widget.lock == null ? child! : LockGate(lock: widget.lock!, child: child!),
         );
       },
     );

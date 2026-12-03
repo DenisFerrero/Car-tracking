@@ -67,10 +67,11 @@ class NotificationsScreen extends ConsumerWidget {
 }
 
 /// Page of a notification: the summary of the month, the log for the errors of the platform,
-/// the live map for arrivals and parkings (and for viewers), the history for the alarms of the
-/// owner
+/// the sessions of the account for a new login, the live map for arrivals and parkings (and
+/// for viewers), the history for the alarms of the owner
 String notificationTarget(AppNotification n, {required bool owner}) {
   if (n.kind == 'platform_error') return '/account/admin/logs';
+  if (n.kind == 'new_login') return '/account';
   if (n.deviceId == null) return '/account/summary?month=${n.data.month}';
   final live = !owner || n.kind.startsWith('geofence') || n.kind.startsWith('parking');
   return '/devices/${n.deviceId}?tab=${live ? 0 : 1}';

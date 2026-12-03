@@ -79,9 +79,6 @@ describe("dashboards", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_
 				INSERT INTO positions (time, device_id, lat, lon, speed, altitude, signal, satellites, voltage, status, stale, events)
 				VALUES (now() - make_interval(hours => ${hours!}), ${tracker}, 45, 9, ${speed!}, ${altitude!}, ${signal!}, ${satellites!}, ${voltage!}, 0, false, 0)`;
 		}
-		for (const [minutes, rpm] of [[90, "x"], [60, 1000], [30, 3000]] as const) {
-			await h.sql`INSERT INTO device_extra (time, device_id, data) VALUES (now() - make_interval(mins => ${minutes}), ${tracker}, ${h.sql.json({ rpm })})`;
-		}
 		await h.api("PUT", `/api/devices/${vehicle}/odometer`, { token: anna.token, body: { km: 50000 } });
 		const inDays = (days: number) => new Date(Date.parse(today) + days * 86400e3).toISOString().slice(0, 10);
 		await h.api("POST", `/api/devices/${vehicle}/maintenance`, { token: anna.token, body: { kind: "insurance", dueDate: inDays(200) } });
@@ -132,7 +129,6 @@ describe("dashboards", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_
 			widget({ metric: "nope" }),
 			widget({ metric: "deadlines" }),
 			widget({ metric: "status", view: "line" }),
-			widget({ metric: "extra" }),
 			widget({ metric: "distance", key: "rpm" }),
 			widget({ metric: "distance", agg: "max" }),
 			widget({ metric: "distance", bucket: "day" }),
@@ -235,13 +231,6 @@ describe("dashboards", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_
 		assert.equal((await one(anna, { metric: "signal", view: "line", bucket: "hour" }, "90d")).bucket, "6 hours");
 		assert.equal((await one(anna, { metric: "signal", view: "bars", bucket: "month" })).bucket, "1 month");
 		assert.equal((await one(anna, { metric: "signal" }, "12m")).error, "period_too_long");
-	});
-
-	test("extra data: numeric values of a field", async () => {
-		assert.equal((await one(anna, { metric: "extra", key: "rpm" })).value, 2000);
-		assert.equal((await one(anna, { metric: "extra", key: "rpm", agg: "last" })).value, 3000);
-		assert.equal((await one(anna, { metric: "extra", key: "speed" })).value, null);
-		assert.equal((await one(anna, { metric: "extra", key: "rpm", view: "line", bucket: "day" })).series[0].points.length >= 1, true);
 	});
 
 	test("current state: odometer, deadlines, status", async () => {

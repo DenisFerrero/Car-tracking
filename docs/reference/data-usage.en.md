@@ -34,6 +34,7 @@ On top of these values:
 | :--- | :---: |
 | Connection at every ignition (TCP, WebSocket, HELLO/ACK ≈ 1.5 KB, 4 a day) | ~0.2 MB |
 | Heartbeat every 4 hours (connection + 1 point) | ~0.3 MB |
+| Cell in the points with a fix (10 B, every 30 minutes of driving, in every heartbeat and when the country changes) | ~6 KB |
 | TLS (handshake ~5 KB per connection, ~29 B per frame) | ~2 MB |
 | Alarms: worst case, a false alarm every 10 minutes for the whole month | ~11 MB |
 | Daily update check (`AUTO_UPDATE 1`) | ~3 KB |

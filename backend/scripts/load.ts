@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { WebSocket } from "ws";
 import { connect } from "../src/db.ts";
 import { hashToken, randomToken } from "../src/auth/secrets.ts";
+import { readSecretFiles } from "../src/config.ts";
 import { DeviceSecrets } from "../src/crypto/device.ts";
 import { DIRECTION_DOWNLINK, STATUS, TYPE, decodeAck, decryptFrame, encodeHello, encodeTelemetry, parseFrame } from "../src/protocol/protocol.ts";
 import type { Point } from "../src/protocol/protocol.ts";
@@ -50,12 +51,13 @@ if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && !args["allow-
 	console.error(`${url.host} is not local: a load test writes users, trackers and points. Add --allow-remote for a test server.`);
 	process.exit(1);
 }
-const masterKey = process.env.CRYPTO_MASTER_KEY ?? "";
-if (!process.env.DATABASE_URL || masterKey.length < 32) {
+const env = readSecretFiles(process.env);
+const masterKey = env.CRYPTO_MASTER_KEY ?? "";
+if (!env.DATABASE_URL || masterKey.length < 32) {
 	console.error("DATABASE_URL and CRYPTO_MASTER_KEY (the same of the backend) are needed");
 	process.exit(1);
 }
-const sql = connect(process.env.DATABASE_URL);
+const sql = connect(env.DATABASE_URL);
 const secrets = new DeviceSecrets(masterKey);
 const imeiOf = (index: number) => `${IMEI_PREFIX}${String(index).padStart(6, "0")}`;
 
@@ -63,7 +65,7 @@ async function cleanup (): Promise<void> {
 	const devices = await sql<{ id: number }[]>`SELECT id FROM devices WHERE imei LIKE ${`${IMEI_PREFIX}%`}`;
 	const ids = devices.map(device => device.id);
 	if (ids.length) {
-		for (const table of ["positions", "traffic", "device_extra", "daily_stats"]) {
+		for (const table of ["positions", "traffic", "daily_stats"]) {
 			await sql`DELETE FROM ${sql(table)} WHERE device_id IN ${sql(ids)}`;
 		}
 		await sql`DELETE FROM devices WHERE id IN ${sql(ids)}`;

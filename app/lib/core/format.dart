@@ -89,6 +89,7 @@ String kindLabel(AppLocalizations l, String kind) => switch (kind) {
       'maintenance' => l.kindMaintenance,
       'firmware' => l.kindFirmware,
       'platform_error' => l.kindPlatformError,
+      'new_login' => l.kindNewLogin,
       'parking_prompt' || 'parking_reminder' || 'parking_expired' => l.kindParking,
       _ => kind,
     };
@@ -163,6 +164,11 @@ String costText(AppLocalizations l, Map<String, dynamic> cost) {
         body: '${data.device}: ${remainingText(l, data.days, data.km, data.expected)}',
       ),
     'platform_error' => (title: l.platformErrorTitle((data.others ?? 0) + 1), body: '${data.source}: ${data.message}'),
+    'new_login' => (
+        title: l.kindNewLogin,
+        body: l.newLoginBody(data.agent?.isNotEmpty == true ? data.agent! : l.newLoginUnknown,
+            data.client == 'app' ? l.clientApp : l.clientWeb, time),
+      ),
     'parking_prompt' => (title: l.parkingPromptTitle(data.device), body: l.parkingPromptBody(time)),
     'parking_reminder' => (title: l.parkingReminderTitle(data.minutes ?? 1), body: l.parkingReminderBody(data.device, time)),
     'parking_expired' => (title: l.parkingExpiredTitle, body: l.parkingExpiredBody(data.device, time)),

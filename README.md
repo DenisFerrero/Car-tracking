@@ -54,8 +54,8 @@ docker compose up -d --build
 | `firmware/` | Firmware Arduino del tracker (ESP32 + modem SIMCom A76xx) |
 | `backend/` | Node.js 24 + TypeScript (Fastify): API, autenticazione, realtime, gateway dei tracker |
 | `app/` | App Flutter Android e web |
-| `hardware/` | Distinta della scheda di alimentazione, portachiavi del proprietario |
+| `hardware/` | Distinta della scheda di alimentazione |
 | `docs/`, `mkdocs.yml` | Documentazione (GitHub Pages) |
-| `docker-compose.yml`, `edge/`, `backup/` | Stack di produzione, dietro homelab-edge; `edge/service.toml` dichiara il servizio ad Authelia e lldap |
+| `docker-compose.yml`, `edge/` | Stack di produzione, dietro homelab-edge (accesso, database e backup); `edge/service.toml` dichiara il servizio ad Authelia e lldap |
 
 Le regole per chi contribuisce (anche con assistenti AI) sono in [`CLAUDE.md`](CLAUDE.md).

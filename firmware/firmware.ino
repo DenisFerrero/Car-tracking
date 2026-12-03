@@ -6,7 +6,6 @@
 #include "gnss.h"
 #include "modem.h"
 #include "ota.h"
-#include "owner_tag.h"
 #include "power.h"
 #include "spool.h"
 #include "track_filter.h"
@@ -33,6 +32,10 @@ RTC_DATA_ATTR time_t rtcTiltCheckDue = 0;
 RTC_DATA_ATTR time_t rtcLiveUntil = 0;
 RTC_DATA_ATTR time_t rtcAntitheftPausedUntil = 0;
 RTC_DATA_ATTR bool rtcLocateRequested = false;
+// Last serving cell sent (UTC time, country): with a fix it travels again after
+// CELL_WITH_FIX_INTERVAL_SEC or in another country
+RTC_DATA_ATTR uint32_t rtcCellSentAt = 0;
+RTC_DATA_ATTR uint16_t rtcCellMcc = 0;
 
 // Wait for the ACK and the retained commands of the server in the short wake ups
 #define REGISTRATION_TIMEOUT_MS 15000
@@ -50,6 +53,8 @@ static unsigned long nextConnectAttempt = 0;
 static unsigned long reconnectDelay = RECONNECT_MIN_DELAY_MS;
 // Timestamp of the last point that carried pressure, temperature and voltage
 static uint32_t lastEnvironment = 0;
+// Last time the modem was asked for the serving cell of a point with a fix
+static unsigned long lastCellCheck = 0;
 
 static bool isIgnitionOn() {
   return digitalRead(PIN_IGNITION_SENSE) == IGNITION_ACTIVE_LEVEL;
@@ -149,16 +154,40 @@ static void addBatteryEvent(Point &point) {
 #endif
 }
 
-// Serving cell: the server estimates the position from it when the GNSS has no fix
-static void addCell(Point &point) {
 #if CELL_LOCATION
-  CellInfo cell;
-  if (!modemCellInfo(cell)) return;
+static void setCell(Point &point, const CellInfo &cell) {
   point.mcc = cell.mcc;
   point.mnc = cell.mnc;
   point.cellArea = cell.area;
   point.cellId = cell.id;
   point.ext |= EXT_CELL;
+  rtcCellSentAt = point.timestamp;
+  rtcCellMcc = cell.mcc;
+}
+#endif
+
+// Serving cell: the server estimates the position from it when the GNSS has no fix
+static void addCell(Point &point) {
+#if CELL_LOCATION
+  CellInfo cell;
+  if (modemCellInfo(cell)) setCell(point, cell);
+#else
+  (void)point;
+#endif
+}
+
+// Serving cell in a point with a fix, only to tell the server the country: every
+// CELL_WITH_FIX_INTERVAL_SEC and when the country changes, the modem asked at most every
+// CELL_FALLBACK_INTERVAL_SEC
+static void addCellWithFix(Point &point) {
+#if CELL_LOCATION && CELL_WITH_FIX_INTERVAL_SEC > 0
+  if (point.ext & (EXT_CELL | EXT_STALE)) return;
+  if (lastCellCheck != 0 && millis() - lastCellCheck < CELL_FALLBACK_INTERVAL_SEC * 1000UL) return;
+  lastCellCheck = millis();
+  CellInfo cell;
+  if (modemCellInfo(cell) && cellWithFixDue(point.timestamp, rtcCellSentAt, rtcCellMcc, cell.mcc, CELL_WITH_FIX_INTERVAL_SEC)) {
+    setCell(point, cell);
+  }
 #else
   (void)point;
 #endif
@@ -280,6 +309,7 @@ static void serveLocate(Status status) {
   if (!rtcLocateRequested) return;
   Point point;
   if (currentPosition(point, status, GPS_FIX_TIMEOUT_SEC * 1000UL)) {
+    addCellWithFix(point);
     deliver(&point, 1);
     rtcLocateRequested = false;
   }
@@ -400,6 +430,7 @@ static void runDriving() {
   bool hadPower = externalPowerPresent();
 
   auto record = [&](Point &point) {
+    addCellWithFix(point);
     limitEnvironment(point);
     lastRecorded = point.timestamp;
     if (batchSize == 0) batchStartedAt = millis();
@@ -515,6 +546,7 @@ static void runHeartbeat() {
 
   Point point;
   if (currentPosition(point, HEARTBEAT, GPS_FIX_TIMEOUT_SEC * 1000UL)) {
+    addCellWithFix(point);
     addBatteryEvent(point);
 #if VEHICLE_VOLTAGE_SENSE
     // Battery almost flat: the engine start matters more than the heartbeats
@@ -541,6 +573,7 @@ static void runAlarm(uint8_t events) {
   Point start;
   bool hasStart = currentPosition(start, ALARM, 20000);
   if (hasStart) {
+    addCellWithFix(start);
     addEvents(start, events);
     deliver(&start, 1);
   }
@@ -582,6 +615,7 @@ static void runAlarm(uint8_t events) {
           trackUntil = min(millis() + ALARM_TRACK_SEC * 1000UL, maxUntil);
           start = point;
         }
+        addCellWithFix(point);
         deliver(&point, 1);
       }
     }
@@ -635,15 +669,6 @@ void setup() {
     if (checkTilt()) events |= EVENT_TILT;
   }
   if (antitheftPaused()) events = 0;
-
-#if OWNER_TAG
-  // Only a motion (the owner opening the car): tilt and power loss always raise the alarm
-  if (events == EVENT_MOTION && ownerTagNearby(OWNER_TAG_SCAN_MS)) {
-    Serial.println("[ALARM] Owner tag nearby, motion ignored");
-    rtcMotionArmAt = clockNow() + ALARM_ARM_DELAY_SEC;
-    events = 0;
-  }
-#endif
 
   if (events) {
     runAlarm(events);

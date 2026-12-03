@@ -1,7 +1,7 @@
 #ifndef PROTOCOL_H
 #define PROTOCOL_H
 
-// Binary protocol v2, documented in server/helpers/protocol.js.
+// Binary protocol v2, documented in backend/src/protocol/protocol.ts and docs/firmware/protocol.md.
 // Plain C++ without Arduino dependencies: it's compiled on the PC as well, by the
 // cross test with the server implementation (firmware/test).
 
@@ -14,7 +14,9 @@ const uint8_t VERSION = 2;
 
 enum FrameType : uint8_t {
   HELLO = 1, TELEMETRY = 2, ACK = 3, COMMAND = 4, COMMAND_RESULT = 5,
-  FW_OFFER = 6, FW_REQUEST = 7, FW_CHUNK = 8, FW_RESULT = 9, UPDATE_CHECK = 10, EXTRA = 11
+  FW_OFFER = 6, FW_REQUEST = 7, FW_CHUNK = 8, FW_RESULT = 9, UPDATE_CHECK = 10,
+  // 11 was EXTRA (JSON of another board), removed: never reuse it
+  FW_OFFER_SIGNED = 12
 };
 
 // Firmware update: data of a FW_CHUNK and largest window of a FW_REQUEST
@@ -42,6 +44,10 @@ const uint8_t EXT_VOLTAGE = 0x02;
 const uint8_t EXT_EVENTS = 0x04;
 const uint8_t EXT_CELL = 0x08;
 const uint8_t EXT_STALE = 0x10;  // position of the last fix, no payload
+// Optional fields (varint count, then varint id + varint length + value): new data of the
+// tracker, skipped by a server that doesn't know the id. None is sent yet: a field needs
+// room in Point, the record of the spool, so its format changes with the first one.
+const uint8_t EXT_FIELDS = 0x20;
 
 // Why a point was recorded besides the regular tracking
 const uint8_t EVENT_MOTION = 0x01;
@@ -128,6 +134,14 @@ struct FirmwareOffer {
 // Authenticates a FW_OFFER of the server
 bool parseFirmwareOffer(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], FirmwareOffer &out);
 
+// A DER ECDSA P-256 signature is at most 72 bytes
+const size_t MAX_SIGNATURE_SIZE = 72;
+
+// Authenticates a FW_OFFER_SIGNED: the offer, then the signature of its SHA-256 made by the
+// release pipeline (checked by the caller, signature.h), copied in signature
+bool parseSignedFirmwareOffer(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], FirmwareOffer &out,
+                              uint8_t signature[MAX_SIGNATURE_SIZE], size_t *signatureLength);
+
 // Plain frames of the download: request of a window, result of the installation
 size_t buildFirmwareRequest(uint8_t *out, uint32_t offset, uint16_t length);
 size_t buildFirmwareResult(uint8_t *out, FirmwareStatus status);
@@ -136,12 +150,6 @@ size_t buildFirmwareResult(uint8_t *out, FirmwareStatus status);
 // server offers the newest image of the variant if the owner allows it
 size_t buildUpdateCheck(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZE], uint32_t deviceId,
                         uint32_t counter, uint32_t timestamp);
-
-// Extra data of the vehicle as a JSON object (e.g. read from another board), stored by the
-// server as it is: new fields need no change of the firmware. timestamp = time of reading.
-// Returns 0 when it doesn't fit in the capacity.
-size_t buildExtra(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZE], uint32_t deviceId,
-                  uint32_t counter, uint32_t timestamp, const char *json, size_t jsonLength);
 
 // 64 hex chars to 32 bytes
 bool parseHexKey(const char *hex, uint8_t key[KEY_SIZE]);

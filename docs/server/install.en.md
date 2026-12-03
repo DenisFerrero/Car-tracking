@@ -7,8 +7,8 @@ updates and copy of the backups off the server for every service): see [Start](#
 
 ## 1. Environment variables
 
-Copy `.env.example` to `.env` and replace **all** the values (random values:
-`openssl rand -hex 32`, see [Generating the secrets](#generating-the-secrets)):
+Copy `.env.example` to `.env` and replace **all** the values. No secret goes in `.env`: they
+are files, see [Secrets](#secrets).
 
 | Variable | Meaning |
 | :--- | :--- |
@@ -16,45 +16,77 @@ Copy `.env.example` to `.env` and replace **all** the values (random values:
 | `HOMELAB_EDGE_DIR` | Folder of homelab-edge, relative to this one (default `../../../homelab-edge`) |
 | `AUTH_HOST`, `USERS_HOST` | Login page (Authelia) and user management (lldap): the same as in the `.env` of homelab-edge |
 | `OIDC_*` | [Login with Authelia](access.md#settings): groups, new login every `OIDC_REAUTH_DAYS` days, client secret |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database and [dedicated account](#database) of backend and backups in the shared database of homelab-edge |
+| `POSTGRES_DB`, `POSTGRES_USER` | Database and [dedicated account](#database) of the backend in the shared database of homelab-edge (the password is a file of homelab-edge) |
 | `POSTGRES_HOST`, `DATABASE_NETWORK` | Host and internal network of the shared database (default `homelab-db`) |
-| `CRYPTO_MASTER_KEY` | Secret (min 32 characters) the keys and pairing codes of the trackers derive from. If it changes, the trackers must be flashed again: **back it up** |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Data retention, SIM data plan (traffic chart), unreachable tracker alert |
 | `PHONE_RETENTION_DAYS` | Retention of the personal positions of the phones (default 30), shorter than the vehicles' |
-| `TIMEZONE` | Time zone of the days of the statistics, of the area schedules and of the backups |
+| `TIMEZONE` | Time zone of the days of the statistics and of the area schedules |
 | `LOG_RETENTION_DAYS`, `LOG_SLOW_REQUEST_MS`, `LOG_SLOW_QUERY_MS` | [Platform log](logs.md): days kept (default 30), thresholds of a slow request and query |
-| `GITHUB_REPO`, `GITHUB_TOKEN` | Firmware and app versions from the releases of the repository (`owner/name`); if the repository is renamed only this variable changes. Optional token (rate limit) |
+| `GITHUB_REPO` | Firmware and app versions from the releases of the repository (`owner/name`); if the repository is renamed only this variable changes. Optional token in `secrets/github_token` |
 | `FUEL_PRICES_URL` | Weekly average fuel prices of the Italian ministry (MASE); empty to disable |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Map tiles (OpenStreetMap by default, see below) |
-| `CELL_GEOLOCATION_URL` | Position estimated from the cell without a GNSS fix, e.g. `https://api.beacondb.net/v1/geolocate` |
+| `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT` | [Cache of the tiles](#maps) on the server (by default in the volume `tiles`, 2048 MB, 600 tiles a minute per address); empty `MAP_TILE_CACHE_DIR` to turn it off |
+| `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Position estimated from the cell](opencellid.md) without a GNSS fix: countries of OpenCelliD always downloaded (default `222`, Italy), days the countries where the trackers have been are kept (90) and an API for the missing cells, e.g. `https://api.beacondb.net/v1/geolocate` |
 | `BACKEND_IMAGE` | Release image instead of a local build (see [Updates](updates.md)) |
 
-Files with secrets (`.env`, `firmware/secrets.h`, Android keystore) are excluded
+Files with secrets (`.env`, `secrets/`, `firmware/secrets.h`, Android keystore) are excluded
 from git.
 
-!!! note "Maps"
-    The app uses [flutter_map](https://github.com/fleaflet/flutter_map) (the Flutter
-    counterpart of Leaflet) with OpenStreetMap tiles: no key and no cost. The OpenStreetMap
-    servers are for light use ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)):
-    with many users set a compatible provider or your own tile server in `MAP_TILE_URL`.
-    Google Maps instead needs an API key tied to a billing account.
+### Maps
 
-## Generating the secrets
+The app uses [flutter_map](https://github.com/fleaflet/flutter_map) (the Flutter counterpart of
+Leaflet) with OpenStreetMap tiles: no key and no cost. Google Maps instead needs an API key tied
+to a billing account.
 
-Values to create once and keep in a password manager **off the server**. Hex random values
-are safe everywhere, URLs included:
+The tiles go through the backend (`/api/tiles/{z}/{x}/{y}`): each one is downloaded once from
+`MAP_TILE_URL` and kept in the volume `tiles` for the time the provider sets (`Cache-Control`),
+then asked again; with the provider unreachable the old one is used. So the phones never
+contact the provider (which doesn't see the addresses and positions of the users) and the
+OpenStreetMap servers, meant for light use
+([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)), get one request per
+tile instead of one per user. Above `MAP_TILE_CACHE_MB` the tiles that expire first are
+deleted. Tiles need no login (the pages of the [public links](../app/features.md) use them
+too), with a limit of `MAP_TILE_RATE_LIMIT` a minute per address. With many users set a
+compatible provider or your own tile server in `MAP_TILE_URL`; with an empty
+`MAP_TILE_CACHE_DIR` the app asks `MAP_TILE_URL` directly.
+
+### Position from the cell
+
+Without a GNSS fix (garage, tunnel) the app shows a position *estimated from the cell* the
+tracker is camped on. With a free account of [OpenCelliD](https://opencellid.org) and its token
+in `secrets/opencellid_token` the backend downloads the cells of Italy (`OPENCELLID_MCC`) and of
+the countries where the trackers go (`OPENCELLID_AUTO_DAYS`) and looks them up in its own
+database: the cells seen by the trackers never leave the server. Setup, countries, checks and
+resources: [Position from the cell](opencellid.md).
+
+## Secrets
+
+No secret is in `.env` or in the environment of the container: the environment of a container
+can be read by anyone who sees the Docker API (the proxies and the monitoring of homelab-edge).
+The backend reads them from files mounted read-only (`*_FILE`), one by one:
+
+| File | Content |
+| :--- | :--- |
+| `secrets/crypto_master_key` | Secret (min 32 characters) the keys and pairing codes of the trackers derive from: `openssl rand -hex 32`. **Never change it**: if it changes, the trackers must be flashed again |
+| `secrets/github_token` | Optional (empty file = none): *Settings → Developer settings → Fine-grained tokens*, access *Public repositories (read-only)*, no extra permissions; with a private repository *Contents: read* on that repository |
+| `secrets/opencellid_token` | Optional (empty file = none): token of the [OpenCelliD](opencellid.md) account |
+| Database password | Generated by homelab-edge in `database/data/secrets/db_car_tracking`; the backend reads it from there |
+| Authelia client secret | Generated by `kit/setup.sh` of homelab-edge in `kit/data/prod/secrets/oidc_client_car_tracking`; the backend reads it from there |
+
+To create once, in the car-tracking folder (folder 700, files 644: the backend doesn't run as
+root). Every file must exist, even empty: a missing file would become an empty folder and the
+backend wouldn't start.
 
 ```sh
-openssl rand -hex 32      # 64 hex characters
+install -d -m 700 secrets
+openssl rand -hex 32 > secrets/crypto_master_key
+touch secrets/github_token secrets/opencellid_token
+chmod 644 secrets/*
 ```
 
-| Variable | How to get it |
-| :--- | :--- |
-| `POSTGRES_PASSWORD` | Generated by homelab-edge (`database/data/secrets/db_car_tracking` there), hex: it goes inside `DATABASE_URL` |
-| `CRYPTO_MASTER_KEY` | `openssl rand -hex 32`. **Never change it**: the tracker keys derive from it |
-| Authelia client secret | Generated by `kit/setup.sh` of homelab-edge in `kit/data/prod/secrets/oidc_client_car_tracking`; the backend reads it from there |
-| `GITHUB_REPO` | `owner/name` of the repository with the releases (e.g. `myname/car-tracking`) |
-| `GITHUB_TOKEN` | Optional: *Settings → Developer settings → Fine-grained tokens*, access *Public repositories (read-only)*, no extra permissions; with a private repository *Contents: read* on that repository |
+Keep `secrets/crypto_master_key` in a password manager **off the server** too. The folder
+`secrets/` also goes in the encrypted copy off the server of homelab-edge (field `backup` of
+`edge/service.toml`).
 
 The GitHub pipeline secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) don't go in `.env`: see
@@ -91,48 +123,45 @@ car-tracking: `/srv/homelab-edge` and `/srv/car-tracking/workspace/car-tracking`
    `python3 database/database.py setup` (database `car_tracking`, see [Database](#database)).
    When homelab-edge is already there for other services, add `CAR_TRACKING_HOST` and run the
    two commands again.
-2. In the `.env` of car-tracking: `AUTH_HOST` and `USERS_HOST` as in homelab-edge and
-   `POSTGRES_PASSWORD` with the password generated by homelab-edge.
+2. In the `.env` of car-tracking `AUTH_HOST` and `USERS_HOST` as in homelab-edge; the files of
+   [Secrets](#secrets).
 3. Start:
 
     ```sh
     docker compose up -d --build
     ```
 
-    The backend joins the external networks `edge` and `homelab-db` and reads the client secret
-    from `<homelab-edge>/kit/data/prod/secrets/oidc_client_car_tracking`.
+    The backend joins the external networks `edge` and `homelab-db` and reads from homelab-edge
+    the client secret (`kit/data/prod/secrets/oidc_client_car_tracking`), the database password
+    (`database/data/secrets/db_car_tracking`) and the state of the backups
+    (`database/backups/car_tracking`).
+
+The backend container is hardened: no Linux capabilities (`cap_drop: ALL`), no privileges to
+gain (`no-new-privileges`), read-only file system but the volume of the tiles and an in-memory
+`/tmp`.
 
 The monitoring of homelab-edge checks the backend's `/healthz` every minute (field `health` of
 `edge/service.toml`, `python3 monitoring/monitor.py setup` of homelab-edge): when it doesn't
 answer it emails the members of `car-tracking-admin` in lldap. It also emails when a container
-of the project is unhealthy, for example the `backup` service with the last dump older than 26
-hours.
+of the project is unhealthy or keeps restarting, and when the nightly backup or the integrity
+check of the database fail ([Backup](backup.md)).
 
 ### Database
 
-Backend and backups use a **dedicated account** (`POSTGRES_USER`, default `car_tracking`):
+The backend uses a **dedicated account** (`POSTGRES_USER`, default `car_tracking`):
 owner of the `POSTGRES_DB` database only, not a superuser, and no other account of the server
 can open that database. No car-tracking service uses the superuser.
 
 Database and account are created by homelab-edge in its shared PostgreSQL (`timescaledb-ha`),
 which also hosts Travel Planner with its own account. In homelab-edge `databases.toml` declares
 `car_tracking` with the extensions `timescaledb`, `citext` and `pg_stat_statements` (the backend
-can reset its statistics for the [slow queries](logs.md)) and `recreate = true`: so
-[restore and weekly test](backup.md) recreate the database without a superuser.
+can reset its statistics for the [slow queries](logs.md)) and `service = "car-tracking"` (the
+alerts of the [backup](backup.md) go to the administrators of car-tracking too).
 `python3 database/database.py setup` prepares it and the password is in
-`database/data/secrets/db_car_tracking`.
+`database/data/secrets/db_car_tracking`, mounted in the backend as a file.
 
-TimescaleDB dumps load only with the same version of the extension: the image of the `backup`
-service (`timescale/timescaledb:2.32.2-pg17`), the CI and the tests use the same version as the
-database of homelab-edge (`timescaledb-ha:pg17.12-ts2.32.2`).
-
-### Updating from the version with the kit
-
-Up to the version with the kit in `edge/` car-tracking could start login, database, Watchtower
-and the `offsite` copy by itself; now they always come from homelab-edge. On a server already
-behind homelab-edge (`EDGE_EXTERNAL=true`, `DATABASE_EXTERNAL=true`): `git pull` (or the new
-image), then remove from `.env` the variables no longer in `.env.example` (`COMPOSE_PROFILES`,
-`EDGE_*`, `DATABASE_EXTERNAL`…) and `docker compose up -d`.
+The CI and the tests use the same TimescaleDB version as the database of homelab-edge
+(`timescaledb-ha:pg17.12-ts2.32.2`, extension 2.32.2).
 
 ### After the start
 

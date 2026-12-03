@@ -9,7 +9,6 @@ import 'screens/auth.dart';
 import 'screens/dashboards/dashboards_screen.dart';
 import 'screens/device/device_screen.dart';
 import 'screens/device/costs_screen.dart';
-import 'screens/device/extra_screen.dart';
 import 'screens/device/maintenance_screen.dart';
 import 'screens/device/refuels_screen.dart';
 import 'screens/device/trends_screen.dart';
@@ -103,10 +102,6 @@ GoRouter buildRouter(Session session) {
                     GoRoute(
                       path: 'refuels',
                       builder: (context, state) => RefuelsScreen(deviceId: int.parse(state.pathParameters['id']!)),
-                    ),
-                    GoRoute(
-                      path: 'extra',
-                      builder: (context, state) => ExtraScreen(deviceId: int.parse(state.pathParameters['id']!)),
                     ),
                   ],
                 ),

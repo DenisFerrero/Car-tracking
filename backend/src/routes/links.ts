@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Context } from "../context.ts";
 import { hashToken, randomToken } from "../auth/secrets.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
+import { requireRecentLogin } from "../http/session.ts";
 import { requireDevice } from "../services/access.ts";
 import { deviceName } from "../services/notifier.ts";
 import { idParams } from "./devices.ts";
@@ -43,6 +44,7 @@ export function registerLinkRoutes (app: FastifyInstance, ctx: Context): void {
 		const { id } = parse(idParams, request.params);
 		const body = parse(newLink, request.body);
 		await requireDevice(sql, request.auth!.user, id, "owner");
+		requireRecentLogin(request);
 		const token = randomToken();
 		const [row] = await sql<{ id: number; expiresAt: Date }[]>`
 			INSERT INTO live_links (device_id, user_id, token_hash, label, expires_at)

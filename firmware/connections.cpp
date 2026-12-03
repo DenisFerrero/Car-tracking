@@ -226,10 +226,10 @@ void printVariables() {
                 ALARM_ARM_DELAY_SEC, ALARM_COOLDOWN_SEC, TILT_THRESHOLD_DEG);
   Serial.printf("Adaptive sampling %s (%dm, max %ds), environment every %ds\n", ADAPTIVE_SAMPLING ? "on" : "off",
                 ADAPTIVE_TOLERANCE_METERS, ADAPTIVE_MAX_INTERVAL_SEC, ENVIRONMENT_INTERVAL_SEC);
-  Serial.printf("GNSS: %s, vehicle voltage %s, power good %s, cell location %s, owner tag %d\n",
+  Serial.printf("GNSS: %s, vehicle voltage %s, power good %s, cell location %s\n",
                 GNSS_SOURCE == GNSS_SOURCE_MODEM ? "modem" : "external",
                 VEHICLE_VOLTAGE_SENSE ? "on" : "off", POWER_GOOD_SENSE ? "on" : "off",
-                CELL_LOCATION ? "on" : "off", OWNER_TAG);
+                CELL_LOCATION ? "on" : "off");
   Serial.println();
 #endif
 }

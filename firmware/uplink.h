@@ -37,13 +37,4 @@ void uplinkOnFrame(const uint8_t *data, size_t length);
 // Sends points in as few frames as possible, returns how many were sent
 size_t uplinkSend(const proto::Point *points, size_t count);
 
-// Longest JSON of the extra data (one frame)
-const size_t EXTRA_MAX_SIZE = 400;
-// Extra data of the vehicle: a JSON object, e.g. read from another board on a serial line
-// (the reading is not part of this firmware). The server stores it as it comes, new fields
-// need no change here. Sent with the time of this call as soon as the connection is ready;
-// at most EXTRA_QUEUE readings wait in RAM (the oldest is dropped, lost on deep sleep).
-// False when the text is empty or too long.
-bool uplinkQueueExtra(const char *json);
-
 #endif

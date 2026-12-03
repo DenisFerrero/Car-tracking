@@ -1,4 +1,5 @@
 import { WebSocket } from "ws";
+import { readSecretFiles } from "../src/config.ts";
 import { DeviceSecrets } from "../src/crypto/device.ts";
 import { COMMAND, DIRECTION_DOWNLINK, RESULT, STATUS, TYPE, decodeAck, decodeCommand, decryptFrame, encodeCommandResult,
 	encodeHello, encodeTelemetry, parseFrame } from "../src/protocol/protocol.ts";
@@ -18,7 +19,7 @@ const BATCH_SIZE = 6;
 const SAMPLE_SECONDS = 10;
 const POINTS = 60;
 
-const masterKey = process.env.CRYPTO_MASTER_KEY ?? "";
+const masterKey = readSecretFiles(process.env).CRYPTO_MASTER_KEY ?? "";
 if (masterKey.length < 32) {
 	console.error("CRYPTO_MASTER_KEY is not set");
 	process.exit(1);

@@ -154,6 +154,9 @@
 #ifndef CELL_FALLBACK_INTERVAL_SEC
   #define CELL_FALLBACK_INTERVAL_SEC 60
 #endif
+#ifndef CELL_WITH_FIX_INTERVAL_SEC
+  #define CELL_WITH_FIX_INTERVAL_SEC 1800
+#endif
 
 #ifndef PIN_IGNITION_SENSE
   #define PIN_IGNITION_SENSE BOARD_PIN_IGNITION
@@ -197,22 +200,6 @@
 #endif
 #ifndef TILT_CHECK_INTERVAL_SEC
   #define TILT_CHECK_INTERVAL_SEC 900
-#endif
-
-#ifndef OWNER_TAG
-  #define OWNER_TAG 0
-#endif
-#if OWNER_TAG != 0 && OWNER_TAG != 1 && OWNER_TAG != 2
-  #error "Invalid OWNER_TAG: 0 off, 1 fixed address, 2 rolling code beacon"
-#endif
-#ifndef OWNER_TAG_SCAN_MS
-  #define OWNER_TAG_SCAN_MS 4000
-#endif
-#if OWNER_TAG == 1 && !defined(OWNER_TAG_ADDRESS)
-  #error "Missing OWNER_TAG_ADDRESS in secrets.h, e.g. \"c3:12:ab:45:67:89\""
-#endif
-#if OWNER_TAG == 2 && !defined(OWNER_TAG_KEY)
-  #error "Missing OWNER_TAG_KEY in secrets.h: 64 hex characters, the same of the beacon"
 #endif
 
 #ifndef VEHICLE_VOLTAGE_SENSE

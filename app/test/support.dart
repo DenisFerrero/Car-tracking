@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:car_tracking/app.dart';
 import 'package:car_tracking/core/api.dart';
+import 'package:car_tracking/core/app_lock.dart';
 import 'package:car_tracking/core/live.dart';
 import 'package:car_tracking/core/login_browser.dart';
 import 'package:car_tracking/core/phone_tracker.dart';
@@ -420,7 +421,7 @@ Future<void> initFormats() async {
 /// The whole app on a fake backend
 class TestApp {
   TestApp(this.backend,
-      {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token, FakeLoginBrowser? browser})
+      {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token, FakeLoginBrowser? browser, this.lock})
       : store = MemoryTokenStore(token),
         browser = browser ?? FakeLoginBrowser() {
     api = ApiClient(web ? 'https://tracking.test' : server, token, client: backend.client, store: store, web: web);
@@ -437,6 +438,9 @@ class TestApp {
   final FakeBackend backend;
   final MemoryTokenStore store;
   final FakeLoginBrowser browser;
+
+  /// Lock of the Android app, loaded by [start]
+  final AppLock? lock;
   final sockets = <FakeSocket>[];
   late final ApiClient api;
   late final LiveChannel live;
@@ -466,6 +470,8 @@ class TestApp {
     // Clipboard of the platform
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
     await session.load();
+    await lock?.load();
+    if (lock != null) addTearDown(lock!.dispose);
     await tester.pumpWidget(ProviderScope(
       retry: retryNetwork,
       overrides: [
@@ -473,6 +479,7 @@ class TestApp {
         liveProvider.overrideWithValue(live),
         sessionProvider.overrideWithValue(session),
         phoneTrackerProvider.overrideWithValue(phone),
+        appLockProvider.overrideWithValue(lock),
         fileSaverProvider.overrideWithValue((name, mimeType, bytes) async => saved.add((name: name, mimeType: mimeType, bytes: bytes))),
         appBuildProvider.overrideWithValue(appBuild),
         urlOpenerProvider.overrideWithValue((uri) async {
@@ -480,7 +487,7 @@ class TestApp {
           return canOpen;
         }),
       ],
-      child: CarTrackingApp(session: session),
+      child: CarTrackingApp(session: session, lock: lock),
     ));
     await settle(tester);
   }

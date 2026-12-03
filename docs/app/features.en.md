@@ -13,8 +13,9 @@ their number: a tap zooms in, or lists the ones at the same spot.
 - **Live**: realtime position (for the owner of a tracker it turns on live mode for 10
   minutes, renewed while the screen is open), trail of the last 2 hours, signal, satellites,
   battery, temperature; commands *Live 30 min*, *Locate*, *Pause anti-theft* (trackers only).
-  **Walk there** opens Google Maps (app or browser) with the walking route to the car or the
-  friend.
+  **Walk there** opens the maps app of the phone (`geo:` link, e.g. OsmAnd or Organic Maps,
+  which works out the route) on the position of the car or the friend; on the web, or when no
+  app opens the link, the walking directions of OpenStreetMap in the browser. No Google services.
 - **History**: route of the period colored by speed, **LTE signal** or **satellites**, dashed
   gaps, events, slider to replay the points.
 - **Analysis**: km, driving time, trips; for trackers also speed, signal, satellites,
@@ -143,17 +144,22 @@ With *Settings → Suggest the parking at ignition off* (trackers) a notificatio
 suggests setting it, at most once every 10 minutes and not while one is active. If the backend
 was down at the end and more than 60 minutes have passed, the notice doesn't arrive late.
 
-## Extra data (trackers)
-
-Fields read by the tracker from another board of the vehicle (`EXTRA` frame, see the
-[protocol](../reference/protocol.md#extra-data-extra)), shown as they arrive: latest value of
-every field and readings with date and time, no charts.
-
 ## Your data
 
 *Export my data* downloads a JSON with profile, sign-ins, friends, devices with positions,
-areas, notifications, costs, refuels, parkings, temporary links and extra data. *Delete account* deletes phones, vehicles,
+areas, notifications, costs, refuels, parkings and temporary links. *Delete account* deletes phones, vehicles,
 positions, shares, friends, areas and notifications; trackers become free again and can be
-paired again with the code on their label. It needs a login of the last 15 minutes (otherwise
-the app asks to log in again at Authelia). The lldap user stays: the administrator of the user
+paired again with the code on their label. The lldap user stays: the administrator of the user
 management deletes it, or removes it from the group.
+
+## Recent login and new logins
+
+Sensitive operations need a login of the last 15 minutes: pausing the anti-theft, removing a
+tracker, phone or vehicle, a new share, a new temporary link, deleting the account. With an
+older login the app asks to log in again at Authelia: in the Android app the operation goes on
+by itself when back; on the web the page goes through Authelia and the operation has to be
+repeated when back.
+
+Every new login to the account sends the notification **New login**, with browser or phone
+(web or app) and time: if it wasn't you, tapping it opens *Account*, where you end the session
+in *Active sessions* (and change the password at Authelia).

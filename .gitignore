@@ -1,10 +1,7 @@
-# Daily dumps of the service "backup"
-volumes
-
-# Secrets: templates in .env.example and the secrets.example.h files
+# Secrets: templates in .env.example and the secrets.example.h files; files of the server
 .env
+secrets/
 firmware/secrets.h
-hardware/owner-beacon/secrets.h
 
 # Build outputs and dependencies
 node_modules/

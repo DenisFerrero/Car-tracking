@@ -5,7 +5,7 @@
  *
  * Frame:
  *   u8      header       (VERSION << 4) | type
- *   ...     device ref   HELLO: IMEI as u64 LE, TELEMETRY / COMMAND_RESULT / UPDATE_CHECK / EXTRA: device id varint,
+ *   ...     device ref   HELLO: IMEI as u64 LE, TELEMETRY / COMMAND_RESULT / UPDATE_CHECK: device id varint,
  *                        ACK / COMMAND: nothing (the connection identifies the device)
  *   u32 LE  counter      never repeated with the same key (persisted by the device)
  *   u32 LE  timestamp    unix seconds (TELEMETRY: timestamp of the first point)
@@ -31,6 +31,13 @@
  *   varint  mcc, mnc     serving cell, absolute  (EXT_CELL)
  *   varint  area, cell   TAC/LAC and cell id
  *   -       stale        position of the last fix, the GNSS has no fix now (EXT_STALE)
+ *   varint  count        optional fields (EXT_FIELDS), then for each one:
+ *     varint  id         FIELD_*, never reused
+ *     varint  length     bytes of the value (at most FIELD_MAX_LENGTH)
+ *     ...     value      its format depends on the id
+ * New data of the trackers goes in the optional fields: a server that doesn't know an id
+ * skips its value, so a tracker updated before the server loses nothing. The flags above
+ * are fixed: an unknown one has no length and stops the decoding of the frame.
  *
  * HELLO plaintext: manufacturer, model, revision, firmware as u8 length + bytes
  * ACK plaintext:   device id varint
@@ -47,6 +54,11 @@
  * Firmware update over the air, on the same connection:
  *   FW_OFFER (server -> tracker, sealed like a COMMAND, downlink counter): u32 size,
  *            32 B SHA-256 of the image, u8 length + version
+ *   FW_OFFER_SIGNED: the same, then u8 length + ECDSA P-256 signature (DER) of the
+ *            SHA-256, made by the release pipeline with the key of the official images.
+ *            Sent with a FW_OFFER for the same image: the firmware with the public key
+ *            (FIRMWARE_SIGNING_KEY) takes only the signed one and checks it, the older
+ *            versions ignore the unknown type and take the FW_OFFER
  *   FW_REQUEST (tracker -> server, plain): u8 header, u32 offset, u16 length (a window)
  *   FW_CHUNK (server -> tracker, plain): u8 header, u32 offset, data (FW_CHUNK_SIZE at most)
  *   FW_RESULT (tracker -> server, plain): u8 header, u8 FW_STATUS
@@ -57,15 +69,14 @@
  *            AUTO_UPDATE: the server answers with a FW_OFFER of the newest image of the
  *            variant, if the owner allows the automatic updates
  *
- * EXTRA plaintext (tracker -> server): a JSON object in UTF-8, data of the vehicle read by
- * the tracker from another board; timestamp = time of the reading. The server stores it
- * as it is (no processing), new fields need no change of the protocol.
+ * Type 11 was EXTRA (JSON of another board), removed: data of the vehicle go in the optional
+ * fields of the points. Never reuse it.
  */
 import { DIRECTION_DOWNLINK, DIRECTION_UPLINK, TAG_LENGTH, buildNonce, open, seal } from "../crypto/device.ts";
 
 export const VERSION = 2;
 
-export const TYPE = { HELLO: 1, TELEMETRY: 2, ACK: 3, COMMAND: 4, COMMAND_RESULT: 5, FW_OFFER: 6, FW_REQUEST: 7, FW_CHUNK: 8, FW_RESULT: 9, UPDATE_CHECK: 10, EXTRA: 11 } as const;
+export const TYPE = { HELLO: 1, TELEMETRY: 2, ACK: 3, COMMAND: 4, COMMAND_RESULT: 5, FW_OFFER: 6, FW_REQUEST: 7, FW_CHUNK: 8, FW_RESULT: 9, UPDATE_CHECK: 10, FW_OFFER_SIGNED: 12 } as const;
 
 /** Data of a FW_CHUNK, and largest window of a FW_REQUEST */
 export const FW_CHUNK_SIZE = 1024;
@@ -96,7 +107,12 @@ const EXT_VOLTAGE = 0x02;
 const EXT_EVENTS = 0x04;
 const EXT_CELL = 0x08;
 const EXT_STALE = 0x10;
-const EXT_KNOWN = EXT_SIGNAL | EXT_VOLTAGE | EXT_EVENTS | EXT_CELL | EXT_STALE;
+const EXT_FIELDS = 0x20;
+const EXT_KNOWN = EXT_SIGNAL | EXT_VOLTAGE | EXT_EVENTS | EXT_CELL | EXT_STALE | EXT_FIELDS;
+
+/** Optional fields of a point: none yet, the ids are assigned when a value is added */
+export const FIELD_MAX_COUNT = 16;
+export const FIELD_MAX_LENGTH = 64;
 
 const COORDINATE_SCALE = 1e5;
 const PRESSURE_SCALE = 10;
@@ -129,6 +145,8 @@ export interface Point {
 	cell: Cell | null;
 	stale: boolean;
 	status: number;
+	/** Optional fields by id, as they arrive (the known ones are read by the services) */
+	fields?: Map<number, Buffer>;
 }
 
 export interface DeviceInfo {
@@ -285,9 +303,9 @@ export function parseFrame (buffer: Buffer): Frame {
 	let deviceId: number | undefined;
 	if (type === TYPE.HELLO) {
 		imei = reader.u64().toString().padStart(15, "0");
-	} else if (type === TYPE.TELEMETRY || type === TYPE.COMMAND_RESULT || type === TYPE.UPDATE_CHECK || type === TYPE.EXTRA) {
+	} else if (type === TYPE.TELEMETRY || type === TYPE.COMMAND_RESULT || type === TYPE.UPDATE_CHECK) {
 		deviceId = reader.varint();
-	} else if (type !== TYPE.ACK && type !== TYPE.COMMAND && type !== TYPE.FW_OFFER) {
+	} else if (type !== TYPE.ACK && type !== TYPE.COMMAND && type !== TYPE.FW_OFFER && type !== TYPE.FW_OFFER_SIGNED) {
 		throw new ProtocolError(`Unknown frame type ${type}`);
 	}
 
@@ -395,10 +413,24 @@ export function decodeTelemetry (plaintext: Buffer, baseTimestamp: number): Poin
 			if (ext & EXT_EVENTS) point.events = reader.u8();
 			if (ext & EXT_CELL) point.cell = { mcc: reader.varint(), mnc: reader.varint(), area: reader.varint(), id: reader.varint() };
 			point.stale = (ext & EXT_STALE) !== 0;
+			if (ext & EXT_FIELDS) point.fields = readFields(reader);
 		}
 		points.push(point);
 	}
 	return points;
+}
+
+function readFields (reader: Reader): Map<number, Buffer> {
+	const count = reader.varint();
+	if (count > FIELD_MAX_COUNT) throw new ProtocolError(`Too many optional fields ${count}`);
+	const fields = new Map<number, Buffer>();
+	for (let i = 0; i < count; i++) {
+		const id = reader.varint();
+		const length = reader.varint();
+		if (length > FIELD_MAX_LENGTH) throw new ProtocolError(`Optional field ${id} too long`);
+		fields.set(id, reader.bytes(length));
+	}
+	return fields;
 }
 
 /** Used by tests and simulator, the firmware has its own implementation */
@@ -419,6 +451,7 @@ export function encodeTelemetry (key: Buffer, deviceId: number, counter: number,
 		if (point.events) ext |= EXT_EVENTS;
 		if (point.cell) ext |= EXT_CELL;
 		if (point.stale) ext |= EXT_STALE;
+		if (point.fields?.size) ext |= EXT_FIELDS;
 
 		let flags = point.status & FLAG_STATUS_MASK;
 		if (point.altitude != null) flags |= FLAG_ALTITUDE;
@@ -471,6 +504,14 @@ export function encodeTelemetry (key: Buffer, deviceId: number, counter: number,
 				body.varint(point.cell.mnc);
 				body.varint(point.cell.area);
 				body.varint(point.cell.id);
+			}
+			if (point.fields?.size) {
+				body.varint(point.fields.size);
+				for (const [id, value] of point.fields) {
+					body.varint(id);
+					body.varint(value.length);
+					body.bytes(value);
+				}
 			}
 		}
 	}
@@ -540,40 +581,37 @@ export function encodeUpdateCheck (key: Buffer, deviceId: number, counter: numbe
 	return sealFrame(key, header, counter, timestamp, Buffer.alloc(0), DIRECTION_UPLINK);
 }
 
-/** Used by tests and simulator, the firmware has its own implementation */
-export function encodeExtra (key: Buffer, deviceId: number, counter: number, timestamp: number, json: string): Buffer {
-	const header = headerOf(TYPE.EXTRA);
-	header.varint(deviceId);
-	return sealFrame(key, header, counter, timestamp, Buffer.from(json, "utf8"), DIRECTION_UPLINK);
-}
-
-/** The JSON text of an EXTRA frame, parsed: anything but valid UTF-8 JSON is an error */
-export function decodeExtra (plaintext: Buffer): unknown {
-	try {
-		return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext));
-	} catch {
-		throw new ProtocolError("Invalid extra data");
-	}
-}
-
 export interface FirmwareOffer {
 	size: number;
 	sha256: Buffer;
 	version: string;
+	/** ECDSA signature (DER) of the SHA-256: FW_OFFER_SIGNED, without it FW_OFFER */
+	signature?: Buffer;
 }
+
+/** A DER ECDSA P-256 signature is at most 72 bytes */
+export const MAX_SIGNATURE_SIZE = 72;
 
 export function encodeFirmwareOffer (key: Buffer, counter: number, timestamp: number, offer: FirmwareOffer): Buffer {
 	const body = new Writer();
 	body.u32(offer.size);
 	body.bytes(offer.sha256);
 	body.string(offer.version);
-	return sealFrame(key, headerOf(TYPE.FW_OFFER), counter, timestamp, body.toBuffer(), DIRECTION_DOWNLINK);
+	if (offer.signature) {
+		if (offer.signature.length > MAX_SIGNATURE_SIZE) throw new ProtocolError("Invalid firmware signature");
+		body.u8(offer.signature.length);
+		body.bytes(offer.signature);
+	}
+	const type = offer.signature ? TYPE.FW_OFFER_SIGNED : TYPE.FW_OFFER;
+	return sealFrame(key, headerOf(type), counter, timestamp, body.toBuffer(), DIRECTION_DOWNLINK);
 }
 
 /** Used by tests and simulator, the firmware has its own implementation */
-export function decodeFirmwareOffer (plaintext: Buffer): FirmwareOffer {
+export function decodeFirmwareOffer (plaintext: Buffer, signed = false): FirmwareOffer {
 	const reader = new Reader(plaintext);
-	return { size: reader.u32(), sha256: reader.bytes(32), version: reader.string() };
+	const offer: FirmwareOffer = { size: reader.u32(), sha256: reader.bytes(32), version: reader.string() };
+	if (signed) offer.signature = reader.bytes(reader.u8());
+	return offer;
 }
 
 /** Type of a plain frame (FW_REQUEST, FW_RESULT), null for the sealed ones */

@@ -45,7 +45,7 @@ proprietario quando condivide da lì.
 | Antifurto, allarmi di movimento e sollevamento, alimentazione staccata | ✗ (il telefono non resta in auto) | ✓ |
 | Comandi (Live, Localizza, Pausa antifurto) | ✗ | ✓ |
 | Segnale, satelliti, tensione della batteria, copertura, dati SIM | ✗ | ✓ |
-| Aggiornamenti del firmware, dati aggiuntivi | ✗ | ✓ |
+| Aggiornamenti del firmware | ✗ | ✓ |
 
 - Un veicolo non è mai «non raggiungibile»: senza telefono a bordo è semplicemente fermo.
 - I viaggi si dividono come per i telefoni: una sosta oltre 5 minuti chiude il viaggio.

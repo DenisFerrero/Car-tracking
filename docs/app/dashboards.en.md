@@ -84,7 +84,6 @@ The **preview** at the bottom shows the real values right away.
 | Costs | kWh charged, price paid per kWh, real consumption in kWh (from the charges of the electric ones) | trackers and vehicles | 3 years |
 | Tracker data | moving speed, altitude | all | 93 days |
 | Tracker data | LTE signal, satellites, voltage, temperature, pressure | trackers | 93 days |
-| Tracker data | a numeric field of the **extra data** (e.g. `rpm`) | trackers | 93 days |
 | Current state | odometer, deadlines | vehicles | — |
 | Current state | position and state | all, shared ones too | — |
 

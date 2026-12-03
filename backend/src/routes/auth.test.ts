@@ -10,6 +10,7 @@ import type { FakeUser } from "../test/oidc-provider.ts";
 const anna: FakeUser = { sub: "anna", email: "Anna@Example.com", name: "Anna Rossi", groups: ["car-tracking"] };
 const root: FakeUser = { sub: "root", email: "root@example.com", name: "Root", groups: ["car-tracking", "car-tracking-admin"] };
 const guest: FakeUser = { sub: "guest", email: "guest@example.com", groups: ["immich"] };
+const nina: FakeUser = { sub: "nina", email: "nina@example.com", name: "Nina", groups: ["car-tracking"] };
 
 describe("login with OpenID Connect", { skip: SKIP }, () => {
 	let h: Harness;
@@ -267,6 +268,29 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.equal((await h.api("GET", "/api/devices", { token: pending })).status, 401);
 	});
 
+	test("new login: notified while other sessions are open, not when a session logs in again", async () => {
+		const first = await h.oidcSession(provider, nina);
+		const notifications = async (token: string) => (await h.api("GET", "/api/notifications", { token })).body.notifications
+			.filter((item: { kind: string }) => item.kind === "new_login");
+		assert.equal((await notifications(first)).length, 0);
+
+		const agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
+		const other = await h.oidcLogin(provider, nina);
+		const second = await h.api("POST", "/api/auth/oidc/exchange", {
+			headers: { "user-agent": agent }, body: { code: other.code, verifier: other.verifier, client: "app" }
+		});
+		const [notice] = await notifications(first);
+		assert.deepEqual([notice.data.client, notice.data.agent, notice.deviceId], ["app", "Firefox, Windows", null]);
+
+		// Confirmation of a sensitive action: the new session replaces the one that asked
+		const fresh = await h.oidcLogin(provider, nina, { fresh: true });
+		const replaced = await h.api("POST", "/api/auth/oidc/exchange", { token: first, body: { code: fresh.code, verifier: fresh.verifier, client: "app" } });
+		assert.equal(replaced.status, 200);
+		assert.equal((await h.api("GET", "/api/account", { token: first })).status, 401);
+		assert.equal((await notifications(replaced.body.token)).length, 1);
+		assert.equal((await h.api("GET", "/api/account", { token: second.body.token })).body.sessions.length, 2);
+	});
+
 	test("account: profile, provider settings, sessions", async () => {
 		const user: User = await h.onboard("account@example.com", "Account");
 		const other = await h.session(user.id);
@@ -314,7 +338,7 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.ok(mario.identityCheckedAt);
 		assert.equal((await h.api("GET", "/api/admin/backup", { token: user.token })).status, 403);
 		assert.deepEqual((await h.api("GET", "/api/admin/backup", { token: admin.token })).body,
-			{ configured: false, lastSuccess: null, stale: true, verify: null, verifyStale: false, latest: null, files: 0, totalBytes: 0 });
+			{ configured: false, lastBackup: null, stale: true, check: null, checkStale: false });
 		// Invites and access resets are gone; the role follows the groups
 		assert.equal((await h.api("POST", "/api/admin/invites", { token: admin.token, body: { email: "x@example.com", name: "X" } })).status, 404);
 		assert.equal((await h.api("PATCH", `/api/admin/users/${user.id}`, { token: admin.token, body: { isAdmin: true } })).status, 400);

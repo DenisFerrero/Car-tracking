@@ -326,6 +326,25 @@ describe("devices, sharing, arrival areas", { skip: !process.env.TEST_DATABASE_U
 		live.close();
 	});
 
+	test("sensitive actions need a recent login at the provider", async () => {
+		const old = await h.session(owner.id, "app", 16 * 60e3);
+		const stepUp = async (method: string, path: string, body?: unknown) => {
+			const response = await h.api(method, path, { token: old, body });
+			assert.deepEqual([response.status, response.body.error], [401, "step_up_required"], `${method} ${path}`);
+		};
+		await stepUp("POST", `/api/devices/${deviceId}/commands`, { type: "antitheft", seconds: 3600 });
+		await stepUp("POST", `/api/devices/${deviceId}/shares`, { userId: viewer.id, expiresAt: null });
+		await stepUp("POST", `/api/devices/${deviceId}/links`, { label: "Officina", hours: 2 });
+		await stepUp("DELETE", `/api/devices/${deviceId}/tracker`);
+		await stepUp("DELETE", `/api/devices/${deviceId}`);
+		// The rest works with any session: resuming the antitheft, locating the car
+		assert.equal((await h.api("POST", `/api/devices/${deviceId}/commands`, { token: old, body: { type: "antitheft", seconds: 0 } })).status, 200);
+		assert.equal((await h.api("POST", `/api/devices/${deviceId}/commands`, { token: old, body: { type: "locate" } })).status, 200);
+		// Who can't do it anyway learns nothing more
+		const strangerOld = await h.session(stranger.id, "app", 16 * 60e3);
+		assert.equal((await h.api("DELETE", `/api/devices/${deviceId}`, { token: strangerOld })).status, 404);
+	});
+
 	test("owner: settings, commands, analysis, offline job, release", async () => {
 		const ownerLive = await h.live(owner.token);
 		assert.equal((await h.api("PATCH", `/api/devices/${deviceId}`, { token: owner.token, body: { name: "Golf", color: "#000000" } })).status, 200);

@@ -81,12 +81,15 @@ delle chiavi, userinfo, errori) e un server finto per le celle. I test dell'app 
 router reale con backend, canale realtime, browser dell'accesso e tile della mappa simulati. Dalla copertura dell'app sono esclusi il codice generato (`lib/l10n`) e quello
 che gira solo su dispositivo o browser (`main.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
 Test incrociato firmware ↔ backend (stesso encoder C++ del firmware, compilato sul
-PC con MSVC o g++, decodificato con il codice TypeScript del backend):
+PC con g++ e mbedtls, pacchetto `libmbedtls-dev`, decodificato con il codice TypeScript del
+backend; su Windows in un container, es. `node:24-bookworm`):
 ```bash
-g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmware/chacha_poly.cpp firmware/owner_code.cpp
+g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmware/chacha_poly.cpp \
+  firmware/signature.cpp -lmbedcrypto
 node firmware/test/cross-check.ts ./protocol_test
-# Campionamento adattivo, parser NMEA e AT+CPSI, codice del portachiavi
-g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp firmware/cell.cpp firmware/owner_code.cpp && ./units_test
+# Campionamento adattivo, parser NMEA e AT+CPSI, firma delle immagini (vettore fatto con openssl)
+g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp firmware/cell.cpp \
+  firmware/signature.cpp -lmbedcrypto && ./units_test
 ```
 Compilazione del firmware con tutte le opzioni attive o con la libreria LilyGO, senza
 modificare `configurations.h` (i file `firmware/test/config_*.h` sovrascrivono le
@@ -168,7 +171,6 @@ Cosa ha trovato e corretto:
   job orario si fermava lì (sessioni e inviti scaduti mai puliti). Ora gli id sono costanti e
   le cancellazioni nei chunk compressi (pulizia, dispositivo rimosso, tracker abbinato a un
   veicolo) tolgono il limite solo nella loro transazione.
-- **Dati aggiuntivi** (`device_extra`) compressi dopo 30 giorni come il traffico.
 
 ## Schermate per il controllo dell'interfaccia
 
