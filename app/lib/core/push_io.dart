@@ -27,7 +27,7 @@ const _storage = FlutterSecureStorage();
 const _optionsKey = 'push.firebase';
 const _keyKey = 'push.key';
 const _languageKey = 'push.language';
-const _icon = '@mipmap/ic_launcher';
+const _icon = 'ic_notification';
 
 PushDevice platformPushDevice() =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? AndroidPushDevice() : NoPushDevice();

@@ -32,8 +32,9 @@ theme:
       toggle:
         icon: material/weather-sunny
         name: Tema chiaro
-  icon:
-    logo: material/car-connected
+  # Logo and favicon drawn by app/tool/app_icon.py, like the icons of the app.
+  logo: assets/images/logo.png
+  favicon: assets/images/favicon.png
   features:
     - navigation.sections
     - navigation.top
