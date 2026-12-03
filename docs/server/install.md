@@ -72,6 +72,8 @@ Il backend li legge da file montati in sola lettura (`*_FILE`), uno per uno:
 | `secrets/crypto_master_key` | Segreto (min 32 caratteri) da cui derivano le chiavi e i codici di abbinamento dei tracker: `openssl rand -hex 32`. **Non cambiarlo mai**: se cambia, i tracker vanno riprogrammati |
 | `secrets/github_token` | Facoltativo (file vuoto = nessuno): *Settings → Developer settings → Fine-grained tokens*, accesso *Public repositories (read-only)*, nessun permesso aggiuntivo; con un repository privato *Contents: read* su quel repository |
 | `secrets/opencellid_token` | Facoltativo (file vuoto = nessuno): token dell'account di [OpenCelliD](opencellid.md) |
+| `secrets/fcm_service_account.json` | Facoltativo (file vuoto = nessuno): chiave dell'account di servizio del progetto Firebase, per le [notifiche push](push.md) sull'app Android |
+| `secrets/google-services.json` | Facoltativo (file vuoto = nessuno): configurazione dell'app Android nel progetto Firebase ([notifiche push](push.md)); non è segreta ma sta con l'altra |
 | Password del database | La genera homelab-edge in `database/data/secrets/db_car_tracking`; il backend la legge da lì |
 | Segreto del client di Authelia | Lo genera `kit/setup.sh` di homelab-edge in `kit/data/prod/secrets/oidc_client_car_tracking`; il backend lo legge da lì |
 
@@ -83,8 +85,12 @@ cartella vuota e il backend non partirebbe.
 install -d -m 700 secrets
 openssl rand -hex 32 > secrets/crypto_master_key
 touch secrets/github_token secrets/opencellid_token
+touch secrets/fcm_service_account.json secrets/google-services.json
 chmod 644 secrets/*
 ```
+
+Aggiornando da una versione precedente, crea i file che mancano (es. quelli delle notifiche
+push) prima di `docker compose up -d`.
 
 Conserva `secrets/crypto_master_key` anche in un gestore di password **fuori dal server**. La
 cartella `secrets/` va anche nella copia cifrata fuori dal server di homelab-edge (campo `backup`

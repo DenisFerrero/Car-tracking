@@ -69,6 +69,12 @@ services:
       FUEL_PRICES_URL: ${FUEL_PRICES_URL-https://sisen.mase.gov.it/dgsaie/api/v1/weekly-prices/report/export?format=CSV&lang=it}
       GITHUB_REPO: ${GITHUB_REPO:-}
       GITHUB_TOKEN_FILE: /run/secrets/github_token
+      # Push notifications on Android (docs/server/push.md): key of the service account and
+      # google-services.json of the Firebase project, empty = only inside the app
+      FCM_SERVICE_ACCOUNT_FILE: /run/secrets/fcm_service_account.json
+      FCM_APP_FILE: /run/secrets/google-services.json
+      # Package of the Android app in the google-services.json (an app built with another applicationId)
+      ANDROID_PACKAGE: ${ANDROID_PACKAGE:-com.cartracking.app}
       # State of the backups of homelab-edge on the administration page
       BACKUP_DIR: /backups
     volumes:
@@ -76,6 +82,8 @@ services:
       - ./secrets/crypto_master_key:/run/secrets/crypto_master_key:ro
       - ./secrets/github_token:/run/secrets/github_token:ro
       - ./secrets/opencellid_token:/run/secrets/opencellid_token:ro
+      - ./secrets/fcm_service_account.json:/run/secrets/fcm_service_account.json:ro
+      - ./secrets/google-services.json:/run/secrets/google-services.json:ro
       # Of homelab-edge (HOMELAB_EDGE_DIR relative to this folder): password of the database,
       # secret of the OpenID Connect client (kit/setup.sh), state of the backups of the database
       - ${HOMELAB_EDGE_DIR:-../../../homelab-edge}/database/data/secrets/db_${POSTGRES_USER:-car_tracking}:/run/secrets/db_password:ro

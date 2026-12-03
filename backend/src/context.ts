@@ -10,6 +10,7 @@ import type { Commands } from "./services/commands.ts";
 import type { Firmware } from "./services/firmware.ts";
 import type { FuelPrices } from "./services/fuel.ts";
 import type { Geofences } from "./services/geofences.ts";
+import type { Push } from "./services/push.ts";
 import type { Notifier } from "./services/notifier.ts";
 import type { PlatformLog } from "./services/platform-log.ts";
 import type { Releases } from "./services/releases.ts";
@@ -26,6 +27,7 @@ export interface Context {
 	commands: Commands;
 	firmware: Firmware;
 	notifier: Notifier;
+	push: Push;
 	geofences: Geofences;
 	fuel: FuelPrices;
 	releases: Releases;

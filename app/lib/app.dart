@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,12 +19,15 @@ void registerFontLicense() => LicenseRegistry.addLicense(() async* {
     });
 
 class CarTrackingApp extends StatefulWidget {
-  const CarTrackingApp({super.key, required this.session, this.lock});
+  const CarTrackingApp({super.key, required this.session, this.lock, this.opened});
 
   final Session session;
 
   /// Lock of the Android app, null on the web
   final AppLock? lock;
+
+  /// Pages of the push notifications tapped
+  final Stream<String>? opened;
 
   @override
   State<CarTrackingApp> createState() => _CarTrackingAppState();
@@ -32,6 +37,20 @@ class _CarTrackingAppState extends State<CarTrackingApp> {
   late final router = buildRouter(widget.session);
   static final _light = buildTheme(Brightness.light);
   static final _dark = buildTheme(Brightness.dark);
+  StreamSubscription<String>? _opened;
+
+  @override
+  void initState() {
+    super.initState();
+    // Before the login the router keeps the page and opens it after
+    _opened = widget.opened?.listen(router.go);
+  }
+
+  @override
+  void dispose() {
+    _opened?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

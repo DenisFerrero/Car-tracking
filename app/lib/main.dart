@@ -11,6 +11,7 @@ import 'core/live.dart';
 import 'core/phone_service.dart';
 import 'core/phone_tracker.dart';
 import 'core/providers.dart';
+import 'core/push.dart';
 import 'core/session.dart';
 import 'l10n/app_localizations.dart';
 
@@ -27,6 +28,8 @@ Future<void> main() async {
   final system = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
   final channel = lookupAppLocalizations(Locale(detectLanguage(Locale(system)))).phoneChannel;
   final phone = PhoneTracker(api, session, ForegroundPhoneService(channelName: channel));
+  // Push notifications: registered after every login and change of language
+  final push = PushNotifications(api, platformPushDevice())..attach(session);
   session.load();
   // Lock of the app (optional, Android only): read before the first frame
   final lock = !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? AppLock(LocalDeviceAuth()) : null;
@@ -41,7 +44,8 @@ Future<void> main() async {
       sessionProvider.overrideWithValue(session),
       phoneTrackerProvider.overrideWithValue(phone),
       appLockProvider.overrideWithValue(lock),
+      pushProvider.overrideWithValue(push),
     ],
-    child: CarTrackingApp(session: session, lock: lock),
+    child: CarTrackingApp(session: session, lock: lock, opened: push.device.opened),
   ));
 }

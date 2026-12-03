@@ -3277,6 +3277,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Lock not changed: the phone needs a screen lock and a passed check';
 
   @override
+  String get pushNotifications => 'Notifications on this device';
+
+  @override
+  String get pushNotificationsHint =>
+      'They arrive also with the app closed; the text travels encrypted';
+
+  @override
+  String get pushRefused =>
+      'Notifications not on: permission denied or service unreachable';
+
+  @override
+  String get pushChannelAlarm => 'Anti-theft alarms';
+
+  @override
+  String get pushChannelAlert => 'Alerts';
+
+  @override
+  String get pushChannelInfo => 'Information';
+
+  @override
   String get appLocked => 'App locked';
 
   @override

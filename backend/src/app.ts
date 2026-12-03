@@ -149,7 +149,9 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		offlineAfterHours: config.OFFLINE_AFTER_HOURS,
 		cellGeolocation: config.CELL_GEOLOCATION_URL !== "" || config.OPENCELLID_TOKEN !== "",
 		// Licence of the positions of the cells (CC BY-SA 4.0): shown with them
-		cellAttribution: config.OPENCELLID_TOKEN ? "OpenCelliD (CC BY-SA 4.0)" : null
+		cellAttribution: config.OPENCELLID_TOKEN ? "OpenCelliD (CC BY-SA 4.0)" : null,
+		// Push notifications: Firebase of the Android app (null = only inside the app), key of Web Push
+		push: ctx.push.config
 	}));
 
 	// Trackers: one binary frame of the protocol per WebSocket message

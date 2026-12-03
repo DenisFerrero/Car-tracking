@@ -115,6 +115,17 @@ class AccountScreen extends ConsumerWidget {
                 onTap: () => context.go('/account/admin'),
               ),
             ],
+            if (ref.watch(pushProvider) case final push? when session.config != null && push.device.supported(session.config!))
+              SwitchListTile(
+                key: const Key('push'),
+                secondary: const Icon(Icons.notifications_active),
+                title: Text(l.pushNotifications),
+                subtitle: Text(l.pushNotificationsHint),
+                value: data['push'] == true,
+                onChanged: (value) => guard(() async {
+                  if (await push.setEnabled(value, session.config!, session.language) != value && context.mounted) showMessage(context, l.pushRefused);
+                }),
+              ),
             _header(context, l.security),
             if (ref.watch(appLockProvider) case final lock?) _AppLockSwitch(lock: lock),
             ListTile(

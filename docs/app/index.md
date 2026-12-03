@@ -26,7 +26,10 @@ Requisiti e note:
   del browser del telefono (password salvate e passkey funzionano lì), che torna all'app con
   `cartracking://auth`. Serve un browser con le Custom Tab (Chrome, Firefox, Edge...).
 - **Notifiche**: arrivano nell'app aperta (sul canale in tempo reale) e restano nell'elenco
-  delle notifiche; niente notifiche push né servizi esterni.
+  delle notifiche. Con le [notifiche push](../server/push.md) arrivano anche con l'app chiusa
+  (Firebase Cloud Messaging, contenuto cifrato per il telefono): si spengono da *Account →
+  Notifiche su questo dispositivo*. Nel browser si accendono dallo stesso interruttore (Web
+  Push).
 - **Blocco dell'app** (facoltativo, *Account → Sicurezza*): all'apertura e dopo 5 minuti in
   background l'app chiede l'impronta (o il volto) oppure il blocco schermo del telefono (PIN,
   sequenza, password). Il controllo lo fa Android: l'app non salva PIN propri. Si attiva solo

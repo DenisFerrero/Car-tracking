@@ -14,7 +14,10 @@ import { Firmware } from "./services/firmware.ts";
 import { FuelPrices } from "./services/fuel.ts";
 import { Geofences } from "./services/geofences.ts";
 import { Hub } from "./services/hub.ts";
+import { Fcm, parseFirebaseApp, parseServiceAccount } from "./services/fcm.ts";
 import { Notifier } from "./services/notifier.ts";
+import { Push } from "./services/push.ts";
+import { WebPush } from "./services/web-push.ts";
 import { capturing, PlatformLog } from "./services/platform-log.ts";
 import { Releases } from "./services/releases.ts";
 import { runParkings } from "./services/parking.ts";
@@ -130,7 +133,14 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 	const commands = new Commands(sql, secrets, of("commands"));
 	const hub = new Hub(sql, of("realtime"), commands);
 	const firmware = new Firmware(sql, secrets, commands, hub, of("firmware"));
-	const notifier = new Notifier(sql, hub);
+	// Android only with both files of Firebase; Web Push always
+	const android = config.FCM_SERVICE_ACCOUNT && config.FCM_APP ? {
+		fcm: new Fcm(parseServiceAccount(config.FCM_SERVICE_ACCOUNT), { token: config.FCM_TOKEN_URL, api: config.FCM_API_URL }),
+		app: parseFirebaseApp(config.FCM_APP, config.ANDROID_PACKAGE)
+	} : null;
+	if (!android && (config.FCM_SERVICE_ACCOUNT || config.FCM_APP)) log.warn("Push on Android off: both FCM_SERVICE_ACCOUNT and FCM_APP are needed");
+	const push = new Push(sql, of("push"), android, new WebPush(config.CRYPTO_MASTER_KEY, config.PUBLIC_URL), config.TIMEZONE);
+	const notifier = new Notifier(sql, hub, push);
 	// Entries recorded so far wait in memory until here
 	const alerts: number[] = [];
 	platformLog.start(sql, async errors => {
@@ -151,6 +161,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		commands,
 		firmware,
 		notifier,
+		push,
 		geofences: new Geofences(sql, notifier, config.TIMEZONE),
 		fuel: new FuelPrices(sql, of("fuel"), config.FUEL_PRICES_URL),
 		releases: new Releases(sql, of("releases"), firmware, notifier, { repo: config.GITHUB_REPO, apiUrl: config.GITHUB_API_URL, token: config.GITHUB_TOKEN }),
@@ -167,7 +178,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 
 	const app = await buildApp(ctx, gateway);
 	const address = await app.listen({ host: config.HOST, port: config.PORT });
-	log.info({ publicUrl: config.PUBLIC_URL }, "Car tracking backend ready");
+	log.info({ publicUrl: config.PUBLIC_URL, androidPush: android !== null }, "Car tracking backend ready");
 
 	const jobsLog = of("jobs");
 	const jobs = [

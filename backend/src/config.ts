@@ -118,7 +118,19 @@ const schema = z.object({
 	// from its latest release. Empty = disabled. Optional token for the API rate limit
 	GITHUB_REPO: z.string().regex(/^$|^[\w.-]+\/[\w.-]+$/, "owner/name").default(""),
 	GITHUB_TOKEN: z.string().default(""),
-	GITHUB_API_URL: z.string().url().default("https://api.github.com")
+	GITHUB_API_URL: z.string().url().default("https://api.github.com"),
+
+	// Push notifications on Android (Firebase Cloud Messaging, docs/server/push.md): the key of
+	// the service account of the Firebase project (secret) and the google-services.json of the
+	// Android app, both as files. Without them notifications on Android only inside the app;
+	// the browsers use Web Push, always available.
+	FCM_SERVICE_ACCOUNT: z.string().default(""),
+	FCM_APP: z.string().default(""),
+	// Package of the Android app in the google-services.json
+	ANDROID_PACKAGE: z.string().default("com.cartracking.app"),
+	// Google endpoints, replaced only by the tests
+	FCM_TOKEN_URL: z.string().url().default("https://oauth2.googleapis.com/token"),
+	FCM_API_URL: z.string().url().default("https://fcm.googleapis.com")
 });
 
 export type Config = z.infer<typeof schema>;
@@ -132,7 +144,7 @@ function production (config: Config, context: z.RefinementCtx): void {
 }
 
 /** Secrets that can come from a file: NAME_FILE (path) instead of NAME */
-const SECRET_FILES = ["CRYPTO_MASTER_KEY", "DATABASE_PASSWORD", "GITHUB_TOKEN", "OPENCELLID_TOKEN"] as const;
+const SECRET_FILES = ["CRYPTO_MASTER_KEY", "DATABASE_PASSWORD", "GITHUB_TOKEN", "OPENCELLID_TOKEN", "FCM_SERVICE_ACCOUNT", "FCM_APP"] as const;
 /** Without these the platform doesn't start; the others are optional, their file may be missing */
 const REQUIRED_FILES = new Set<string>(["CRYPTO_MASTER_KEY", "DATABASE_PASSWORD"]);
 

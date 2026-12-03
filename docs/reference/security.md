@@ -41,6 +41,11 @@
 - **Nuovo accesso**: ogni accesso mentre l'utente ha altre sessioni aperte gli manda una
   notifica (browser e sistema, web o app): un accesso che non è suo si vede subito e si chiude
   da **Account → Sessioni**.
+- **Notifiche push**: il testo è cifrato dal server per il singolo telefono (AES-256-GCM, chiave
+  generata dall'app) o browser (Web Push, RFC 8291): Google e i servizi push dei browser vedono
+  solo che arriva un messaggio. Iscrizioni web accettate solo verso i servizi push noti,
+  legate alla sessione (si chiudono con lei), indirizzi mai nei log. Vedi
+  [Notifiche push](../server/push.md).
 - **Link temporanei alla posizione**: token di 32 byte casuali, nel database solo l'hash;
   durata 1-24 ore, al massimo 5 attivi per dispositivo, revocabili. La pagina pubblica legge
   solo nome, colore, tipo e ultima posizione (niente storico, IMEI o account) con un rate

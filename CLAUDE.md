@@ -12,7 +12,9 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
   issues or vulnerabilities, transitive ones included (`overrides`, `dependency_overrides`).
   GitHub Actions pinned by commit SHA with the version in a comment.
 - Everything **open source and free of charge**: no paid services or licenses (maps on
-  OpenStreetMap via flutter_map, no Google Maps keys).
+  OpenStreetMap via flutter_map, no Google Maps keys). One exception, chosen by the
+  maintainer: **Firebase Cloud Messaging** for the push notifications of the Android app
+  (free; `firebase_core`/`firebase_messaging` and Google Play services on the phone).
 - **No public sign-up**: users are added only by the administrator.
 - **SIM budget**: 200 MB/month at most; measure the bytes on the wire for any firmware or
   protocol change.
@@ -52,6 +54,17 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
   with slow requests and slow queries. Report failures through the logger, never with
   personal data (bodies, query strings, IPs, emails, tokens): the fields `ip`, `email`,
   `token`… are dropped, but keep messages and fields free of them.
+
+## Push notifications
+
+- Android through FCM (HTTP v1, `src/services/fcm.ts`, data messages only), browsers through
+  standard Web Push (`src/services/web-push.ts`, VAPID key derived from `CRYPTO_MASTER_KEY`):
+  no Firebase JS SDK, no ntfy/UnifiedPush, no foreground services for notifications.
+- The server writes the text in the language of the device and **encrypts it per device**
+  (AES-256-GCM with the key of the app, RFC 8291 in the browser): Google never sees content.
+  One target per session (`push_targets`), never the address of a device in the logs.
+- The APK stays generic: Firebase starts from the options of `/api/config` (no
+  `google-services.json` in the build). Docs: `docs/server/push.md`.
 
 ## App (`app/`)
 

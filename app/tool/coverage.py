@@ -20,6 +20,7 @@ EXCLUDED = [
     r"^lib/core/open_url\.dart$",
     r"^lib/core/device_auth\.dart$",
     r"^lib/core/login_browser_(io|web)\.dart$",
+    r"^lib/core/push_(io|web)\.dart$",
 ]
 
 here = os.path.dirname(os.path.abspath(__file__))

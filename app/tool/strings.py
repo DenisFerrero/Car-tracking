@@ -949,6 +949,12 @@ S = {
   "appLockHint": ("Impronta o blocco schermo del telefono all'apertura e dopo {minutes} minuti in background", "Fingerprint or screen lock of the phone at the start and after {minutes} minutes in the background"),
   "appLockReason": ("Sblocca l'app", "Unlock the app"),
   "appLockUnavailable": ("Blocco non cambiato: serve un blocco schermo sul telefono e la verifica riuscita", "Lock not changed: the phone needs a screen lock and a passed check"),
+  "pushNotifications": ("Notifiche su questo dispositivo", "Notifications on this device"),
+  "pushNotificationsHint": ("Arrivano anche con l'app chiusa; il testo viaggia cifrato", "They arrive also with the app closed; the text travels encrypted"),
+  "pushRefused": ("Notifiche non attive: permesso negato o servizio non raggiungibile", "Notifications not on: permission denied or service unreachable"),
+  "pushChannelAlarm": ("Allarmi antifurto", "Anti-theft alarms"),
+  "pushChannelAlert": ("Avvisi", "Alerts"),
+  "pushChannelInfo": ("Informazioni", "Information"),
   "appLocked": ("App bloccata", "App locked"),
   "unlock": ("Sblocca", "Unlock"),
   # --- New login on the account

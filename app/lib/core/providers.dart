@@ -9,6 +9,7 @@ import 'live.dart';
 import 'models.dart';
 import 'open_url.dart';
 import 'phone_tracker.dart';
+import 'push.dart';
 import 'save_file.dart';
 import 'session.dart';
 
@@ -22,6 +23,9 @@ final apiProvider = Provider<ApiClient>((ref) => throw UnimplementedError());
 final liveProvider = Provider<LiveChannel>((ref) => throw UnimplementedError());
 final sessionProvider = Provider<Session>((ref) => throw UnimplementedError());
 final phoneTrackerProvider = Provider<PhoneTracker>((ref) => throw UnimplementedError());
+
+/// Push notifications of this phone or browser; null where there are none
+final pushProvider = Provider<PushNotifications?>((ref) => null);
 
 /// Lock of the Android app; null on the web
 final appLockProvider = Provider<AppLock?>((ref) => null);
