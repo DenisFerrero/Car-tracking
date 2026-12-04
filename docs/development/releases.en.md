@@ -14,8 +14,8 @@ Actions are pinned by commit.
 `.github/dependabot.yml` (GitHub's Dependabot, no app to install) proposes on Mondays the
 updates of npm, pub, Docker images, the Python packages of the docs and actions, **only for
 versions published at least 14 days earlier**, with exact versions and actions pinned by commit.
-Updated by hand: the Flutter SDK (workflows and backend image, always the same version), the
-ESP32 package of the firmware and major versions of TimescaleDB. For alerts on known
+Updated by hand: the Flutter SDK (workflows and backend image, always the same version) with
+intl, Node and its types beyond the LTS in use, the ESP32 package of the firmware and major versions of TimescaleDB. For alerts on known
 vulnerabilities: Settings → Advanced Security → *Dependabot alerts* and *Dependabot security
 updates*.
 
