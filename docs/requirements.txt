@@ -2,5 +2,5 @@
 # Material for MkDocs reaches end of life on 2027-05-05 (successor: Zensical, which reads
 # the same mkdocs.yml). 9.8.2 fixes the privacy plugin only, not used here.
 mkdocs==1.6.1
-mkdocs-material==9.8.1
+mkdocs-material==9.8.2
 mkdocs-static-i18n==1.3.1
