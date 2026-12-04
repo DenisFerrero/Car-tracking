@@ -12,6 +12,10 @@ test.describe.configure({ mode: "serial" });
 let page: Page;
 let vehicle = 0;
 
+/** A tab of the navigation: its name starts with the label ("Devices, Tab 2 of 5"), while other buttons may
+ * only contain it ("Export my data, profile, logins, friends, devices…"). */
+const nav = (key: string) => page.getByRole("button", { name: new RegExp(`^${t(key)}`) });
+
 test.beforeAll(async ({ browser }) => {
 	page = await browser.newPage();
 });
@@ -22,20 +26,20 @@ test.afterAll(async () => {
 test("login at the provider, the page reloaded keeps the session", async () => {
 	await open(page, "/");
 	await login(page, "amministratore");
-	await expect(page.getByRole("button", { name: t("navMap") })).toBeVisible();
+	await expect(nav("navMap")).toBeVisible();
 	// The one-time code is gone from the address: a reload doesn't send it again
 	expect(new URL(page.url()).search).toBe("");
 	await page.reload();
 	await semantics(page);
-	await expect(page.getByRole("button", { name: t("navMap") })).toBeVisible();
+	await expect(nav("navMap")).toBeVisible();
 	await expect(page.getByText(t("loginErrExpired"))).toHaveCount(0);
 	// Administrator from the group of the provider
-	await page.getByRole("button", { name: t("navAccount") }).click();
+	await nav("navAccount").click();
 	await expect(page.getByRole("button", { name: new RegExp(t("administration")) })).toBeVisible();
 });
 
 test("vehicle without a tracker, from the devices", async () => {
-	await page.getByRole("button", { name: t("navDevices") }).click();
+	await nav("navDevices").click();
 	await page.getByRole("button", { name: t("add") }).click();
 	await page.getByRole("button", { name: new RegExp(t("vehicleOption")) }).click();
 	await fill(page, t("vehicleName"), "Panda e2e");
@@ -82,7 +86,7 @@ test("polygon area drawn on the map", async () => {
 });
 
 test("summary of the month from the account", async () => {
-	await page.getByRole("button", { name: t("navAccount") }).click();
+	await nav("navAccount").click();
 	await page.getByRole("button", { name: new RegExp(t("monthlySummary")) }).first().click();
 	await expect(page.getByRole("button", { name: t("previousMonth") })).toBeVisible();
 	// The month just ended has no refuels; the current one the two of the vehicle
@@ -130,6 +134,6 @@ test("logout, a user outside the group refused, a user of the group back on the 
 	await login(page, "bea");
 	await expect(page.getByText(t("notificationsTitle")).first()).toBeVisible();
 	expect(new URL(page.url()).hash).toBe("#/notifications");
-	await page.getByRole("button", { name: t("navAccount") }).click();
+	await nav("navAccount").click();
 	await expect(page.getByRole("button", { name: new RegExp(t("administration")) })).toHaveCount(0);
 });
