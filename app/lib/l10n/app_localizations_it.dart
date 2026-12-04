@@ -213,6 +213,10 @@ class AppLocalizationsIt extends AppLocalizations {
       'Servizio momentaneamente non disponibile, riprova tra poco';
 
   @override
+  String get errTimeout =>
+      'Il server ci ha messo troppo, riprova tra poco o con un periodo più breve';
+
+  @override
   String get errStepUp => 'Per confermare accedi di nuovo';
 
   @override

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { allowDecompression } from "../db.ts";
+import { allowDecompression, allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import type { Sql, Tx } from "../db.ts";
 import { badRequest, notFound } from "../http/errors.ts";
 import { FUEL_TYPES } from "./costs.ts";
@@ -116,6 +116,8 @@ export async function detachTracker (tx: Tx, from: number): Promise<string> {
 export async function pairInVehicle (tx: Tx, trackerRow: number, vehicle: number): Promise<void> {
 	const hardware = await takeHardware(tx, trackerRow);
 	await allowDecompression(tx);
+	// A tracker on for months before the pairing: its history on the compressed chunks
+	await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
 	await tx`DELETE FROM positions WHERE device_id = ${trackerRow}`;
 	await tx`DELETE FROM traffic WHERE device_id = ${trackerRow}`;
 	await tx`DELETE FROM devices WHERE id = ${trackerRow}`;

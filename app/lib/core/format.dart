@@ -182,6 +182,7 @@ String errorText(AppLocalizations l, Object error) {
   return switch (error.code) {
     'network' => l.errNetwork,
     'unavailable' => l.errUnavailable,
+    'timeout' => l.errTimeout,
     'step_up_required' => l.errStepUp,
     'invalid_login' => l.loginErrExpired,
     'self' => l.errSelf,

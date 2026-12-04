@@ -5,6 +5,22 @@ import postgres from "postgres";
 export type Sql = postgres.Sql;
 /** Queries inside sql.begin() */
 export type Tx = postgres.TransactionSql;
+/** A connection of the pool taken until release() */
+export type ReservedSql = postgres.ReservedSql;
+
+/** Limits of every session of the pool, in milliseconds (0 = none) */
+export interface SessionTimeouts {
+	statementMs: number;
+	lockMs: number;
+	idleInTransactionMs: number;
+}
+
+/**
+ * Longest statement of the maintenance: removals of a device with its history on the compressed
+ * chunks, retention policies, summaries of the days, copy of the personal data, compaction of
+ * the cells of OpenCelliD
+ */
+export const MAINTENANCE_TIMEOUT_MS = 10 * 60e3;
 
 /**
  * Deletes in the compressed chunks of a transaction: TimescaleDB stops a statement that
@@ -14,14 +30,53 @@ export async function allowDecompression (tx: Tx): Promise<void> {
 	await tx`SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = 0`;
 }
 
-export function connect (url: string): Sql {
+/**
+ * A legitimate long operation: for the rest of the transaction a statement may last
+ * statementMs (0 = no limit) and the waits for a lock count only in that limit, instead of
+ * the limits of the session
+ */
+export async function allowLongStatements (tx: Tx, statementMs: number): Promise<void> {
+	await tx`SELECT set_config('statement_timeout', ${String(statementMs)}, true), set_config('lock_timeout', '0', true)`;
+}
+
+/**
+ * Statements that can't run in a transaction (VACUUM), on a connection of their own with
+ * statement_timeout raised to statementMs; the lock_timeout of the session stays, so that
+ * nobody waits behind them for long. The connection goes back to the pool with the limits
+ * of the session.
+ */
+export async function withLongStatements<T> (sql: Sql, statementMs: number, work: (connection: ReservedSql) => Promise<T>): Promise<T> {
+	const connection = await sql.reserve();
+	try {
+		await connection`SELECT set_config('statement_timeout', ${String(statementMs)}, false)`;
+		return await work(connection);
+	} finally {
+		// A broken connection is closed by the pool anyway
+		await connection`RESET statement_timeout`.catch(() => {});
+		connection.release();
+	}
+}
+
+/**
+ * Pool of connections. With timeouts (the backend) every session starts with those limits;
+ * without them (scripts, tests) only the settings of the server apply.
+ */
+export function connect (url: string, timeouts: SessionTimeouts | null = null): Sql {
 	return postgres(url, {
 		max: 10,
 		idle_timeout: 30,
 		// BIGINT (cell ids, counters) as JS numbers: they stay below 2^53
 		types: { bigint: { to: 20, from: [20], parse: (value: string) => Number(value), serialize: (value: number) => String(value) } },
 		transform: { undefined: null },
-		onnotice: () => {}
+		onnotice: () => {},
+		// Parameters of the startup message: they hold from the first query of each connection
+		...(timeouts ? {
+			connection: {
+				statement_timeout: timeouts.statementMs,
+				lock_timeout: timeouts.lockMs,
+				idle_in_transaction_session_timeout: timeouts.idleInTransactionMs
+			}
+		} : {})
 	});
 }
 
@@ -36,6 +91,9 @@ export async function migrate (sql: Sql, log: (message: string) => void = consol
 
 	const files = (await fs.readdir(MIGRATIONS)).filter(file => file.endsWith(".sql")).sort();
 	await sql.begin(async tx => {
+		// No limit: a migration may rewrite a large table, and another instance starting at the
+		// same time waits here for the advisory lock until the first one is done
+		await allowLongStatements(tx, 0);
 		await tx`SELECT pg_advisory_xact_lock(727274)`;
 		const applied = new Set((await tx<{ name: string }[]>`SELECT name FROM schema_migrations`).map(row => row.name));
 		for (const file of files) {

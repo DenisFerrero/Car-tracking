@@ -100,7 +100,7 @@ void main() {
 
     test('error texts by code', () {
       const codes = [
-        'network', 'unavailable', 'step_up_required', 'invalid_login', 'self', 'invalid_pairing', 'already_claimed',
+        'network', 'unavailable', 'timeout', 'step_up_required', 'invalid_login', 'self', 'invalid_pairing', 'already_claimed',
         'owner_only', 'share_self', 'too_many_shares', 'owner_cannot_leave', 'too_many_areas', 'live_too_long',
         'period_too_long', 'rate_limited', 'not_found', 'validation', 'bad_request', 'unauthorized', 'forbidden',
         'bad_origin', 'too_many_phones', 'not_a_tracker', 'friend_self', 'too_many_friends', 'email_mismatch', 'last_admin',

@@ -29,6 +29,11 @@ services:
       # Password from the file of homelab-edge (database/data/secrets/db_<account> there)
       DATABASE_URL: postgres://${POSTGRES_USER:-car_tracking}@${POSTGRES_HOST:-homelab-db}:5432/${POSTGRES_DB:-car_tracking}
       DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      # Limits of every connection to the database (ms, 0 = none): statement, wait for a lock,
+      # transaction left idle; the long maintenance raises them for itself
+      DATABASE_STATEMENT_TIMEOUT_MS: ${DATABASE_STATEMENT_TIMEOUT_MS:-30000}
+      DATABASE_LOCK_TIMEOUT_MS: ${DATABASE_LOCK_TIMEOUT_MS:-10000}
+      DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS:-60000}
       CRYPTO_MASTER_KEY_FILE: /run/secrets/crypto_master_key
       PUBLIC_URL: https://${DOMAIN:?DOMAIN is required}
       APP_NAME: ${APP_NAME:-Car Tracking}

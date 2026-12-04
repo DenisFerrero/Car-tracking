@@ -464,6 +464,12 @@ abstract class AppLocalizations {
   /// **'Servizio momentaneamente non disponibile, riprova tra poco'**
   String get errUnavailable;
 
+  /// No description provided for @errTimeout.
+  ///
+  /// In it, this message translates to:
+  /// **'Il server ci ha messo troppo, riprova tra poco o con un periodo più breve'**
+  String get errTimeout;
+
   /// No description provided for @errStepUp.
   ///
   /// In it, this message translates to:
