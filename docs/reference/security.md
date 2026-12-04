@@ -63,8 +63,9 @@
 - **Log**: token e cookie non finiscono mai nei log; il [log della piattaforma](../server/logs.md)
   (errori e lentezze, 30 giorni, solo amministratori) non contiene corpi, query string, IP,
   email né utenti, e le richieste compaiono solo come schema del percorso.
-- **Rate limit e DoS**: limite globale per IP (`RATE_LIMIT`, 300/min) applicato **prima**
-  dell'autenticazione, così anche le richieste anonime e i token falsi lo consumano;
+- **Rate limit e DoS**: limite globale per IP (`RATE_LIMIT`, 300/min) sulle richieste
+  all'API, applicato **prima** dell'autenticazione, così anche le richieste anonime e i token
+  falsi lo consumano (i file della web app, che non toccano il database, non contano);
   limiti stretti su accesso e codici amico (`AUTH_RATE_LIMIT`; i codici hanno 50 bit
   casuali); Authelia ha i suoi limiti sui tentativi falliti.
   Body massimo 64 KB, timeout di richiesta e connessione, limite di connessioni realtime

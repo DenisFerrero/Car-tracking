@@ -294,8 +294,10 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 	});
 
 	test("rate limits per client address", async () => {
-		const strict = await Harness.start({ RATE_LIMIT: "5", AUTH_RATE_LIMIT: "2" }, false);
+		const strict = await Harness.start({ RATE_LIMIT: "5", AUTH_RATE_LIMIT: "2", WEB_ROOT: web }, false);
 		try {
+			// The files of the web app do not count: a reload asks many of them
+			for (let i = 0; i < 8; i++) assert.equal((await strict.api("GET", i % 2 ? "/main.dart.js" : "/devices")).status, 200);
 			for (let i = 0; i < 2; i++) await strict.api("POST", "/api/auth/oidc/exchange", { body: { code: "x", verifier: "y", client: "app" } });
 			const limited = await strict.api("POST", "/api/auth/oidc/exchange", { body: { code: "x", verifier: "y", client: "app" } });
 			assert.equal(limited.status, 429);
