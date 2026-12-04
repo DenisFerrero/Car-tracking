@@ -63,8 +63,9 @@
 - **Logs**: tokens and cookies never end up in the logs; the [platform log](../server/logs.md)
   (errors and slowness, 30 days, administrators only) holds no bodies, query strings, IPs,
   emails or users, and requests appear only as their route pattern.
-- **Rate limits and DoS**: global per-IP limit (`RATE_LIMIT`, 300/min) applied **before**
-  authentication, so anonymous requests and fake tokens consume it too; tight limits on
+- **Rate limits and DoS**: global per-IP limit (`RATE_LIMIT`, 300/min) on the API requests,
+  applied **before** authentication, so anonymous requests and fake tokens consume it too
+  (the files of the web app, which never touch the database, do not count); tight limits on
   login and friend codes (`AUTH_RATE_LIMIT`; codes have 50 random bits); Authelia has its
   own limits on failed attempts. Body of at most 64 KB, request and connection timeouts, a limit of realtime
   connections per user, `__proto__`/`constructor` rejected in JSON. In front, Traefik limits

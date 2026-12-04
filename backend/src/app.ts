@@ -109,7 +109,9 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	// The global rate limit is an application hook added before the one of the sessions: a
 	// flood of random tokens never reaches the database (route hooks would run after the
 	// session lookup). The routes that verify secrets add stricter limits in their config.
-	// The trackers have their own limits (src/tracker/gateway.ts).
+	// The trackers have their own limits (src/tracker/gateway.ts). Only the API and the health
+	// check count: the files of the web app never touch the database, and one load of the
+	// Flutter app asks dozens of them (a few reloads behind one address would hit the limit).
 	await app.register(rateLimit, {
 		global: false,
 		errorResponseBuilder: (_request, context) => new ApiError(429, "rate_limited", `Too many requests, retry in ${context.after}`)
@@ -119,7 +121,7 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	// A map asks dozens of tiles at a time: their own limit
 	const tileLimit = app.createRateLimit({ max: config.MAP_TILE_RATE_LIMIT, timeWindow: "1 minute", keyGenerator: request => `tiles:${request.ip}` });
 	app.addHook("onRequest", async (request, reply) => {
-		if (request.url === "/tracker") return;
+		if (!request.url.startsWith("/api/") && request.url !== "/healthz") return;
 		const limit = await (request.url.startsWith("/api/tiles/") ? tileLimit : globalLimit)(request);
 		if (limit.isAllowed || !limit.isExceeded) return;
 		reply.header("retry-after", limit.ttlInSeconds);
