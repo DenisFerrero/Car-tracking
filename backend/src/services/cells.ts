@@ -3,6 +3,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import zlib from "node:zlib";
 import type { FastifyBaseLogger } from "fastify";
+import { allowLongStatements, MAINTENANCE_TIMEOUT_MS, withLongStatements } from "../db.ts";
 import type { Sql } from "../db.ts";
 import type { Cell } from "../protocol/protocol.ts";
 
@@ -24,6 +25,13 @@ const DAY_MS = 86400e3;
 const RETRY_DOWNLOAD_MS = DAY_MS;
 /** Biggest file accepted (a large country, compressed) */
 const MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024;
+/** Longest download of a country */
+const DOWNLOAD_TIMEOUT_MS = 30 * 60e3;
+/**
+ * Longest statement of an import: the COPY lasts as long as the download, then the cells of a
+ * large country (about 1.5 million rows) are replaced
+ */
+const IMPORT_TIMEOUT_MS = DOWNLOAD_TIMEOUT_MS + 15 * 60e3;
 
 export interface OpenCellIdSettings {
 	token: string;
@@ -104,11 +112,14 @@ export class Cells {
 				await this.#sql`UPDATE opencellid_imports SET imported_at = now(), cells = ${cells}, error = NULL WHERE mcc = ${mcc}`;
 				// Cells already cached: the unknown ones (seen before the download) get the position,
 				// the others the updated one
-				const updated = await this.#sql`
-					UPDATE cells c SET lat = o.lat, lon = o.lon, accuracy = o.range, fetched_at = now()
-					FROM opencellid_cells o
-					WHERE c.mcc = ${mcc} AND o.mcc = c.mcc AND o.mnc = c.mnc AND o.area = c.area AND o.cell_id = c.cell_id
-						AND (c.lat IS NULL OR c.lat <> o.lat OR c.lon <> o.lon OR c.accuracy IS DISTINCT FROM o.range)`;
+				const updated = await this.#sql.begin(async tx => {
+					await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
+					return tx`
+						UPDATE cells c SET lat = o.lat, lon = o.lon, accuracy = o.range, fetched_at = now()
+						FROM opencellid_cells o
+						WHERE c.mcc = ${mcc} AND o.mcc = c.mcc AND o.mnc = c.mnc AND o.area = c.area AND o.cell_id = c.cell_id
+							AND (c.lat IS NULL OR c.lat <> o.lat OR c.lon <> o.lon OR c.accuracy IS DISTINCT FROM o.range)`;
+				});
 				this.#log.info({ mcc, cells, updated: updated.count }, "OpenCelliD cells imported");
 				total += cells;
 			} catch (error) {
@@ -124,13 +135,19 @@ export class Cells {
 		const dropped = await this.#sql<{ mcc: number }[]>`
 			DELETE FROM opencellid_imports WHERE NOT (mcc = ANY(${countries}::smallint[])) RETURNING mcc`;
 		if (dropped.length > 0) {
-			await this.#sql`DELETE FROM opencellid_cells WHERE mcc = ANY(${dropped.map(row => row.mcc)}::smallint[])`;
+			await this.#sql.begin(async tx => {
+				// The cells of a large country: about 1.5 million rows
+				await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
+				await tx`DELETE FROM opencellid_cells WHERE mcc = ANY(${dropped.map(row => row.mcc)}::smallint[])`;
+			});
 			this.#log.info({ mcc: dropped.map(row => row.mcc) }, "OpenCelliD countries no longer used deleted");
 		}
 		// The old copy stays on disk next to the new one (twice the size): the table is rewritten
-		// compact, about a second for a large country, lookups wait meanwhile
+		// compact, about a second for a large country (more on a slow disk), lookups wait
+		// meanwhile. Not in a transaction: on a connection of its own, with the lock_timeout of
+		// the session (a long read keeps it out, instead of the lookups queueing behind it)
 		if (total > 0 || dropped.length > 0) {
-			await this.#sql`VACUUM FULL opencellid_cells`
+			await withLongStatements(this.#sql, MAINTENANCE_TIMEOUT_MS, connection => connection`VACUUM FULL opencellid_cells`)
 				.catch((error: unknown) => this.#log.warn({ err: error }, "OpenCelliD table not compacted"));
 		}
 		return total;
@@ -159,7 +176,7 @@ export class Cells {
 	async #import (mcc: string): Promise<number> {
 		const url = new URL(this.#openCellId.url);
 		url.search = new URLSearchParams({ token: this.#openCellId.token, type: "mcc", file: `${mcc}.csv.gz` }).toString();
-		const response = await fetch(url, { headers: { "user-agent": "car-tracking-backend" }, signal: AbortSignal.timeout(30 * 60e3) });
+		const response = await fetch(url, { headers: { "user-agent": "car-tracking-backend" }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
 		if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 		const body = Readable.fromWeb(response.body as ReadableStream);
 		// Errors (wrong token, daily limit) come as a short text instead of the file
@@ -176,6 +193,9 @@ export class Cells {
 			}
 		});
 		return this.#sql.begin(async tx => {
+			// The COPY lasts as long as the download (statement_timeout counts it); while it runs
+			// the session isn't idle in the transaction
+			await allowLongStatements(tx, IMPORT_TIMEOUT_MS);
 			// radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,averageSignal
 			await tx`
 				CREATE TEMP TABLE opencellid_csv (radio text, mcc text, net text, area text, cell text, unit text, lon text, lat text,

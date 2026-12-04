@@ -61,6 +61,7 @@
   "noNotifications": "No notifications",
   "errNetwork": "Server unreachable",
   "errUnavailable": "Service temporarily unavailable, try again shortly",
+  "errTimeout": "The server took too long, try again shortly or with a shorter period",
   "errStepUp": "Log in again to confirm",
   "errSelf": "You can't do this on your own account",
   "errInvalidPairing": "Wrong IMEI or pairing code",

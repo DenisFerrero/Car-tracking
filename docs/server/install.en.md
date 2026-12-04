@@ -18,6 +18,7 @@ are files, see [Secrets](#secrets).
 | `OIDC_*` | [Login with Authelia](access.md#settings): groups, new login every `OIDC_REAUTH_DAYS` days, client secret |
 | `POSTGRES_DB`, `POSTGRES_USER` | Database and [dedicated account](#database) of the backend in the shared database of homelab-edge (the password is a file of homelab-edge) |
 | `POSTGRES_HOST`, `DATABASE_NETWORK` | Host and internal network of the shared database (default `homelab-db`) |
+| `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | [Limits of the connections](#connection-limits) to the database in milliseconds (default 30000, 10000, 60000; 0 = none) |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Data retention, SIM data plan (traffic chart), unreachable tracker alert |
 | `PHONE_RETENTION_DAYS` | Retention of the personal positions of the phones (default 30), shorter than the vehicles' |
 | `TIMEZONE` | Time zone of the days of the statistics and of the area schedules |
@@ -165,6 +166,38 @@ alerts of the [backup](backup.md) go to the administrators of car-tracking too).
 
 The CI and the tests use the same TimescaleDB version as the database of homelab-edge
 (`timescaledb-ha:pg17.12-ts2.32.2`, extension 2.32.2).
+
+#### Connection limits
+
+The backend opens at most 10 connections to the database. So that a slow or blocked query
+can't hold them all, every connection starts with three limits (parameters of the session):
+
+| Variable | Default | Parameter | Over the limit |
+| :--- | :--- | :--- | :--- |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | 30000 | `statement_timeout` | The statement is canceled: the request answers `504` (`timeout`) and the app shows *The server took too long* |
+| `DATABASE_LOCK_TIMEOUT_MS` | 10000 | `lock_timeout` | Data busy (a removal, a maintenance): `503` with `Retry-After: 10`, as with the database unreachable |
+| `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 60000 | `idle_in_transaction_session_timeout` | A transaction left open doing nothing: the database closes the connection. The backend never waits for the network or the user inside a transaction |
+
+`0` removes a limit. The stopped requests go to the [platform log](logs.md) as errors, by route.
+The PostgreSQL of homelab-edge also closes the transactions idle for 10 minutes, for every
+database.
+
+The legitimate long operations raise the limits only for themselves, in their own transaction
+(`SET LOCAL`); the waits for a lock count in their limit:
+
+| Operation | Limit of a statement |
+| :--- | :--- |
+| Migrations at startup, also the wait for another instance applying them | none |
+| Retention policies at startup | 10 minutes |
+| Removal of a device or of an account, pairing of a tracker in an existing vehicle (they delete the history on the compressed chunks) | 10 minutes |
+| Periodic jobs: positions of the phones past `PHONE_RETENTION_DAYS`, search of the days to summarize | 10 minutes |
+| *Export my data* (up to 200,000 positions per device), on a single connection | 10 minutes |
+| Import of a country of [OpenCelliD](opencellid.md): the `COPY` lasts as long as the download (30 minutes at most) | 45 minutes |
+| Update of the cells already known and deletion of the countries no longer used | 10 minutes |
+| Compaction of the table of OpenCelliD (`VACUUM FULL`, on a connection of its own) | 10 minutes, with the normal `lock_timeout`: if a long read blocks it, it gives up until the next import instead of making the lookups of the cells wait |
+
+The other requests (history, statistics and export up to 93 days, dashboards) stay within the
+limits: over 30 seconds they answer `504` and a shorter period helps.
 
 ### After the start
 

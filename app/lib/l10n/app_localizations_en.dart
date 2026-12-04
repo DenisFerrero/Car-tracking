@@ -213,6 +213,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Service temporarily unavailable, try again shortly';
 
   @override
+  String get errTimeout =>
+      'The server took too long, try again shortly or with a shorter period';
+
+  @override
   String get errStepUp => 'Log in again to confirm';
 
   @override

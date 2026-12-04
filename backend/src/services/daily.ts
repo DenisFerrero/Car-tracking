@@ -1,5 +1,6 @@
 import type { Context } from "../context.ts";
 import type { DeviceKind } from "./access.ts";
+import { allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import type { Sql } from "../db.ts";
 import { CONNECTION_COST, FRAME_OVERHEAD, tripsOfKind } from "./analytics.ts";
 import type { TrackPoint } from "./analytics.ts";
@@ -118,12 +119,17 @@ export async function storeDay (sql: Sql, deviceId: number, stats: DayStats): Pr
 export async function updateDailyStats (ctx: Context): Promise<void> {
 	const { sql, config } = ctx;
 	const current = await today(sql, config.TIMEZONE);
-	const devices = await sql<(Device & { last: string | null; first: string | null })[]>`
-		SELECT d.id, d.kind,
-			(SELECT to_char(max(day), 'YYYY-MM-DD') FROM daily_stats WHERE device_id = d.id) AS last,
-			(SELECT to_char(min(time) AT TIME ZONE ${config.TIMEZONE}, 'YYYY-MM-DD') FROM positions
-				WHERE device_id = d.id AND time > now() - ${`${BACKFILL_DAYS} days`}::interval) AS first
-		FROM devices d WHERE d.registered_at IS NOT NULL AND EXISTS (SELECT 1 FROM device_users WHERE device_id = d.id)`;
+	// The first point of every device over the months, on the compressed chunks: the only
+	// statement of the job that reads more than a day. The days are then summarized one by one
+	const devices = await sql.begin(async tx => {
+		await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
+		return tx<(Device & { last: string | null; first: string | null })[]>`
+			SELECT d.id, d.kind,
+				(SELECT to_char(max(day), 'YYYY-MM-DD') FROM daily_stats WHERE device_id = d.id) AS last,
+				(SELECT to_char(min(time) AT TIME ZONE ${config.TIMEZONE}, 'YYYY-MM-DD') FROM positions
+					WHERE device_id = d.id AND time > now() - ${`${BACKFILL_DAYS} days`}::interval) AS first
+			FROM devices d WHERE d.registered_at IS NOT NULL AND EXISTS (SELECT 1 FROM device_users WHERE device_id = d.id)`;
+	});
 	for (const device of devices) {
 		if (!device.first) continue;
 		const days = await sql<{ day: string }[]>`

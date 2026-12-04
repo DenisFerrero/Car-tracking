@@ -9,7 +9,7 @@ holds only errors and slowness, **without personal data**, and is kept **30 days
 
 | Kind | When | Details |
 | :--- | :--- | :--- |
-| **Errors** | every request ended with an error 500; every error of the services (periodic jobs, tracker gateway, fuel prices, releases…) | route (`GET /api/devices/:id`), type, code and message of the error, stack |
+| **Errors** | every request ended with an error 500, or 503 / 504 for the database unreachable or over the [connection limits](install.md#connection-limits); every error of the services (periodic jobs, tracker gateway, fuel prices, releases…) | route (`GET /api/devices/:id`), type, code and message of the error, stack |
 | **Warnings** | warnings of the services: external services unreachable, trackers failing authentication, releases rejected… | message, service, useful fields (e.g. IMEI of the tracker, error code) |
 | **Slow requests** | HTTP requests over `LOG_SLOW_REQUEST_MS` (default 1000 ms) | route, method, status, mean and maximum duration |
 | **Slow queries** | queries with a mean duration over `LOG_SLOW_QUERY_MS` (default 100 ms) or a maximum ten times as much, collected every hour | normalised text of the query (no values), runs, mean, maximum and total duration, rows |

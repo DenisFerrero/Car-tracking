@@ -9,7 +9,7 @@ utenti: contiene solo errori e lentezze, **senza dati personali**, ed è conserv
 
 | Tipo | Quando | Dettagli |
 | :--- | :--- | :--- |
-| **Errori** | ogni richiesta finita con errore 500; ogni errore dei servizi (job periodici, gateway dei tracker, prezzi dei carburanti, release…) | percorso (`GET /api/devices/:id`), tipo, codice e messaggio dell'errore, stack |
+| **Errori** | ogni richiesta finita con errore 500, o 503 / 504 per il database non raggiungibile o oltre i [limiti delle connessioni](install.md#limiti-delle-connessioni); ogni errore dei servizi (job periodici, gateway dei tracker, prezzi dei carburanti, release…) | percorso (`GET /api/devices/:id`), tipo, codice e messaggio dell'errore, stack |
 | **Avvisi** | avvisi dei servizi: servizi esterni non raggiungibili, tracker che non si autenticano, release scartate… | messaggio, servizio, campi utili (es. IMEI del tracker, codice dell'errore) |
 | **Richieste lente** | richieste HTTP oltre `LOG_SLOW_REQUEST_MS` (default 1000 ms) | percorso, metodo, stato, durata media e massima |
 | **Query lente** | query con durata media oltre `LOG_SLOW_QUERY_MS` (default 100 ms) o massima oltre 10 volte tanto, rilevate ogni ora | testo della query normalizzato (senza valori), esecuzioni, durata media, massima e totale, righe |

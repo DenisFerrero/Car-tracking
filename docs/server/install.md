@@ -19,6 +19,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `OIDC_*` | [Accesso con Authelia](access.md#impostazioni): gruppi, nuovo accesso ogni `OIDC_REAUTH_DAYS` giorni, segreto del client |
 | `POSTGRES_DB`, `POSTGRES_USER` | Database e [account dedicato](#database) del backend nel database condiviso di homelab-edge (la password è un file di homelab-edge) |
 | `POSTGRES_HOST`, `DATABASE_NETWORK` | Host e rete interna del database condiviso (predefiniti `homelab-db`) |
+| `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | [Limiti delle connessioni](#limiti-delle-connessioni) al database in millisecondi (default 30000, 10000, 60000; 0 = nessuno) |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Conservazione dei dati, piano dati della SIM (grafico del traffico), avviso di tracker non raggiungibile |
 | `PHONE_RETENTION_DAYS` | Conservazione delle posizioni personali dei telefoni (default 30), più breve di quella dei veicoli |
 | `TIMEZONE` | Fuso dei giorni delle statistiche e degli orari delle aree |
@@ -169,6 +170,38 @@ avvisi del [backup](backup.md) vanno anche agli amministratori di car-tracking).
 
 La CI e i test usano la stessa versione di TimescaleDB del database di homelab-edge
 (`timescaledb-ha:pg17.12-ts2.32.2`, estensione 2.32.2).
+
+#### Limiti delle connessioni
+
+Il backend apre al più 10 connessioni al database. Perché una query lenta o bloccata non le
+occupi tutte, ogni connessione parte con tre limiti (parametri della sessione):
+
+| Variabile | Default | Parametro | Oltre il limite |
+| :--- | :--- | :--- | :--- |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | 30000 | `statement_timeout` | L'istruzione viene annullata: la richiesta risponde `504` (`timeout`) e l'app mostra *Il server ci ha messo troppo* |
+| `DATABASE_LOCK_TIMEOUT_MS` | 10000 | `lock_timeout` | Dati occupati (una rimozione, una manutenzione): `503` con `Retry-After: 10`, come con il database non raggiungibile |
+| `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 60000 | `idle_in_transaction_session_timeout` | Una transazione aperta senza far nulla: il database chiude la connessione. Il backend non aspetta mai la rete o l'utente dentro una transazione |
+
+`0` toglie il limite. Le richieste fermate finiscono nel [log della piattaforma](logs.md) come
+errori, per percorso. Il PostgreSQL di homelab-edge chiude in più le transazioni inattive da
+10 minuti per tutti i database.
+
+Le operazioni lunghe legittime alzano i limiti solo per sé, nella propria transazione
+(`SET LOCAL`); le attese dei lock contano nel loro limite:
+
+| Operazione | Limite di un'istruzione |
+| :--- | :--- |
+| Migrazioni all'avvio, anche l'attesa di un'altra istanza che le sta applicando | nessuno |
+| Policy di conservazione all'avvio | 10 minuti |
+| Rimozione di un dispositivo o di un account, abbinamento di un tracker a un veicolo esistente (cancellano la cronologia sui chunk compressi) | 10 minuti |
+| Job periodici: posizioni dei telefoni oltre `PHONE_RETENTION_DAYS`, ricerca dei giorni da riassumere | 10 minuti |
+| *Esporta i miei dati* (fino a 200.000 posizioni per dispositivo), su una sola connessione | 10 minuti |
+| Importazione di un paese di [OpenCelliD](opencellid.md): il `COPY` dura quanto il download (al più 30 minuti) | 45 minuti |
+| Aggiornamento delle celle già note e cancellazione dei paesi non più usati | 10 minuti |
+| Compattazione della tabella di OpenCelliD (`VACUUM FULL`, su una connessione propria) | 10 minuti, con il `lock_timeout` normale: se una lettura lunga la blocca rinuncia fino all'importazione successiva, invece di far aspettare le ricerche delle celle |
+
+Le altre richieste (storico, statistiche ed esportazione fino a 93 giorni, dashboard) restano nei
+limiti: oltre 30 secondi rispondono `504` e conviene un periodo più breve.
 
 ### Dopo l'avvio
 

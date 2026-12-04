@@ -32,13 +32,26 @@ export function parse<T extends z.ZodType> (schema: T, data: unknown): z.infer<T
 }
 
 // The database can't be reached: network errors of the connection, the timeouts and closed
-// connections of postgres.js, the server shutting down or still starting (SQLSTATE 57P0x, 08xxx)
+// connections of postgres.js, the server shutting down or still starting (SQLSTATE 57P0x, 08xxx).
+// Also a lock not obtained within lock_timeout (55P03): the data is busy for a moment (a
+// removal, a maintenance), the same request goes through shortly after
 const UNAVAILABLE_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNRESET", "EHOSTUNREACH", "CONNECT_TIMEOUT",
-	"CONNECTION_CLOSED", "CONNECTION_ENDED", "CONNECTION_DESTROYED", "57P01", "57P02", "57P03"]);
+	"CONNECTION_CLOSED", "CONNECTION_ENDED", "CONNECTION_DESTROYED", "57P01", "57P02", "57P03", "55P03"]);
+
+// Limits of the session reached: a statement longer than statement_timeout (57014, canceled),
+// a transaction idle longer than idle_in_transaction_session_timeout (25P03, session closed)
+const TIMEOUT_CODES = new Set(["57014", "25P03"]);
+
+const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
 
 export function databaseUnavailable (error: unknown): boolean {
-	const code = (error as { code?: unknown } | null)?.code;
+	const code = codeOf(error);
 	return typeof code === "string" && (UNAVAILABLE_CODES.has(code) || /^08[0-9A-Z]{3}$/.test(code));
+}
+
+export function databaseTimeout (error: unknown): boolean {
+	const code = codeOf(error);
+	return typeof code === "string" && TIMEOUT_CODES.has(code);
 }
 
 export function errorHandler (error: FastifyError | ApiError, request: FastifyRequest, reply: FastifyReply): void {
@@ -47,6 +60,13 @@ export function errorHandler (error: FastifyError | ApiError, request: FastifyRe
 		return;
 	}
 	const status = error.statusCode ?? 500;
+	if (status >= 500 && databaseTimeout(error)) {
+		// 504 without a retry: the same request would likely take as long (a long period)
+		const route = `${request.method} ${request.routeOptions.url ?? "(unknown)"}`;
+		request.log.error({ err: error, component: "http", status: 504 }, route);
+		reply.status(504).send({ error: "timeout", message: "The request took too long" });
+		return;
+	}
 	if (status >= 500 && databaseUnavailable(error)) {
 		// 503 with a retry: the app says the service is down for a moment, not a bug
 		const route = `${request.method} ${request.routeOptions.url ?? "(unknown)"}`;

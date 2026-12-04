@@ -78,6 +78,7 @@ S = {
   # --- API errors (by code)
   "errNetwork": ("Server non raggiungibile", "Server unreachable"),
   "errUnavailable": ("Servizio momentaneamente non disponibile, riprova tra poco", "Service temporarily unavailable, try again shortly"),
+  "errTimeout": ("Il server ci ha messo troppo, riprova tra poco o con un periodo più breve", "The server took too long, try again shortly or with a shorter period"),
   "errStepUp": ("Per confermare accedi di nuovo", "Log in again to confirm"),
   "errSelf": ("Non puoi farlo sul tuo account", "You can't do this on your own account"),
   "errInvalidPairing": ("IMEI o codice di abbinamento errati", "Wrong IMEI or pairing code"),

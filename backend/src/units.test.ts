@@ -316,6 +316,11 @@ describe("configuration", () => {
 		assert.equal(config.RATE_LIMIT, 300);
 		// OpenCelliD: Italy always, empty = only the countries where the trackers have been
 		assert.deepEqual([config.OPENCELLID_MCC, loadConfig({ ...base, OPENCELLID_MCC: "" }).OPENCELLID_MCC], [["222"], []]);
+		// Limits of the connections to the database: 0 turns one off, negative values are refused
+		assert.deepEqual([config.DATABASE_STATEMENT_TIMEOUT_MS, config.DATABASE_LOCK_TIMEOUT_MS, config.DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS], [30000, 10000, 60000]);
+		assert.equal(loadConfig({ ...base, DATABASE_STATEMENT_TIMEOUT_MS: "0" }).DATABASE_STATEMENT_TIMEOUT_MS, 0);
+		assert.throws(() => loadConfig({ ...base, DATABASE_LOCK_TIMEOUT_MS: "-1" }), /DATABASE_LOCK_TIMEOUT_MS/);
+		assert.throws(() => loadConfig({ ...base, DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS: "1.5" }), /DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS/);
 			});
 
 	test("login provider: defaults, production checks, client secret", () => {
@@ -421,6 +426,12 @@ describe("error handler", () => {
 			}, code);
 		}
 		assert.equal(logged.at(-1)![1], "GET (unknown)");
+		// A lock not obtained within lock_timeout: busy for a moment, the same answer
+		const busy = reply();
+		errorHandler(Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" }) as FastifyError, request, busy.reply);
+		assert.deepEqual(busy.sent, {
+			status: 503, headers: { "retry-after": "10" }, body: { error: "unavailable", message: "Service temporarily unavailable" }
+		});
 		// Other errors of the database stay internal errors
 		const other = reply();
 		errorHandler(Object.assign(new Error("duplicate key"), { code: "23505" }) as FastifyError, request, other.reply);
@@ -429,6 +440,22 @@ describe("error handler", () => {
 		const client = reply();
 		errorHandler(Object.assign(new Error("Too many"), { statusCode: 429, code: "ECONNRESET" }) as FastifyError, request, client.reply);
 		assert.equal(client.sent.status, 429);
+	});
+
+	test("statement or idle transaction over the limits of the session: 504, in the log", () => {
+		const errors = logged.length;
+		for (const code of ["57014", "25P03"]) {
+			const timeout = reply();
+			errorHandler(Object.assign(new Error("canceling statement due to statement timeout"), { code }) as FastifyError, request, timeout.reply);
+			assert.deepEqual(timeout.sent, { status: 504, body: { error: "timeout", message: "The request took too long" } }, code);
+		}
+		assert.equal(logged.length, errors + 2);
+		const [fields, message] = logged.at(-1)! as [{ component: string; status: number; err: { code: string } }, string];
+		assert.deepEqual([fields.component, fields.status, fields.err.code, message], ["http", 504, "25P03", "GET (unknown)"]);
+		// A client error keeps its status
+		const client = reply();
+		errorHandler(Object.assign(new Error("Nope"), { statusCode: 400, code: "57014" }) as FastifyError, request, client.reply);
+		assert.equal(client.sent.status, 400);
 	});
 });
 

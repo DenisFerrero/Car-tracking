@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { buildApp, createLogger } from "./app.ts";
 import type { Config } from "./config.ts";
 import type { Context } from "./context.ts";
-import { allowDecompression, connect, migrate } from "./db.ts";
+import { allowDecompression, allowLongStatements, connect, MAINTENANCE_TIMEOUT_MS, migrate } from "./db.ts";
 import type { Sql } from "./db.ts";
 import { oidcSettings, OidcClient } from "./auth/oidc.ts";
 import { DeviceSecrets } from "./crypto/device.ts";
@@ -44,10 +44,14 @@ export interface Server {
 }
 
 async function applyRetention (sql: Sql, days: number, logDays: number): Promise<void> {
-	for (const [table, keep] of [["positions", days], ["traffic", days], ["platform_log", logDays]] as const) {
-		await sql`SELECT remove_retention_policy(${table}, if_exists => true)`;
-		await sql`SELECT add_retention_policy(${table}, ${`${keep} days`}::interval)`;
-	}
+	await sql.begin(async tx => {
+		// Removing a policy waits for its job, when TimescaleDB is running it (dropping chunks)
+		await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
+		for (const [table, keep] of [["positions", days], ["traffic", days], ["platform_log", logDays]] as const) {
+			await tx`SELECT remove_retention_policy(${table}, if_exists => true)`;
+			await tx`SELECT add_retention_policy(${table}, ${`${keep} days`}::interval)`;
+		}
+	});
 }
 
 /**
@@ -102,6 +106,7 @@ export async function runJobs (ctx: Context): Promise<void> {
 	if (phones.length > 0) {
 		await ctx.sql.begin(async tx => {
 			await allowDecompression(tx);
+			await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
 			await tx`
 				DELETE FROM positions WHERE device_id = ANY(${phones}::int[])
 					AND time < now() - ${`${ctx.config.PHONE_RETENTION_DAYS} days`}::interval`;
@@ -121,7 +126,11 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 	const log = capturing(output, platformLog);
 	// Missing client secret or certificate: stop before touching the database
 	const oidc = new OidcClient(oidcSettings(config));
-	const sql = connect(config.DATABASE_URL);
+	const sql = connect(config.DATABASE_URL, {
+		statementMs: config.DATABASE_STATEMENT_TIMEOUT_MS,
+		lockMs: config.DATABASE_LOCK_TIMEOUT_MS,
+		idleInTransactionMs: config.DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS
+	});
 	await migrate(sql, message => log.info(message));
 	await applyRetention(sql, config.RETENTION_DAYS, config.LOG_RETENTION_DAYS);
 	// Statistics of the queries: used only when the database loads the library

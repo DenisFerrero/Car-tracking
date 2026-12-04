@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { logAuthEvent } from "../context.ts";
 import type { Context } from "../context.ts";
+import { allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import { badRequest, forbidden, notFound, parse } from "../http/errors.ts";
 import { requireRecentLogin } from "../http/session.ts";
 import { LOCALES } from "../i18n.ts";
@@ -111,42 +112,47 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 				d.last_seen_at AS "lastSeenAt", du.role, du.expires_at AS "shareExpiresAt"
 			FROM device_users du JOIN devices d ON d.id = du.device_id WHERE du.user_id = ${userId} ORDER BY d.id`;
 		const owned = (devices as unknown as { id: number; role: string }[]).filter(device => device.role === "owner").map(device => device.id);
-		const [events, friends, areas, notifications, settings, positions, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks] = await Promise.all([
-			sql`SELECT event, host(ip) AS ip, user_agent AS "userAgent", created_at AS "createdAt" FROM auth_events WHERE user_id = ${userId} ORDER BY created_at`,
-			sql`SELECT u.name, f.created_at AS since FROM friendships f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ${userId} ORDER BY u.name`,
-			sql`SELECT device_id AS "deviceId", name, lat, lon, radius, polygon, schedule, created_at AS "createdAt" FROM geofences WHERE user_id = ${userId} ORDER BY id`,
-			sql`SELECT device_id AS "deviceId", kind, data, created_at AS "createdAt" FROM notifications WHERE user_id = ${userId} ORDER BY created_at`,
-			sql`SELECT device_id AS "deviceId", kinds FROM notification_settings WHERE user_id = ${userId}`,
-			owned.length === 0 ? [] : sql`
-				SELECT device_id AS "deviceId", time, lat, lon, altitude, speed, accuracy, satellites, signal, voltage, temperature,
-					pressure, status, stale, events
-				FROM unnest(${owned}::int[]) d (id) CROSS JOIN LATERAL (
-					SELECT * FROM positions WHERE device_id = d.id ORDER BY time DESC LIMIT ${EXPORT_POSITIONS}) p
-				ORDER BY device_id, time`,
-			sql`SELECT * FROM daily_stats WHERE device_id = ANY (${owned}) ORDER BY device_id, day`,
-			sql`SELECT * FROM trip_tags WHERE device_id = ANY (${owned}) ORDER BY device_id, start`,
-			sql`SELECT * FROM maintenance WHERE device_id = ANY (${owned}) ORDER BY device_id, id`,
-			sql`SELECT * FROM maintenance_log WHERE device_id = ANY (${owned}) ORDER BY device_id, done_on`,
-			sql`
-				SELECT id AS "deviceId", vehicle_model AS model, fuel_unit AS "fuelUnit", fuel_type AS "fuelType",
-					fuel_price_auto AS "fuelPriceAuto", rates_from_refuels AS "ratesFromRefuels", auto_update AS "autoUpdate"
-				FROM devices WHERE id = ANY (${owned}) ORDER BY id`,
-			sql`
-				SELECT device_id AS "deviceId", kind, to_char(valid_from, 'YYYY-MM-DD') AS "validFrom", value, source
-				FROM vehicle_rates WHERE device_id = ANY (${owned}) ORDER BY device_id, kind, valid_from`,
-			sql`
-				SELECT device_id AS "deviceId", to_char(day, 'YYYY-MM-DD') AS day, litres, cost, odometer_km AS "odometerKm",
-					full_tank AS full, place, note
-				FROM refuels WHERE device_id = ANY (${owned}) ORDER BY device_id, day, id`,
-			sql`SELECT name, layout, is_current AS "current", created_at AS "createdAt", updated_at AS "updatedAt" FROM dashboards WHERE user_id = ${userId} ORDER BY id`,
-			sql`
-				SELECT device_id AS "deviceId", lat, lon, started_at AS "startedAt", expires_at AS "expiresAt", note, ended_at AS "endedAt"
-				FROM parkings WHERE user_id = ${userId} ORDER BY started_at`,
-			sql`
-				SELECT device_id AS "deviceId", label, created_at AS "createdAt", expires_at AS "expiresAt", revoked_at AS "revokedAt",
-					last_viewed_at AS "lastViewedAt"
-				FROM live_links WHERE user_id = ${userId} ORDER BY created_at`
-		]);
+		// One connection with one snapshot instead of all the pool: up to 200k positions per device,
+		// also minutes on the compressed chunks, and the user can't ask for less
+		const [events, friends, areas, notifications, settings, positions, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks] = await sql.begin("isolation level repeatable read read only", async tx => {
+			await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
+			return Promise.all([
+				tx`SELECT event, host(ip) AS ip, user_agent AS "userAgent", created_at AS "createdAt" FROM auth_events WHERE user_id = ${userId} ORDER BY created_at`,
+				tx`SELECT u.name, f.created_at AS since FROM friendships f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ${userId} ORDER BY u.name`,
+				tx`SELECT device_id AS "deviceId", name, lat, lon, radius, polygon, schedule, created_at AS "createdAt" FROM geofences WHERE user_id = ${userId} ORDER BY id`,
+				tx`SELECT device_id AS "deviceId", kind, data, created_at AS "createdAt" FROM notifications WHERE user_id = ${userId} ORDER BY created_at`,
+				tx`SELECT device_id AS "deviceId", kinds FROM notification_settings WHERE user_id = ${userId}`,
+				owned.length === 0 ? [] : tx`
+					SELECT device_id AS "deviceId", time, lat, lon, altitude, speed, accuracy, satellites, signal, voltage, temperature,
+						pressure, status, stale, events
+					FROM unnest(${owned}::int[]) d (id) CROSS JOIN LATERAL (
+						SELECT * FROM positions WHERE device_id = d.id ORDER BY time DESC LIMIT ${EXPORT_POSITIONS}) p
+					ORDER BY device_id, time`,
+				tx`SELECT * FROM daily_stats WHERE device_id = ANY (${owned}) ORDER BY device_id, day`,
+				tx`SELECT * FROM trip_tags WHERE device_id = ANY (${owned}) ORDER BY device_id, start`,
+				tx`SELECT * FROM maintenance WHERE device_id = ANY (${owned}) ORDER BY device_id, id`,
+				tx`SELECT * FROM maintenance_log WHERE device_id = ANY (${owned}) ORDER BY device_id, done_on`,
+				tx`
+					SELECT id AS "deviceId", vehicle_model AS model, fuel_unit AS "fuelUnit", fuel_type AS "fuelType",
+						fuel_price_auto AS "fuelPriceAuto", rates_from_refuels AS "ratesFromRefuels", auto_update AS "autoUpdate"
+					FROM devices WHERE id = ANY (${owned}) ORDER BY id`,
+				tx`
+					SELECT device_id AS "deviceId", kind, to_char(valid_from, 'YYYY-MM-DD') AS "validFrom", value, source
+					FROM vehicle_rates WHERE device_id = ANY (${owned}) ORDER BY device_id, kind, valid_from`,
+				tx`
+					SELECT device_id AS "deviceId", to_char(day, 'YYYY-MM-DD') AS day, litres, cost, odometer_km AS "odometerKm",
+						full_tank AS full, place, note
+					FROM refuels WHERE device_id = ANY (${owned}) ORDER BY device_id, day, id`,
+				tx`SELECT name, layout, is_current AS "current", created_at AS "createdAt", updated_at AS "updatedAt" FROM dashboards WHERE user_id = ${userId} ORDER BY id`,
+				tx`
+					SELECT device_id AS "deviceId", lat, lon, started_at AS "startedAt", expires_at AS "expiresAt", note, ended_at AS "endedAt"
+					FROM parkings WHERE user_id = ${userId} ORDER BY started_at`,
+				tx`
+					SELECT device_id AS "deviceId", label, created_at AS "createdAt", expires_at AS "expiresAt", revoked_at AS "revokedAt",
+						last_viewed_at AS "lastViewedAt"
+					FROM live_links WHERE user_id = ${userId} ORDER BY created_at`
+			]);
+		});
 		const day = new Date().toISOString().slice(0, 10);
 		reply.header("content-disposition", `attachment; filename="car-tracking-${day}.json"`);
 		return {

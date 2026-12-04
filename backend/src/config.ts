@@ -19,6 +19,13 @@ const schema = z.object({
 	// Address of the database; the password can come from DATABASE_PASSWORD(_FILE), the file
 	// of homelab-edge (database/data/secrets/db_<account>)
 	DATABASE_URL: z.string().url(),
+	// Limits of every connection of the backend, in milliseconds (0 = none): a statement, the
+	// wait for a lock, a transaction left open doing nothing. A slow or blocked query can't hold
+	// the connections of the pool; the long maintenance (migrations, removals, OpenCelliD)
+	// raises them for itself (src/db.ts)
+	DATABASE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(30000),
+	DATABASE_LOCK_TIMEOUT_MS: z.coerce.number().int().min(0).default(10000),
+	DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS: z.coerce.number().int().min(0).default(60000),
 
 	// Secret of the platform (min 32 characters): device keys and pairing codes are
 	// derived from it. Changing it means reprogramming every tracker.
