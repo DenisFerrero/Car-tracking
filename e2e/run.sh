@@ -13,7 +13,10 @@ set -eu
 
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
-PLAYWRIGHT=mcr.microsoft.com/playwright:v1.65.1-noble
+# Same version as @playwright/test (Dependabot updates the package): the browsers must match it
+PLAYWRIGHT_VERSION=$(sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' e2e/package.json)
+[ -n "$PLAYWRIGHT_VERSION" ] || { echo "@playwright/test not found in e2e/package.json" >&2; exit 1; }
+PLAYWRIGHT=mcr.microsoft.com/playwright:v$PLAYWRIGHT_VERSION-noble
 NET=ct-e2e
 DB=ct-e2e-db
 APP=ct-e2e-app
