@@ -13,7 +13,7 @@ set -eu
 
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
-PLAYWRIGHT=mcr.microsoft.com/playwright:v1.64.1-noble
+PLAYWRIGHT=mcr.microsoft.com/playwright:v1.65.1-noble
 NET=ct-e2e
 DB=ct-e2e-db
 APP=ct-e2e-app
