@@ -2,7 +2,7 @@
 # coverage, known vulnerabilities), upgrade of a database with data by the migrations, app
 # (analysis, tests with coverage), firmware (compilation of the variants, unit tests and
 # cross test of the protocol with the backend), end-to-end tests of the web app on the image
-# of the backend. Actions pinned by commit, versions at least 14 days old (Renovate keeps
+# of the backend. Actions pinned by commit, versions at least 14 days old (Dependabot keeps
 # them up to date with the same rule).
 name: CI
 

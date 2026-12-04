@@ -11,9 +11,13 @@ fissate per commit.
 `.github/workflows/docs.yml` pubblica questa documentazione su GitHub Pages a ogni push su
 `main` che la modifica (e la controlla nelle pull request).
 
-`renovate.json` (app [Renovate](https://github.com/apps/renovate) da installare sul
-repository) propone il lunedì gli aggiornamenti di npm, pub, immagini Docker e action, **solo
-per versioni pubblicate da almeno 14 giorni**, con versioni esatte.
+`.github/dependabot.yml` (Dependabot di GitHub, nessuna app da installare) propone il lunedì
+gli aggiornamenti di npm, pub, immagini Docker, pacchetti Python della documentazione e action,
+**solo per versioni pubblicate da almeno 14 giorni**, con versioni esatte e action fissate per
+commit. A mano restano l'SDK di Flutter (workflow e immagine del backend, sempre la stessa
+versione), il pacchetto ESP32 del firmware e le versioni maggiori di TimescaleDB. Per gli avvisi
+sulle vulnerabilità note: Settings → Advanced Security → *Dependabot alerts* e *Dependabot
+security updates*.
 
 ## Pubblicare una release
 
