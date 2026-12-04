@@ -15,9 +15,9 @@ fissate per commit.
 gli aggiornamenti di npm, pub, immagini Docker, pacchetti Python della documentazione e action,
 **solo per versioni pubblicate da almeno 14 giorni**, con versioni esatte e action fissate per
 commit. A mano restano l'SDK di Flutter (workflow e immagine del backend, sempre la stessa
-versione), il pacchetto ESP32 del firmware e le versioni maggiori di TimescaleDB. Per gli avvisi
-sulle vulnerabilità note: Settings → Advanced Security → *Dependabot alerts* e *Dependabot
-security updates*.
+versione) con intl, Node e i suoi tipi oltre la LTS in uso, il pacchetto ESP32 del firmware e
+le versioni maggiori di TimescaleDB. Per gli avvisi sulle vulnerabilità note: Settings →
+Advanced Security → *Dependabot alerts* e *Dependabot security updates*.
 
 ## Pubblicare una release
 

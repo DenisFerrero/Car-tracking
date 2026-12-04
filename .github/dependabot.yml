@@ -1,8 +1,9 @@
 # Dependency updates (docs/development/releases.md): every Monday Dependabot proposes the updates of npm, pub,
 # Docker images, the Python packages of the docs and GitHub Actions, only for versions published at least 14 days
 # earlier (cooldown). Exact versions stay exact; actions stay pinned by commit SHA with the version in a comment.
-# Updated by hand: the Flutter SDK (workflows and the web stage of backend/Dockerfile, always the same version), the
-# ESP32 board package of the firmware, and major versions of TimescaleDB (they need a dump and restore).
+# Updated by hand: the Flutter SDK (workflows and the web stage of backend/Dockerfile, always the same version) with
+# intl, Node and its types beyond the current LTS, the ESP32 board package of the firmware, and major versions of
+# TimescaleDB (they need a dump and restore).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -21,6 +22,10 @@ updates:
       dev-tools:
         dependency-type: development
         update-types: [minor, patch]
+    # The Node types follow the Node version that runs (24 LTS), not the latest one.
+    ignore:
+      - dependency-name: "@types/node"
+        versions: [">= 25"]
     commit-message:
       prefix: "Backend"
 
@@ -34,6 +39,9 @@ updates:
     cooldown:
       default-days: 14
     open-pull-requests-limit: 5
+    # intl is pinned by flutter_localizations in the Flutter SDK: it moves with Flutter.
+    ignore:
+      - dependency-name: "intl"
     commit-message:
       prefix: "App"
 
@@ -48,6 +56,9 @@ updates:
       default-days: 14
     ignore:
       - dependency-name: "ghcr.io/cirruslabs/flutter"
+      # Node stays on the LTS line (24); the next LTS is adopted by hand, odd versions are never LTS.
+      - dependency-name: "node"
+        versions: [">= 25"]
     commit-message:
       prefix: "Images"
 
