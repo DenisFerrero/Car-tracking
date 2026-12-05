@@ -137,7 +137,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # mbedtls of the PC for signature.cpp (the ESP32 has its own)
+      # mbedtls of the PC for signature.cpp (the ESP32 has its own); the queue on a LittleFS in
+      # memory (test/host)
       - name: Unit tests and cross test of the protocol
         run: |
           sudo apt-get update -qq
@@ -149,3 +150,6 @@ jobs:
           g++ -std=c++17 -O1 -I. -o "$RUNNER_TEMP/protocol_test" test/protocol_test.cpp protocol.cpp chacha_poly.cpp \
             signature.cpp -lmbedcrypto
           node test/cross-check.ts "$RUNNER_TEMP/protocol_test"
+          g++ -std=c++17 -O1 -I. -Itest/host -DSPOOL_MAX_BYTES="(sizeof(proto::Point)*20)" -o "$RUNNER_TEMP/spool_test" \
+            test/spool_test.cpp spool.cpp
+          "$RUNNER_TEMP/spool_test"
