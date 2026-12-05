@@ -7,6 +7,7 @@ import { badRequest, forbidden, notFound, parse } from "../http/errors.ts";
 import { requireRecentLogin } from "../http/session.ts";
 import { LOCALES } from "../i18n.ts";
 import { deleteUser } from "../services/accounts.ts";
+import { positionPages, textStream } from "../services/export.ts";
 import { allowedEndpoint, PUSH_HOSTS } from "../services/web-push.ts";
 
 // Account of the logged user: profile, sessions, push notifications of this device, export
@@ -112,9 +113,10 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 				d.last_seen_at AS "lastSeenAt", du.role, du.expires_at AS "shareExpiresAt"
 			FROM device_users du JOIN devices d ON d.id = du.device_id WHERE du.user_id = ${userId} ORDER BY d.id`;
 		const owned = (devices as unknown as { id: number; role: string }[]).filter(device => device.role === "owner").map(device => device.id);
-		// One connection with one snapshot instead of all the pool: up to 200k positions per device,
-		// also minutes on the compressed chunks, and the user can't ask for less
-		const [events, friends, areas, notifications, settings, positions, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks] = await sql.begin("isolation level repeatable read read only", async tx => {
+		// One connection with one snapshot instead of all the pool. The positions (up to 200k per
+		// device, also minutes on the compressed chunks) only as the period of each device here,
+		// then read a page at a time while the file goes out
+		const [events, friends, areas, notifications, settings, periods, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks] = await sql.begin("isolation level repeatable read read only", async tx => {
 			await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
 			return Promise.all([
 				tx`SELECT event, host(ip) AS ip, user_agent AS "userAgent", created_at AS "createdAt" FROM auth_events WHERE user_id = ${userId} ORDER BY created_at`,
@@ -122,12 +124,11 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 				tx`SELECT device_id AS "deviceId", name, lat, lon, radius, polygon, schedule, created_at AS "createdAt" FROM geofences WHERE user_id = ${userId} ORDER BY id`,
 				tx`SELECT device_id AS "deviceId", kind, data, created_at AS "createdAt" FROM notifications WHERE user_id = ${userId} ORDER BY created_at`,
 				tx`SELECT device_id AS "deviceId", kinds FROM notification_settings WHERE user_id = ${userId}`,
-				owned.length === 0 ? [] : tx`
-					SELECT device_id AS "deviceId", time, lat, lon, altitude, speed, accuracy, satellites, signal, voltage, temperature,
-						pressure, status, stale, events
-					FROM unnest(${owned}::int[]) d (id) CROSS JOIN LATERAL (
-						SELECT * FROM positions WHERE device_id = d.id ORDER BY time DESC LIMIT ${EXPORT_POSITIONS}) p
-					ORDER BY device_id, time`,
+				tx<{ id: number; since: string | null; until: string | null }[]>`
+					SELECT d.id,
+						(SELECT time::text FROM positions WHERE device_id = d.id ORDER BY time DESC OFFSET ${EXPORT_POSITIONS - 1} LIMIT 1) AS since,
+						(SELECT time::text FROM positions WHERE device_id = d.id ORDER BY time DESC LIMIT 1) AS until
+					FROM unnest(${owned}::int[]) WITH ORDINALITY d (id, n) ORDER BY n`,
 				tx`SELECT * FROM daily_stats WHERE device_id = ANY (${owned}) ORDER BY device_id, day`,
 				tx`SELECT * FROM trip_tags WHERE device_id = ANY (${owned}) ORDER BY device_id, start`,
 				tx`SELECT * FROM maintenance WHERE device_id = ANY (${owned}) ORDER BY device_id, id`,
@@ -155,10 +156,26 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		});
 		const day = new Date().toISOString().slice(0, 10);
 		reply.header("content-disposition", `attachment; filename="car-tracking-${day}.json"`);
-		return {
-			exportedAt: new Date(), profile, authEvents: events, friends, devices, areas, notifications, notificationSettings: settings, positions,
+		reply.type("application/json; charset=utf-8");
+		const head = JSON.stringify({
+			exportedAt: new Date(), profile, authEvents: events, friends, devices, areas, notifications, notificationSettings: settings,
 			dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks
-		};
+		});
+		const columns = sql`device_id AS "deviceId", time, lat, lon, altitude, speed, accuracy, satellites, signal, voltage, temperature,
+			pressure, status, stale, events`;
+		return reply.send(textStream((async function * () {
+			// The same object, with the positions last
+			yield `${head.slice(0, -1)},"positions":[`;
+			let first = true;
+			for (const period of periods) {
+				if (period.until === null) continue;
+				for await (const page of positionPages(sql, period.id, columns, { from: period.since, to: period.until, long: true })) {
+					yield (first ? "" : ",") + page.map(row => JSON.stringify(row)).join(",");
+					first = false;
+				}
+			}
+			yield "]}";
+		})()));
 	});
 
 	/**

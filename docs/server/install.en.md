@@ -23,6 +23,7 @@ are files, see [Secrets](#secrets).
 | `PHONE_RETENTION_DAYS` | Retention of the personal positions of the phones (default 30), shorter than the vehicles' |
 | `TIMEZONE` | Time zone of the days of the statistics and of the area schedules |
 | `LOG_RETENTION_DAYS`, `LOG_SLOW_REQUEST_MS`, `LOG_SLOW_QUERY_MS` | [Platform log](logs.md): days kept (default 30), thresholds of a slow request and query |
+| `BACKEND_MEMORY_LIMIT`, `BACKEND_HEAP_MB` | Maximum memory of the backend container (default `1g`, Docker units) and heap of Node in MB (default 768, about 3/4 of the limit): a bug or a heavy request don't take memory from the database on the same server |
 | `GITHUB_REPO` | Firmware and app versions from the releases of the repository (`owner/name`); if the repository is renamed only this variable changes. Optional token in `secrets/github_token` |
 | `FUEL_PRICES_URL` | Weekly average fuel prices of the Italian ministry (MASE); empty to disable |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Map tiles (OpenStreetMap by default, see below) |
@@ -200,13 +201,15 @@ The legitimate long operations raise the limits only for themselves, in their ow
 | Retention policies at startup | 10 minutes |
 | Removal of a device or of an account, pairing of a tracker in an existing vehicle (they delete the history on the compressed chunks) | 10 minutes |
 | Periodic jobs: positions of the phones past `PHONE_RETENTION_DAYS`, search of the days to summarize | 10 minutes |
-| *Export my data* (up to 200,000 positions per device), on a single connection | 10 minutes |
+| *Export my data* (up to 200,000 positions per device): the rest of the data in a single snapshot, the positions in pages of 5000 while the file downloads | 10 minutes per statement |
 | Import of a country of [OpenCelliD](opencellid.md): the `COPY` lasts as long as the download (30 minutes at most) | 45 minutes |
 | Update of the cells already known and deletion of the countries no longer used | 10 minutes |
 | Compaction of the table of OpenCelliD (`VACUUM FULL`, on a connection of its own) | 10 minutes, with the normal `lock_timeout`: if a long read blocks it, it gives up until the next import instead of making the lookups of the cells wait |
 
 The other requests (history, statistics and export up to 93 days, dashboards) stay within the
-limits: over 30 seconds they answer `504` and a shorter period helps.
+limits: over 30 seconds they answer `504` and a shorter period helps. The exports (GPX, CSV,
+*Export my data*) read the positions in pages and send them as they go: the memory of the
+backend stays that of one page.
 
 ### After the start
 
