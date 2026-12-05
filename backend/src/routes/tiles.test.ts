@@ -8,6 +8,7 @@ import path from "node:path";
 import { after, before, describe, mock, test } from "node:test";
 import pino from "pino";
 import type { FastifyBaseLogger } from "fastify";
+import { Throttle } from "../services/throttle.ts";
 import { TileCache, maxAgeOf } from "../services/tiles.ts";
 import { Harness, PUBLIC_URL, SKIP } from "../test/harness.ts";
 
@@ -135,6 +136,42 @@ describe("map tiles", () => {
 		}
 	});
 
+	test("cache: downloads of a client limited for the day, cached tiles always served", async () => {
+		const provider = await upstream();
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-tiles-"));
+		try {
+			const warnings: string[] = [];
+			const log = { ...silent, warn: (_: unknown, message: string) => warnings.push(message) } as unknown as FastifyBaseLogger;
+			const cache = new TileCache(dir, `${provider.base}/{z}/{x}/{y}.png`, 10, "https://cars.example.com", log, Infinity, 2);
+			assert.ok(await cache.get(1, 0, 0, "198.51.100.1"));
+			assert.ok(await cache.get(1, 1, 0, "198.51.100.1"));
+			assert.equal(cache.limited("198.51.100.1"), false);
+			// Third download of the day: refused, logged once
+			assert.equal(await cache.get(1, 1, 1, "198.51.100.1"), null);
+			assert.equal(await cache.get(1, 0, 1, "198.51.100.1"), null);
+			assert.equal(cache.limited("198.51.100.1"), true);
+			assert.deepEqual(warnings, ["Tile downloads of a client limited for the day"]);
+			assert.equal(provider.requests.length, 2);
+			// Cached tiles still served to it, expired ones too; other clients go on downloading
+			assert.ok(await cache.get(1, 0, 0, "198.51.100.1"));
+			fs.utimesSync(path.join(dir, "1", "1", "0"), new Date(), new Date(Date.now() - 1000));
+			assert.deepEqual((await cache.get(1, 1, 0, "198.51.100.1"))!.data, PNG);
+			assert.ok(await cache.get(1, 1, 1, "2001:db8:1:2::/64"));
+			assert.equal(provider.requests.length, 3);
+			// The next day: downloads again (the old entries swept once an hour)
+			const tomorrow = Date.now() + 86400e3 + 1000;
+			const now = mock.method(Date, "now", () => tomorrow);
+			try {
+				assert.ok(await cache.get(1, 0, 1, "198.51.100.1"));
+			} finally {
+				now.mock.restore();
+			}
+		} finally {
+			provider.close();
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	test("cache: the size is measured once, also with many tiles downloaded at once", async () => {
 		const provider = await upstream();
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-tiles-"));
@@ -162,7 +199,7 @@ describe("map tiles", () => {
 		before(async () => {
 			provider = await upstream();
 			dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-tiles-"));
-			h = await Harness.start({ MAP_TILE_URL: `${provider.base}/{z}/{x}/{y}.png`, MAP_TILE_CACHE_DIR: dir, MAP_TILE_RATE_LIMIT: "11" });
+			h = await Harness.start({ MAP_TILE_URL: `${provider.base}/{z}/{x}/{y}.png`, MAP_TILE_CACHE_DIR: dir, MAP_TILE_RATE_LIMIT: "13" });
 		});
 		after(async () => {
 			await h?.close();
@@ -201,11 +238,23 @@ describe("map tiles", () => {
 			assert.equal((await tile("3/1/3?link=short")).status, 400);
 			assert.equal(provider.requests.length, 3);
 
+			// A client above its downloads of the day: 429, the cached tiles still served
+			const banned = mock.method(Throttle.prototype, "isBanned", () => true);
+			const hit = mock.method(Throttle.prototype, "hit", () => false);
+			try {
+				assert.equal((await tile("4/1/1", anna.token)).status, 429);
+				assert.equal((await tile("2/1/3", anna.token)).status, 200);
+			} finally {
+				banned.mock.restore();
+				hit.mock.restore();
+			}
+			assert.equal(provider.requests.length, 3);
+
 			assert.equal((await tile("2/4/0")).status, 404);
 			assert.equal((await tile("20/0/0")).status, 400);
 			provider.reply = () => ({ status: 404 });
 			assert.equal((await tile("3/0/0", anna.token)).status, 404);
-			// Own limit per address: 11 a minute here; the other routes still answer
+			// Own limit per address: 13 a minute here; the other routes still answer
 			assert.equal((await tile("3/0/1", anna.token)).status, 404);
 			assert.equal((await tile("3/0/2", anna.token)).status, 429);
 			assert.equal((await h.api("GET", "/api/config")).status, 200);
