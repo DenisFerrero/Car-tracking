@@ -11,6 +11,9 @@ ghcr.io/<owner>/<repository>:2       latest 2.x version
 ghcr.io/<owner>/<repository>:latest  latest release
 ```
 
+A pre-release gets only the tag of its exact version: who follows `:2` or `:latest` doesn't
+install it.
+
 ## Using the release image
 
 In the `.env` of the server:

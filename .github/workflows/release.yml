@@ -6,7 +6,8 @@
 #
 # The backend image (web app included) goes to the GitHub Container Registry as
 # ghcr.io/<owner>/<repository>:X.Y.Z, X.Y, X and latest, for amd64 and arm64 (Raspberry Pi):
-# a server updates itself with the Watchtower of homelab-edge.
+# a server updates itself with the Watchtower of homelab-edge. A pre-release gets only its
+# exact tag X.Y.Z: the servers following X (Watchtower) or latest don't install it.
 #
 # The jobs that publish run in the "release" environment (Settings > Environments): an
 # approval of a maintainer, only tags v*, and the secrets only there (docs/firmware/signing.md):
@@ -226,6 +227,7 @@ jobs:
   manifest:
     needs: [version, image]
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
       contents: read
       packages: write
@@ -234,11 +236,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           MAJOR="${VERSION%%.*}"
           MINOR="${VERSION%.*}"
-          docker buildx imagetools create \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:$MINOR" -t "$IMAGE:$MAJOR" -t "$IMAGE:latest" \
-            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          TAGS="-t $IMAGE:$VERSION"
+          # A pre-release only under its own version: X.Y, X and latest stay on the last release
+          # (Watchtower installs X at night, the migrations can't be undone)
+          [ "$PRERELEASE" = "true" ] || TAGS="$TAGS -t $IMAGE:$MINOR -t $IMAGE:$MAJOR -t $IMAGE:latest"
+          # shellcheck disable=SC2086
+          docker buildx imagetools create $TAGS "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
