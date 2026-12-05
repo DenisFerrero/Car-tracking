@@ -34,7 +34,14 @@ Advanced Security → *Dependabot alerts* e *Dependabot security updates*.
       `ghcr.io/<proprietario>/<repository>` con i tag `X.Y.Z`, `X.Y`, `X` e `latest`.
 
     I passi che pubblicano girano nell'ambiente `release`: partono solo dopo l'approvazione
-    (**Review deployments → Approve and deploy** nella pagina dell'esecuzione).
+    (**Review deployments → Approve and deploy** nella pagina dell'esecuzione); l'ultimo, i tag
+    dell'immagine, la chiede di nuovo quando le due architetture sono pronte.
+
+Una **pre-release** (*Set as a pre-release*) riceve solo il tag esatto `X.Y.Z`: `X.Y`, `X` e
+`latest` restano sull'ultima release, quindi il Watchtower dei server non la installa, e
+backend e app non propongono il suo firmware né il suo APK. Si prova fissando
+`BACKEND_IMAGE=...:X.Y.Z` su un server di prova. Per renderla definitiva si pubblica una nuova
+release con un nuovo tag (cambiare la spunta su GitHub non rilancia la pipeline).
 4. I server con `GITHUB_REPO` vedono la nuova release entro 6 ore (firmware e app); il Watchtower di
    homelab-edge aggiorna il backend la notte successiva.
 

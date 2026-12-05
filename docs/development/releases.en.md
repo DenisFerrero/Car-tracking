@@ -34,7 +34,14 @@ versions of TimescaleDB. For alerts on known vulnerabilities: Settings → Advan
       `ghcr.io/<owner>/<repository>` with the tags `X.Y.Z`, `X.Y`, `X` and `latest`.
 
     The steps that publish run in the `release` environment: they start only after the
-    approval (**Review deployments → Approve and deploy** on the page of the run).
+    approval (**Review deployments → Approve and deploy** on the page of the run); the last
+    one, the tags of the image, asks for it again once both architectures are ready.
+
+A **pre-release** (*Set as a pre-release*) gets only the exact tag `X.Y.Z`: `X.Y`, `X` and
+`latest` stay on the last release, so the Watchtower of the servers doesn't install it, and
+backend and app don't offer its firmware or its APK. Try it by pinning
+`BACKEND_IMAGE=...:X.Y.Z` on a test server. To make it final, publish a new release with a new
+tag (changing the flag on GitHub doesn't run the pipeline again).
 4. Servers with `GITHUB_REPO` see the new release within 6 hours (firmware and app); the
    Watchtower of homelab-edge updates the backend the next night.
 
