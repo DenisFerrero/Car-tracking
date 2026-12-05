@@ -31,8 +31,8 @@ static AckWindow window;
 static size_t confirmedPoints = 0;
 // A frame not confirmed after this long: the connection is dead (it may still look open on the
 // modem) or the server couldn't save it. Closed: the points go again on a new one. While the
-// car moves the server confirms once a minute (ackIntervalMs of backend/src/tracker/gateway.ts),
-// right away the points of parking, heartbeat and alarm.
+// car moves the server confirms every 50 seconds (ackIntervalMs of backend/src/tracker/gateway.ts,
+// below KEEP_ALIVE_SEC: no ping needed), right away the points of parking, heartbeat and alarm.
 static const unsigned long TELEMETRY_ACK_TIMEOUT_MS = 90000;
 
 // Last command frame applied (NVS): the server sends a command at every connection until

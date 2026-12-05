@@ -45,8 +45,9 @@ tentativo fallito.
 
 - **Quando**: dopo la scrittura nel database e quando non ci sono altri frame in coda. Subito
   per il primo frame della connessione e per i punti di parcheggio, heartbeat e allarme (il
-  tracker la aspetta prima di dormire); mentre l'auto si muove al più una volta al minuto (i
-  punti restano in RAM); in ogni caso ogni 8 frame (svuotamento della coda offline).
+  tracker la aspetta prima di dormire); mentre l'auto si muove al più ogni 50 secondi (i
+  punti restano in RAM; meno dei 60 secondi del keepalive, così la conferma tiene viva la
+  connessione senza ping); in ogni caso ogni 8 frame (svuotamento della coda offline).
 - **Finestra**: il tracker manda al più 16 frame senza conferma. Un frame non confermato entro
   90 s chiude la connessione (rete morta che sembra ancora aperta) e i punti ripartono sulla
   successiva.

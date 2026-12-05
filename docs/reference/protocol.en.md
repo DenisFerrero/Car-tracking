@@ -44,7 +44,8 @@ a failed attempt.
 
 - **When**: after the database write and when no other frame is queued. Right away for the
   first frame of the connection and for parking, heartbeat and alarm points (the tracker waits
-  for it before sleeping); while the car moves at most once a minute (the points stay in RAM);
+  for it before sleeping); while the car moves at most every 50 seconds (the points stay in RAM; less than the
+  60 seconds of the keepalive, so the confirmation also keeps the connection alive without pings);
   in any case every 8 frames (draining of the offline queue).
 - **Window**: the tracker sends at most 16 frames without a confirmation. A frame not
   confirmed within 90 s closes the connection (a dead network that still looks open) and the
