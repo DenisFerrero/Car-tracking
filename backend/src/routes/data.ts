@@ -4,9 +4,10 @@ import type { Context } from "../context.ts";
 import { badRequest, parse } from "../http/errors.ts";
 import { requireDevice, viewerPosition } from "../services/access.ts";
 import type { PositionRow } from "../services/access.ts";
-import { CONNECTION_COST, FRAME_OVERHEAD, bucketFor, toCsv, toGpx, toLogbook, tripsOfKind } from "../services/analytics.ts";
+import { CONNECTION_COST, CsvWriter, FRAME_OVERHEAD, GpxWriter, bucketFor, toLogbook, tripsOfKind } from "../services/analytics.ts";
 import { hasCosts, sumCosts, tripCost, vehicleProfile } from "../services/costs.ts";
 import { refreshDay } from "../services/daily.ts";
+import { positionPages, textStream } from "../services/export.ts";
 import type { ExportPoint, TrackPoint } from "../services/analytics.ts";
 import { deviceName } from "../services/notifier.ts";
 
@@ -160,16 +161,23 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 		// The format apart, the rest is the period
 		const { format, ...query } = parse(z.looseObject({ format: z.enum(["gpx", "csv"]) }), request.query);
 		const { id, from, to, kind } = await load({ params: request.params, query, auth: request.auth });
-		const points = await sql<ExportPoint[]>`
-			SELECT time, lat, lon, speed, status, stale, altitude, accuracy, satellites, signal, voltage FROM positions
-			WHERE device_id = ${id} AND time BETWEEN ${from} AND ${to} ORDER BY time`;
-		const trips = tripsOf(kind, points);
+		// The trips from the few columns they need, then every point a page at a time: the file
+		// goes out while it's written, never whole in memory
+		const trips = tripsOf(kind, await sql<TrackPoint[]>`
+			SELECT time, lat, lon, speed, status, stale FROM positions
+			WHERE device_id = ${id} AND time BETWEEN ${from} AND ${to} ORDER BY time`);
 		const [device] = await sql<{ name: string; imei: string | null }[]>`SELECT name, imei FROM devices WHERE id = ${id}`;
 		const name = deviceName(device!);
 		const file = `${name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}-${from.toISOString().slice(0, 10)}.${format}`;
 		reply.header("content-disposition", `attachment; filename="${encodeURIComponent(file)}"`);
 		reply.type(format === "gpx" ? "application/gpx+xml; charset=utf-8" : "text/csv; charset=utf-8");
-		return format === "gpx" ? toGpx(name, points, trips) : toCsv(points, trips);
+		const writer = format === "gpx" ? new GpxWriter(name, trips) : new CsvWriter(trips);
+		const pages = positionPages<ExportPoint>(sql, id, sql`time, lat, lon, speed, status, stale, altitude, accuracy, satellites, signal, voltage`, { from, to });
+		return reply.send(textStream((async function * () {
+			yield writer.head();
+			for await (const page of pages) yield writer.write(page);
+			yield writer.end();
+		})()));
 	});
 
 	/** Distributions of signal, satellites and speed, and quality of the fix */

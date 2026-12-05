@@ -85,6 +85,11 @@ services:
       ANDROID_PACKAGE: ${ANDROID_PACKAGE:-com.cartracking.app}
       # State of the backups of homelab-edge on the administration page
       BACKUP_DIR: /backups
+      # Heap of Node, below the memory limit of the container (buffers and code take the rest)
+      NODE_OPTIONS: --max-old-space-size=${BACKEND_HEAP_MB:-768}
+    # Memory of the backend: a leak or a heavy request can't take the memory of the database
+    # on the same host (BACKEND_HEAP_MB about 3/4 of it)
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-1g}
     volumes:
       # Secrets, one file each. Never created by Docker when missing (create_host_path: false):
       # it would make an empty folder as root, also inside the secrets of homelab-edge (before

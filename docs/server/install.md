@@ -24,6 +24,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `PHONE_RETENTION_DAYS` | Conservazione delle posizioni personali dei telefoni (default 30), più breve di quella dei veicoli |
 | `TIMEZONE` | Fuso dei giorni delle statistiche e degli orari delle aree |
 | `LOG_RETENTION_DAYS`, `LOG_SLOW_REQUEST_MS`, `LOG_SLOW_QUERY_MS` | [Log della piattaforma](logs.md): giorni di conservazione (default 30), soglie di richiesta e query lenta |
+| `BACKEND_MEMORY_LIMIT`, `BACKEND_HEAP_MB` | Memoria massima del container del backend (default `1g`, unità di Docker) e heap di Node in MB (default 768, circa 3/4 del limite): un errore o una richiesta pesante non tolgono memoria al database sullo stesso server |
 | `GITHUB_REPO` | Firmware e versioni dell'app dalle release del repository (`proprietario/nome`); se il repository cambia nome si aggiorna solo questa variabile. Token facoltativo in `secrets/github_token` |
 | `FUEL_PRICES_URL` | Prezzi medi settimanali dei carburanti del MASE; vuoto per disattivarli |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Tasselli della mappa (OpenStreetMap di default, vedi sotto) |
@@ -204,13 +205,15 @@ Le operazioni lunghe legittime alzano i limiti solo per sé, nella propria trans
 | Policy di conservazione all'avvio | 10 minuti |
 | Rimozione di un dispositivo o di un account, abbinamento di un tracker a un veicolo esistente (cancellano la cronologia sui chunk compressi) | 10 minuti |
 | Job periodici: posizioni dei telefoni oltre `PHONE_RETENTION_DAYS`, ricerca dei giorni da riassumere | 10 minuti |
-| *Esporta i miei dati* (fino a 200.000 posizioni per dispositivo), su una sola connessione | 10 minuti |
+| *Esporta i miei dati* (fino a 200.000 posizioni per dispositivo): il resto dei dati in un'unica istantanea, le posizioni a pagine di 5000 mentre il file si scarica | 10 minuti per istruzione |
 | Importazione di un paese di [OpenCelliD](opencellid.md): il `COPY` dura quanto il download (al più 30 minuti) | 45 minuti |
 | Aggiornamento delle celle già note e cancellazione dei paesi non più usati | 10 minuti |
 | Compattazione della tabella di OpenCelliD (`VACUUM FULL`, su una connessione propria) | 10 minuti, con il `lock_timeout` normale: se una lettura lunga la blocca rinuncia fino all'importazione successiva, invece di far aspettare le ricerche delle celle |
 
 Le altre richieste (storico, statistiche ed esportazione fino a 93 giorni, dashboard) restano nei
-limiti: oltre 30 secondi rispondono `504` e conviene un periodo più breve.
+limiti: oltre 30 secondi rispondono `504` e conviene un periodo più breve. Le esportazioni (GPX,
+CSV, *Esporta i miei dati*) leggono le posizioni a pagine e le inviano man mano: la memoria del
+backend resta quella di una pagina.
 
 ### Dopo l'avvio
 

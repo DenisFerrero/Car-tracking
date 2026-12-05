@@ -145,36 +145,108 @@ export interface ExportPoint extends TrackPoint {
 	voltage: number | null;
 }
 
+/**
+ * Writer of an export, fed with the points in chronological order a page at a time: the file
+ * goes out while it's read from the database, never whole in memory
+ */
+export interface ExportWriter {
+	head (): string;
+	write (points: ExportPoint[]): string;
+	end (): string;
+}
+
 /** GPX 1.1: a segment per trip, the points outside of the trips are not exported */
-export function toGpx (name: string, points: ExportPoint[], trips: Trip[]): string {
-	const segments = trips.map(trip => {
-		const inside = points.filter(point => point.lat !== null && !point.stale && point.time >= trip.start && point.time <= trip.end);
-		const rows = inside.map(point => `<trkpt lat="${point.lat}" lon="${point.lon}">` +
-			(point.altitude === null ? "" : `<ele>${point.altitude}</ele>`) + `<time>${point.time.toISOString()}</time></trkpt>`);
-		return `<trkseg>\n${rows.join("\n")}\n</trkseg>`;
-	});
-	return `<?xml version="1.0" encoding="UTF-8"?>
+export class GpxWriter implements ExportWriter {
+	readonly #name: string;
+	readonly #trips: Trip[];
+	/** Current trip (the trips are disjoint and in order), its segment opened, its rows */
+	#trip = 0;
+	#opened = false;
+	#rows = 0;
+
+	constructor (name: string, trips: Trip[]) {
+		this.#name = name;
+		this.#trips = trips;
+	}
+
+	head (): string {
+		return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Car Tracking" xmlns="http://www.topografix.com/GPX/1/1">
-<trk><name>${xml(name)}</name>
-${segments.join("\n")}
-</trk>
-</gpx>
+<trk><name>${xml(this.#name)}</name>
 `;
+	}
+
+	#open (): string {
+		if (this.#opened) return "";
+		this.#opened = true;
+		return `${this.#trip > 0 ? "\n" : ""}<trkseg>\n`;
+	}
+
+	/** Closes the current trip, also when none of its points had a fix (empty segment) */
+	#close (): string {
+		const text = `${this.#open()}\n</trkseg>`;
+		this.#trip += 1;
+		this.#opened = false;
+		this.#rows = 0;
+		return text;
+	}
+
+	write (points: ExportPoint[]): string {
+		let text = "";
+		for (const point of points) {
+			while (this.#trip < this.#trips.length && this.#trips[this.#trip]!.end < point.time) text += this.#close();
+			const trip = this.#trips[this.#trip];
+			if (!trip || trip.start > point.time || point.lat === null || point.stale) continue;
+			text += this.#open() + (this.#rows++ > 0 ? "\n" : "") + `<trkpt lat="${point.lat}" lon="${point.lon}">` +
+				(point.altitude === null ? "" : `<ele>${point.altitude}</ele>`) + `<time>${point.time.toISOString()}</time></trkpt>`;
+		}
+		return text;
+	}
+
+	end (): string {
+		let text = "";
+		while (this.#trip < this.#trips.length) text += this.#close();
+		return `${text}\n</trk>\n</gpx>\n`;
+	}
 }
 
 /** CSV of all the points, a trip number for the ones inside a trip */
-export function toCsv (points: ExportPoint[], trips: Trip[]): string {
-	const header = "time,lat,lon,altitude,speed,accuracy,satellites,signal,voltage,status,stale,trip";
-	const cell = (value: number | null) => value === null ? "" : String(value);
-	let t = 0;
-	const rows = points.map(point => {
-		while (t < trips.length && trips[t]!.end < point.time) t++;
-		const trip = t < trips.length && trips[t]!.start <= point.time ? String(t + 1) : "";
-		return [point.time.toISOString(), cell(point.lat), cell(point.lon), cell(point.altitude), cell(point.speed), cell(point.accuracy),
-			cell(point.satellites), cell(point.signal), cell(point.voltage), point.status, point.stale ? 1 : 0, trip].join(",");
-	});
-	return [header, ...rows].join("\r\n") + "\r\n";
+export class CsvWriter implements ExportWriter {
+	readonly #trips: Trip[];
+	#trip = 0;
+
+	constructor (trips: Trip[]) {
+		this.#trips = trips;
+	}
+
+	head (): string {
+		return "time,lat,lon,altitude,speed,accuracy,satellites,signal,voltage,status,stale,trip\r\n";
+	}
+
+	write (points: ExportPoint[]): string {
+		const cell = (value: number | null) => value === null ? "" : String(value);
+		let text = "";
+		for (const point of points) {
+			while (this.#trip < this.#trips.length && this.#trips[this.#trip]!.end < point.time) this.#trip++;
+			const trip = this.#trip < this.#trips.length && this.#trips[this.#trip]!.start <= point.time ? String(this.#trip + 1) : "";
+			text += [point.time.toISOString(), cell(point.lat), cell(point.lon), cell(point.altitude), cell(point.speed), cell(point.accuracy),
+				cell(point.satellites), cell(point.signal), cell(point.voltage), point.status, point.stale ? 1 : 0, trip].join(",") + "\r\n";
+		}
+		return text;
+	}
+
+	end (): string {
+		return "";
+	}
 }
+
+/** The whole file at once (small exports, tests) */
+export function exportText (writer: ExportWriter, points: ExportPoint[]): string {
+	return writer.head() + writer.write(points) + writer.end();
+}
+
+export const toGpx = (name: string, points: ExportPoint[], trips: Trip[]): string => exportText(new GpxWriter(name, trips), points);
+export const toCsv = (points: ExportPoint[], trips: Trip[]): string => exportText(new CsvWriter(trips), points);
 
 /**
  * Trip log of a period for the spreadsheets: a row per trip, totals business / personal /
