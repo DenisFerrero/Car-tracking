@@ -27,7 +27,7 @@ import { sendMonthlySummaries } from "./services/summary.ts";
 import { updateDailyStats } from "./services/daily.ts";
 import { checkVehicles } from "./services/vehicle.ts";
 import { Gateway } from "./tracker/gateway.ts";
-import type { GatewayTimeouts } from "./tracker/gateway.ts";
+import type { GatewayOptions } from "./tracker/gateway.ts";
 
 const JOB_INTERVAL = 10 * 60e3;
 const SHARE_JOB_INTERVAL = 60e3;
@@ -120,7 +120,7 @@ export async function runJobs (ctx: Context): Promise<void> {
 }
 
 export async function startServer (config: Config, output: FastifyBaseLogger = pino(createLogger(config.LOG_LEVEL)) as FastifyBaseLogger,
-	trackerTimeouts: Partial<GatewayTimeouts> = {}): Promise<Server> {
+	trackerOptions: Partial<GatewayOptions> = {}): Promise<Server> {
 	// Warnings and errors of every service (and of the requests) also in the platform log
 	const platformLog = new PlatformLog(config.LOG_SLOW_REQUEST_MS, config.LOG_SLOW_QUERY_MS);
 	const log = capturing(output, platformLog);
@@ -181,7 +181,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		platformLog
 	};
 
-	const gateway = new Gateway(ctx, ctx.cells, trackerTimeouts);
+	const gateway = new Gateway(ctx, ctx.cells, trackerOptions);
 	commands.setDownlink(gateway);
 	firmware.setDownlink(gateway);
 
@@ -204,8 +204,10 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		address,
 		async close () {
 			for (const job of jobs) clearInterval(job);
-			hub.close();
+			// The trackers first: the frames already received are saved while the database and
+			// the realtime channel are still there
 			await gateway.close();
+			hub.close();
 			await app.close();
 			await platformLog.stop();
 			await sql.end({ timeout: 5 });

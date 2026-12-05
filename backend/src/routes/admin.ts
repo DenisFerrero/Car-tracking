@@ -3,7 +3,6 @@ import { z } from "zod";
 import { logAuthEvent } from "../context.ts";
 import type { Context } from "../context.ts";
 import { forbidden, notFound, parse } from "../http/errors.ts";
-import { requireAdmin } from "../http/session.ts";
 import { deleteUser } from "../services/accounts.ts";
 import { backupState } from "../services/backups.ts";
 import { LOG_KINDS } from "../services/platform-log.ts";
@@ -11,16 +10,13 @@ import { LOG_KINDS } from "../services/platform-log.ts";
 // Administration: users, platform log, backups. There is no public registration: the users
 // are created by the administrator in lldap and put in the group of the service; their
 // account here is created at the first login. The role follows the admin group, read at
-// every login. Blocking an account here ends its sessions at once.
+// every login. Blocking an account here ends its sessions at once. The role is checked for
+// every route under /api/admin (also in routes/firmware.ts) by registerAuth (http/session.ts).
 
 const idParams = z.strictObject({ id: z.coerce.number().int().positive().max(2 ** 31 - 1) });
 
 export function registerAdminRoutes (app: FastifyInstance, ctx: Context): void {
 	const { sql } = ctx;
-
-	app.addHook("onRequest", async (request) => {
-		if (request.url.startsWith("/api/admin/")) requireAdmin(request);
-	});
 
 	app.get("/api/admin/backup", async () => backupState(ctx.config.BACKUP_DIR));
 

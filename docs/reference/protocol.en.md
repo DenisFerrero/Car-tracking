@@ -26,7 +26,10 @@ One WebSocket per tracker on `/tracker`, one frame per binary message. Every con
 with the HELLO (within 10 s), the server answers with the ACK and then sends the pending
 commands; then come telemetry, command results and the daily update request (`UPDATE_CHECK`,
 no payload). Keepalive with WebSocket pings (`KEEP_ALIVE_SEC`, 60 s when
-the server is silent); the server closes connections silent for 3 minutes.
+the server is silent); the server closes connections silent for 3 minutes. The tracker may
+close (1000) right after its last frame: the server still saves every frame already received.
+At shutdown the server closes with 1001 and saves those received until then; with a full queue
+it stops reading (TCP backpressure) instead of dropping frames.
 
 ## Optional fields
 

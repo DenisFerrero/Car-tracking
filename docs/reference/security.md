@@ -21,8 +21,12 @@
   deve essere un HELLO autenticato con la chiave del suo IMEI, altrimenti la connessione
   è chiusa e il tentativo contato. Poi sono accettati solo TELEMETRY, COMMAND_RESULT e
   UPDATE_CHECK con l'id del dispositivo autenticato (un altro tipo di frame chiude la connessione); frame
-  massimo 1 KB, coda limitata, una sola connessione per tracker (la nuova sostituisce la
-  vecchia).
+  massimo 1 KB, coda limitata con contropressione (oltre 32 frame o 32 KB in attesa il server
+  smette di leggere finché la coda si svuota), una sola connessione per tracker (la nuova
+  sostituisce la vecchia). I frame ricevuti su una connessione autenticata sono salvati anche se
+  la connessione si chiude prima del loro turno (il tracker chiude subito dopo l'ultimo lotto a
+  motore spento; all'arresto il server li aspetta fino a 5 s); dopo la chiusura nessun HELLO è
+  elaborato e nulla è inviato al tracker.
 - **Web e app**: accesso con [Authelia](../server/access.md) (OpenID Connect, codice con
   PKCE, client confidenziale, id_token verificato con firma, `iss`, `aud`, `nonce`), password
   e secondo fattore obbligatorio (passkey o TOTP) gestiti da Authelia e lldap; gruppi letti a
@@ -31,7 +35,11 @@
   verificatore (un'altra app che intercetta `cartracking://auth` non lo può usare). Sessioni opache (solo l'hash nel database): cookie `HttpOnly`/`Secure`/`SameSite=Strict`
   con controllo dell'Origin nel browser, token bearer nell'app. CSP restrittiva,
   HSTS. Ogni API controlla l'accesso al singolo dispositivo (404 per quelli altrui) e
-  il realtime arriva solo agli utenti del dispositivo.
+  il realtime arriva solo agli utenti del dispositivo. Sessione, ruolo di amministratore (ogni
+  route sotto `/api/admin`, in qualunque file sia dichiarata) e rate limit sono decisi sulla
+  route trovata dal router, mai sull'indirizzo grezzo della richiesta: il router decodifica il
+  percorso, quindi `/%61pi/admin/...` arriva alla route di `/api/admin/...` con tutti i suoi
+  controlli.
 - **Azioni delicate**: pausa dell'antifurto, rimozione di un veicolo o del suo tracker,
   condivisioni, link pubblici ed eliminazione dell'account chiedono un accesso ad Authelia degli
   ultimi 15 minuti (`step_up_required`): l'app fa ripetere l'accesso, con il secondo fattore.

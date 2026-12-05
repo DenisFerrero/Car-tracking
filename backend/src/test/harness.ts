@@ -10,7 +10,7 @@ import { DIRECTION_DOWNLINK, RESULT, STATUS, TYPE, decodeAck, decodeCommand, dec
 import type { Command, FirmwareOffer, Point } from "../protocol/protocol.ts";
 import { startServer } from "../server.ts";
 import type { Server } from "../server.ts";
-import type { GatewayTimeouts } from "../tracker/gateway.ts";
+import type { GatewayOptions } from "../tracker/gateway.ts";
 import type { FakeOidcProvider, FakeUser } from "./oidc-provider.ts";
 
 // Shared helpers of the end to end tests: a backend on a clean TimescaleDB, e.g.
@@ -59,7 +59,7 @@ export class Harness {
 	server!: Server;
 	base!: string;
 
-	static async start (env: Record<string, string> = {}, reset = true, trackerTimeouts: Partial<GatewayTimeouts> = {}): Promise<Harness> {
+	static async start (env: Record<string, string> = {}, reset = true, trackerOptions: Partial<GatewayOptions> = {}): Promise<Harness> {
 		const harness = new Harness();
 		if (reset) await resetDatabase();
 		const config = loadConfig({
@@ -79,7 +79,7 @@ export class Harness {
 			OIDC_CLIENT_SECRET: OIDC_SECRET,
 			...env
 		});
-		harness.server = await startServer(config, pino({ level: process.env.TEST_LOG_LEVEL ?? "silent" }) as FastifyBaseLogger, trackerTimeouts);
+		harness.server = await startServer(config, pino({ level: process.env.TEST_LOG_LEVEL ?? "silent" }) as FastifyBaseLogger, trackerOptions);
 		harness.base = harness.server.address.replace("[::1]", "localhost");
 		return harness;
 	}

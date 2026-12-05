@@ -10,7 +10,7 @@ import websocket from "@fastify/websocket";
 import type { Context } from "./context.ts";
 import type { Gateway } from "./tracker/gateway.ts";
 import { ApiError, errorHandler } from "./http/errors.ts";
-import { Sessions, registerAuth } from "./http/session.ts";
+import { Sessions, isApiRoute, registerAuth } from "./http/session.ts";
 import { registerAccountRoutes } from "./routes/account.ts";
 import { registerAdminRoutes } from "./routes/admin.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
@@ -39,6 +39,26 @@ import { registerPhoneRoutes } from "./routes/phones.ts";
 const MAX_WS_MESSAGE = 64 * 1024;
 /** Longest wait of the health check for the database */
 const HEALTH_TIMEOUT = 3000;
+
+/**
+ * The client asked for something under /api, whatever the spelling (percent-encoding, case,
+ * repeated slashes). Only for choices that grant nothing (counting a request in the rate
+ * limit, JSON or the web app for a path without a route): access is decided on the route.
+ */
+export function looksLikeApi (url: string): boolean {
+	let decoded = url.split("?", 1)[0]!;
+	// Also encoded more than once (%2561 = %61 = a)
+	for (let round = 0; round < 3 && decoded.includes("%"); round++) {
+		try {
+			decoded = decodeURIComponent(decoded);
+		} catch {
+			// Malformed encoding: as decoded so far
+			break;
+		}
+	}
+	decoded = decoded.toLowerCase().replace(/\/{2,}/g, "/");
+	return decoded === "/api" || decoded.startsWith("/api/");
+}
 
 export function createLogger (level: string) {
 	return {
@@ -105,6 +125,10 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		strictTransportSecurity: config.PUBLIC_URL.startsWith("https://") ? { maxAge: 31536000 } : false
 	});
 	await app.register(cookie);
+	// Before the hooks that can refuse a request (rate limit, session): its own hook marks the
+	// upgrade requests, and only those marked get their socket closed after a refusal (a 401 or
+	// 429 on /api/live would otherwise leave the connection open)
+	await app.register(websocket, { options: { maxPayload: MAX_WS_MESSAGE } });
 
 	// The global rate limit is an application hook added before the one of the sessions: a
 	// flood of random tokens never reaches the database (route hooks would run after the
@@ -120,15 +144,17 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	const globalLimit = app.createRateLimit({ max: config.RATE_LIMIT, timeWindow: "1 minute" });
 	// A map asks dozens of tiles at a time: their own limit
 	const tileLimit = app.createRateLimit({ max: config.MAP_TILE_RATE_LIMIT, timeWindow: "1 minute", keyGenerator: request => `tiles:${request.ip}` });
+	// Decided on the route found by the router (it decodes the path: /%61pi/... reaches /api/...),
+	// never on the raw address alone; the paths without a route count too (scanners)
 	app.addHook("onRequest", async (request, reply) => {
-		if (!request.url.startsWith("/api/") && request.url !== "/healthz") return;
-		const limit = await (request.url.startsWith("/api/tiles/") ? tileLimit : globalLimit)(request);
+		const route = request.routeOptions.url;
+		if (route !== undefined && !isApiRoute(route) && route !== "/healthz" && !looksLikeApi(request.url)) return;
+		const limit = await (route?.startsWith("/api/tiles/") ? tileLimit : globalLimit)(request);
 		if (limit.isAllowed || !limit.isExceeded) return;
 		reply.header("retry-after", limit.ttlInSeconds);
 		throw new ApiError(429, "rate_limited", `Too many requests, retry in ${limit.ttlInSeconds} seconds`);
 	});
 	registerAuth(app, ctx.sessions, config);
-	await app.register(websocket, { options: { maxPayload: MAX_WS_MESSAGE } });
 
 	// Healthy when the database answers: without it no request can be served (Docker marks
 	// the container unhealthy, the compose and the monitoring see it)
@@ -202,7 +228,7 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 			}
 		});
 		app.setNotFoundHandler((request, reply) => {
-			if (request.method === "GET" && !request.url.startsWith("/api/")) return reply.sendFile("index.html");
+			if (request.method === "GET" && !looksLikeApi(request.url)) return reply.sendFile("index.html");
 			return reply.status(404).send({ error: "not_found", message: "Not found" });
 		});
 	}
