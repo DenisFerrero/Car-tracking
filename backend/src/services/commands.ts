@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { Sql } from "../db.ts";
 import type { DeviceSecrets } from "../crypto/device.ts";
-import { COMMAND, RESULT, encodeAck, encodeCommand } from "../protocol/protocol.ts";
+import { COMMAND, RESULT, encodeAck, encodeCommand, encodeTelemetryAck } from "../protocol/protocol.ts";
 import type { Command } from "../protocol/protocol.ts";
 
 // Commands for the trackers. A tracker is reachable only while it's connected (driving,
@@ -75,8 +75,8 @@ export class Commands {
 	}
 
 	/**
-	 * Next counter of the frames sent to a tracker. ACK and COMMAND frames share key and
-	 * direction, so they share the counter: a nonce is never reused.
+	 * Next counter of the frames sent to a tracker. ACK, TELEMETRY_ACK and COMMAND frames share
+	 * key and direction, so they share the counter: a nonce is never reused.
 	 */
 	async nextCounter (deviceId: number): Promise<number> {
 		const [row] = await this.#sql<{ downlink_counter: number }[]>`
@@ -86,9 +86,16 @@ export class Commands {
 		return Number(row.downlink_counter);
 	}
 
-	async buildAck (deviceId: number, imei: string): Promise<Buffer> {
+	/** Answer to the HELLO with the counter `hello` */
+	async buildAck (deviceId: number, imei: string, hello: number): Promise<Buffer> {
 		const counter = await this.nextCounter(deviceId);
-		return encodeAck(this.#secrets.deviceKey(imei), deviceId, counter, Math.floor(Date.now() / 1000));
+		return encodeAck(this.#secrets.deviceKey(imei), deviceId, counter, Math.floor(Date.now() / 1000), hello);
+	}
+
+	/** Confirmation of the TELEMETRY frames saved, up to the counter `telemetry` */
+	async buildTelemetryAck (deviceId: number, imei: string, telemetry: number): Promise<Buffer> {
+		const counter = await this.nextCounter(deviceId);
+		return encodeTelemetryAck(this.#secrets.deviceKey(imei), counter, Math.floor(Date.now() / 1000), telemetry);
 	}
 
 	async create (deviceId: number, type: CommandType, seconds: number, userId: number | null): Promise<CommandRow> {

@@ -1,9 +1,9 @@
 // Host program for the cross test with the server: builds frames with the firmware
-// encoder and verifies the ACK, COMMAND and FW_OFFER frames built by the server, with the
-// signature of the firmware images. Driven by cross-check.ts.
+// encoder and verifies the ACK, TELEMETRY_ACK, COMMAND and FW_OFFER frames built by the
+// server, with the signature of the firmware images. Driven by cross-check.ts.
 //
 // Usage: protocol_test <device key hex> <ack hex> <command hex> <offer hex> <signed offer hex>
-//        <public key of the signature hex>
+//        <public key of the signature hex> <telemetry ack hex>
 
 #include <stdio.h>
 #include <string.h>
@@ -30,7 +30,7 @@ static size_t fromHex(const char *hex, uint8_t *out, size_t capacity) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 7) return 2;
+  if (argc < 8) return 2;
 
   uint8_t key[KEY_SIZE];
   if (!parseHexKey(argv[1], key)) return 3;
@@ -95,14 +95,27 @@ int main(int argc, char **argv) {
 
   uint8_t ack[64];
   size_t ackLength = fromHex(argv[2], ack, sizeof(ack));
-  uint32_t deviceId = 0;
+  uint32_t deviceId = 0, ackTime = 0, hello = 0;
   // Separate statement: the evaluation order of printf arguments is unspecified
-  bool ackOk = parseAck(ack, ackLength, key, &deviceId);
-  printf("ack %s %u\n", ackOk ? "ok" : "fail", (unsigned)deviceId);
+  bool ackOk = parseAck(ack, ackLength, key, &deviceId, &ackTime, &hello);
+  printf("ack %s %u %u %u\n", ackOk ? "ok" : "fail", (unsigned)deviceId, (unsigned)ackTime, (unsigned)hello);
 
   // A tampered ACK must be rejected
   ack[ackLength - 1] ^= 1;
-  printf("tampered %s\n", parseAck(ack, ackLength, key, &deviceId) ? "ok" : "fail");
+  printf("tampered %s\n", parseAck(ack, ackLength, key, &deviceId, &ackTime, &hello) ? "ok" : "fail");
+
+  // TELEMETRY_ACK: counter of the last frame saved and server time; only its own type
+  uint8_t saved[64];
+  size_t savedLength = fromHex(argv[7], saved, sizeof(saved));
+  uint32_t telemetryCounter = 0, savedTime = 0;
+  bool savedOk = parseTelemetryAck(saved, savedLength, key, &telemetryCounter, &savedTime);
+  printf("telemetry-ack %s %u %u\n", savedOk ? "ok" : "fail", (unsigned)telemetryCounter, (unsigned)savedTime);
+  bool savedAsAck = parseAck(saved, savedLength, key, &deviceId, &ackTime, &hello);
+  ack[ackLength - 1] ^= 1;
+  bool ackAsSaved = parseTelemetryAck(ack, ackLength, key, &telemetryCounter, &savedTime);
+  printf("telemetry-ack-types %s %s\n", savedAsAck ? "ok" : "fail", ackAsSaved ? "ok" : "fail");
+  saved[savedLength - 1] ^= 1;
+  printf("telemetry-ack-tampered %s\n", parseTelemetryAck(saved, savedLength, key, &telemetryCounter, &savedTime) ? "ok" : "fail");
 
   // COMMAND of the server: commands, then the result for the server
   uint8_t command[MAX_FRAME_SIZE];
@@ -118,7 +131,7 @@ int main(int argc, char **argv) {
     printf("command fail\n");
   }
   // A COMMAND is not an ACK, even with the right key
-  printf("command-as-ack %s\n", parseAck(command, commandLength, key, &deviceId) ? "ok" : "fail");
+  printf("command-as-ack %s\n", parseAck(command, commandLength, key, &deviceId, &ackTime, &hello) ? "ok" : "fail");
 
   // FW_OFFER: size, SHA-256 and version; the plain request and result frames
   uint8_t offerFrame[MAX_FRAME_SIZE];

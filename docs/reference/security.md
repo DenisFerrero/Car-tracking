@@ -5,8 +5,9 @@
 - **TLS** fino al proxy (`wss://`, certificato verificato), oltre alla cifratura
   end-to-end dei frame.
 - **Nonce unici**: contatore persistente + timestamp + direzione (uplink/downlink).
-  Il contatore downlink è unico per ACK e comandi; il tracker scarta i comandi con
-  contatore non crescente.
+  Il contatore downlink è unico per ACK, conferme della telemetria e comandi; il tracker scarta
+  i comandi con contatore non crescente e prende l'ora all'indietro solo dalle risposte che
+  riportano il contatore di un suo frame della connessione in corso.
 - **Nessun fallback in chiaro**: i frame non autenticati sono scartati.
 - **Firmware firmato**: la pipeline delle release firma ogni immagine (ECDSA P-256 sulla sua
   SHA-256, file `firmware-<variante>.bin.sig`); il server la conserva e la manda nell'offerta
@@ -16,7 +17,8 @@
   (contro chi ha il tracker in mano) sono descritti ma non attivi:
   [Cifratura della flash](../firmware/flash-encryption.md).
 - **Replay**: un frame ripetuto produce gli stessi punti, ignorati dalla chiave
-  primaria `(device_id, time)`.
+  primaria `(device_id, time)`. Lo stesso per i punti che il tracker rimanda quando una
+  conferma si perde: sono confermati di nuovo, senza contare come tentativi falliti.
 - **Gateway dei tracker**: nessuna password, la credenziale è la chiave: il primo frame
   deve essere un HELLO autenticato con la chiave del suo IMEI, altrimenti la connessione
   è chiusa e il tentativo contato. Poi sono accettati solo TELEMETRY, COMMAND_RESULT e
@@ -26,7 +28,9 @@
   sostituisce la vecchia). I frame ricevuti su una connessione autenticata sono salvati anche se
   la connessione si chiude prima del loro turno (il tracker chiude subito dopo l'ultimo lotto a
   motore spento; all'arresto il server li aspetta fino a 5 s); dopo la chiusura nessun HELLO è
-  elaborato e nulla è inviato al tracker.
+  elaborato e nulla è inviato al tracker. La conferma (`TELEMETRY_ACK`) parte solo dopo la
+  scrittura nel database: fino ad allora il tracker tiene i punti; un frame che non si riesce a
+  salvare ferma le conferme e chiude la connessione.
 - **Web e app**: accesso con [Authelia](../server/access.md) (OpenID Connect, codice con
   PKCE, client confidenziale, id_token verificato con firma, `iss`, `aud`, `nonce`), password
   e secondo fattore obbligatorio (passkey o TOTP) gestiti da Authelia e lldap; gruppi letti a

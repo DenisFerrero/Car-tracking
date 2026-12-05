@@ -1,4 +1,5 @@
 #include "uplink.h"
+#include "ack_window.h"
 #include "configurations.h"
 #include "clock.h"
 #include "ota.h"
@@ -20,8 +21,19 @@ static ModemInfo modemInfo;
 static uint32_t deviceId = 0;
 static uint32_t counter = 0;
 static uint32_t counterReserved = 0;
-// ACK received on the current connection
+// ACK received on the current connection, answering its HELLO
 static bool acknowledged = false;
+static uint32_t helloCounter = 0;
+
+// TELEMETRY frames of this connection not confirmed yet, points confirmed and not yet removed
+// from the queue (outbox.cpp takes them, also after the end of the connection)
+static AckWindow window;
+static size_t confirmedPoints = 0;
+// A frame not confirmed after this long: the connection is dead (it may still look open on the
+// modem) or the server couldn't save it. Closed: the points go again on a new one. While the
+// car moves the server confirms once a minute (ackIntervalMs of backend/src/tracker/gateway.ts),
+// right away the points of parking, heartbeat and alarm.
+static const unsigned long TELEMETRY_ACK_TIMEOUT_MS = 90000;
 
 // Last command frame applied (NVS): the server sends a command at every connection until
 // it's answered, it's applied once and only answered again
@@ -104,6 +116,8 @@ void uplinkOnConnected(uint32_t timestamp) {
   // At every connection: it authenticates the tracker and refreshes its information
   acknowledged = false;
   pendingCommandLength = 0;
+  // Frames of the old connection: never confirmed now, sent again
+  window.reset();
 
   DeviceInfo info = {
     modemInfo.manufacturer.c_str(),
@@ -111,7 +125,8 @@ void uplinkOnConnected(uint32_t timestamp) {
     modemInfo.revision.c_str(),
     FIRMWARE_VERSION "+" FIRMWARE_VARIANT
   };
-  size_t length = buildHello(frame, sizeof(frame), key, imei, nextCounter(), timestamp, info);
+  helloCounter = nextCounter();
+  size_t length = buildHello(frame, sizeof(frame), key, imei, helloCounter, timestamp, info);
   if (length > 0 && serverSend(frame, length)) {
     Serial.printf("[UPLINK] HELLO sent (%u bytes)\n", (unsigned)length);
   }
@@ -186,6 +201,12 @@ void uplinkLoop() {
   serverLoop();
   if (!uplinkReady()) return;
 
+  if (window.overdue(millis(), TELEMETRY_ACK_TIMEOUT_MS)) {
+    Serial.println("[UPLINK] Points not confirmed by the server, connection closed");
+    serverDisconnect();
+    return;
+  }
+
   if (pendingCommandLength > 0) {
     size_t length = pendingCommandLength;
     pendingCommandLength = 0;
@@ -240,14 +261,30 @@ void uplinkOnFrame(const uint8_t *data, size_t length) {
     }
     return;
   }
+  if (type == TELEMETRY_ACK) {
+    uint32_t saved = 0, timestamp = 0;
+    if (!acknowledged || !parseTelemetryAck(data, length, key, &saved, &timestamp)) return;
+    // Late or replayed: no frame in flight up to that counter
+    size_t points = window.confirm(saved);
+    if (points == 0) return;
+    confirmedPoints += points;
+    // The answer to a frame of this connection: its time is fresh
+    utcFromServer(timestamp, UTC_SERVER_REPLY);
+    return;
+  }
   if (type != ACK) return;
 
-  uint32_t id = 0, timestamp = 0;
-  if (!parseAck(data, length, key, &id, &timestamp)) {
+  uint32_t id = 0, timestamp = 0, hello = 0;
+  if (!parseAck(data, length, key, &id, &timestamp, &hello)) {
     Serial.println("[UPLINK] Invalid ACK, authentication failed");
     return;
   }
-  utcFromServer(timestamp);
+  if (acknowledged || hello != helloCounter) {
+    Serial.println("[UPLINK] ACK of another HELLO, ignored");
+    return;
+  }
+  // The answer to the HELLO of this connection: its time is fresh, it can set the clock back
+  utcFromServer(timestamp, UTC_SERVER_REPLY);
 
   acknowledged = true;
   otaConfirm();
@@ -265,14 +302,34 @@ size_t uplinkSend(const Point *points, size_t count) {
   if (!uplinkReady()) return 0;
 
   size_t sent = 0;
-  while (sent < count) {
+  while (sent < count && !window.full()) {
     size_t consumed = 0;
-    size_t length = buildTelemetry(frame, sizeof(frame), key, deviceId, nextCounter(),
+    uint32_t frameCounter = nextCounter();
+    size_t length = buildTelemetry(frame, sizeof(frame), key, deviceId, frameCounter,
                                    points + sent, count - sent, &consumed);
     if (length == 0 || !serverSend(frame, length)) break;
 
+    window.sent(frameCounter, consumed, millis());
     Serial.printf("[UPLINK] %u points sent (%u bytes)\n", (unsigned)consumed, (unsigned)length);
     sent += consumed;
   }
   return sent;
+}
+
+bool uplinkWindowFull() {
+  return window.full();
+}
+
+size_t uplinkTakeConfirmed() {
+  size_t points = confirmedPoints;
+  confirmedPoints = 0;
+  return points;
+}
+
+size_t uplinkInFlight() {
+  return window.points();
+}
+
+void uplinkForgetInFlight() {
+  window.reset();
 }

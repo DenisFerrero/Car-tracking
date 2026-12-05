@@ -5,8 +5,9 @@
 - **TLS** up to the proxy (`wss://`, verified certificate), on top of the end-to-end
   encryption of the frames.
 - **Unique nonces**: persistent counter + timestamp + direction (uplink/downlink). The
-  downlink counter is shared by ACKs and commands; the tracker drops commands with a counter
-  that doesn't grow.
+  downlink counter is shared by ACKs, telemetry confirmations and commands; the tracker drops
+  commands with a counter that doesn't grow and takes the time backwards only from the answers
+  that carry the counter of one of its frames of the current connection.
 - **No plaintext fallback**: unauthenticated frames are dropped.
 - **Signed firmware**: the release pipeline signs every image (ECDSA P-256 over its SHA-256,
   file `firmware-<variant>.bin.sig`); the server keeps it and sends it in the `FW_OFFER_SIGNED`
@@ -16,7 +17,8 @@
   (against whoever holds the tracker) are described but not active:
   [Flash encryption](../firmware/flash-encryption.md).
 - **Replay**: a repeated frame produces the same points, ignored by the `(device_id, time)`
-  primary key.
+  primary key. The same for the points the tracker sends again when a confirmation is lost:
+  they are confirmed again, without counting as failed attempts.
 - **Tracker gateway**: no password, the key is the credential: the first frame must be a HELLO
   authenticated with the key of its IMEI, otherwise the connection is closed and the attempt
   counted. Then only TELEMETRY, COMMAND_RESULT and UPDATE_CHECK with the id of the
@@ -26,7 +28,9 @@
   old one). The frames received on an authenticated connection are saved even when the
   connection closes before their turn (the tracker closes right after the last batch with the
   engine off; at shutdown the server waits for them up to 5 s); after the close no HELLO is
-  processed and nothing is sent to the tracker.
+  processed and nothing is sent to the tracker. The confirmation (`TELEMETRY_ACK`) leaves only
+  after the database write: until then the tracker keeps the points; a frame that can't be
+  saved stops the confirmations and closes the connection.
 - **Web and app**: login with [Authelia](../server/access.md) (OpenID Connect, code with PKCE,
   confidential client, id_token checked for signature, `iss`, `aud`, `nonce`), password and
   mandatory second factor (passkey or TOTP) managed by Authelia and lldap; groups read at

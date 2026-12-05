@@ -1,7 +1,7 @@
 import type { WebSocket } from "ws";
 import type { Context } from "../context.ts";
 import { IMEI_PATTERN } from "../crypto/device.ts";
-import { FW_CHUNK_SIZE, FW_MAX_WINDOW, MAX_FRAME_SIZE, ProtocolError, TYPE, decodeCommandResult, decodeFirmwareRequest,
+import { FW_CHUNK_SIZE, FW_MAX_WINDOW, MAX_FRAME_SIZE, ProtocolError, STATUS, TYPE, decodeCommandResult, decodeFirmwareRequest,
 	decodeFirmwareResult, decodeHello, decodeTelemetry, decryptFrame, encodeFirmwareChunk, parseFrame, plainType } from "../protocol/protocol.ts";
 import type { Point } from "../protocol/protocol.ts";
 import { viewerPosition } from "../services/access.ts";
@@ -16,11 +16,17 @@ import { Throttle } from "../services/throttle.ts";
 // frame type says what a message is and the connection says which tracker sent it.
 //
 // - the first frame must be a HELLO authenticated with the key of its IMEI, within
-//   helloMs: the server answers with the ACK, then sends the pending commands
+//   helloMs: the server answers with the ACK (with the counter of the HELLO), then sends the
+//   pending commands
 // - then TELEMETRY, COMMAND_RESULT
 //   and UPDATE_CHECK (daily, automatic updates) with the device id of the ACK; a frame that fails
 //   the authentication is dropped, any other frame type or a text message ends the
 //   connection
+// - TELEMETRY is confirmed with a TELEMETRY_ACK after the database write: the counter of the
+//   last frame handled, one confirmation for several frames (see #acknowledge). A TELEMETRY
+//   frame that can't be saved (database error, authentication) stops the confirmations and
+//   closes the connection: the tracker keeps the points not confirmed and sends them again on
+//   the next one (a point sent twice hits the primary key and is confirmed again)
 // - firmware updates (src/services/firmware.ts): the offer after the commands, then the
 //   plain FW_REQUEST / FW_RESULT of the tracker, answered with FW_CHUNK
 // - the tracker keeps the connection alive with WebSocket pings (answered by ws), a
@@ -28,9 +34,8 @@ import { Throttle } from "../services/throttle.ts";
 // - per client address: at most 30 connections a minute and 10 failed HELLO in 10
 //   minutes, then a ban (checked before any work, no cost for floods)
 // - every frame received on an authenticated connection is saved, also when the connection
-//   ends before its turn: the firmware drops the frames it has sent from its spool and closes
-//   right after the last batch (engine off). Only what is sent to the tracker needs the
-//   connection open.
+//   ends before its turn (the tracker may close before the confirmation arrives, then it sends
+//   the points again). Only what is sent to the tracker needs the connection open.
 
 // Points outside this window are rejected (clock errors, replays of old frames)
 const MAX_FUTURE_MS = 10 * 60e3;
@@ -44,6 +49,9 @@ const PAUSE_BYTES = 32 * 1024;
 const MAX_QUEUED_BYTES = 256 * 1024;
 // Authenticated frames of the tracker after the ACK
 const SEALED_UPLINK = new Set<number>([TYPE.TELEMETRY, TYPE.COMMAND_RESULT, TYPE.UPDATE_CHECK]);
+// A TELEMETRY_ACK covers this many frames at most (half of the frames the firmware sends
+// without a confirmation, ACK_WINDOW_FRAMES of firmware/ack_window.h)
+const ACK_EVERY_FRAMES = 8;
 
 export interface GatewayOptions {
 	/** Time for the first frame (HELLO) after the WebSocket handshake */
@@ -54,9 +62,14 @@ export interface GatewayOptions {
 	drainMs: number;
 	/** Frames queued at most (see PAUSE_FRAMES) */
 	maxQueued: number;
+	/**
+	 * While the tracker drives, a TELEMETRY_ACK at most this often (it keeps the points in RAM
+	 * meanwhile): less than TELEMETRY_ACK_TIMEOUT_MS of firmware/uplink.cpp
+	 */
+	ackIntervalMs: number;
 }
 
-const DEFAULT_OPTIONS: GatewayOptions = { helloMs: 10e3, idleMs: 3 * 60e3, drainMs: 5e3, maxQueued: 1024 };
+const DEFAULT_OPTIONS: GatewayOptions = { helloMs: 10e3, idleMs: 3 * 60e3, drainMs: 5e3, maxQueued: 1024, ackIntervalMs: 60e3 };
 
 interface Session {
 	socket: WebSocket;
@@ -72,6 +85,16 @@ interface Session {
 	rejected: boolean;
 	/** Protocol violation: the frames still queued are dropped too */
 	discard: boolean;
+	/** Counter of the last TELEMETRY frame handled, and frames handled since the last TELEMETRY_ACK */
+	telemetry: number;
+	unacked: number;
+	/** A point of the frames not confirmed ends a drive, a heartbeat or an alarm: confirmed now */
+	urgent: boolean;
+	/** Time of the last TELEMETRY_ACK, and the timer of the next one */
+	ackedAt: number;
+	ackTimer: NodeJS.Timeout | null;
+	/** A TELEMETRY frame was not saved: no confirmation may cover it */
+	acksStopped: boolean;
 	timer: NodeJS.Timeout;
 }
 
@@ -120,7 +143,7 @@ export class Gateway implements Downlink {
 		}
 		const session: Session = {
 			socket, ip, imei: null, deviceId: null, ready: false, queue: Promise.resolve(), queued: 0, queuedBytes: 0,
-			rejected: false, discard: false,
+			rejected: false, discard: false, telemetry: 0, unacked: 0, urgent: false, ackedAt: 0, ackTimer: null, acksStopped: false,
 			timer: setTimeout(() => this.#fail(session, "No HELLO"), this.#options.helloMs)
 		};
 		this.#sockets.add(session);
@@ -145,6 +168,7 @@ export class Gateway implements Downlink {
 					if (error instanceof ProtocolError) this.#ctx.log.info({ err: error, imei: session.imei }, "Frame rejected");
 					else this.#ctx.log.error({ err: error, imei: session.imei, component: "tracker" }, "Frame failed");
 				})
+				.then(() => this.#acknowledge(session, session.queued - 1))
 				.finally(() => {
 					session.queued -= 1;
 					session.queuedBytes -= payload.length;
@@ -154,6 +178,7 @@ export class Gateway implements Downlink {
 		});
 		socket.on("close", () => {
 			clearTimeout(session.timer);
+			if (session.ackTimer) clearTimeout(session.ackTimer);
 			this.#sockets.delete(session);
 			if (session.imei && this.#trackers.get(session.imei) === session) this.#trackers.delete(session.imei);
 		});
@@ -240,18 +265,90 @@ export class Gateway implements Downlink {
 			session.socket.close(1008, "unexpected frame");
 			throw new ProtocolError(`Unexpected frame type ${frame.type}`);
 		}
-		if (!session.deviceId || frame.deviceId !== session.deviceId) throw new ProtocolError(`Unknown device id ${frame.deviceId}`);
-		const plaintext = decryptFrame(frame, this.#ctx.secrets.deviceKey(session.imei));
-		if (!plaintext) throw new ProtocolError("Authentication failed");
-		await this.#traffic(session.deviceId, frame.type, true, payload.length);
+		const telemetry = frame.type === TYPE.TELEMETRY;
+		try {
+			if (!session.deviceId || frame.deviceId !== session.deviceId) throw new ProtocolError(`Unknown device id ${frame.deviceId}`);
+			const plaintext = decryptFrame(frame, this.#ctx.secrets.deviceKey(session.imei));
+			if (!plaintext) throw new ProtocolError("Authentication failed");
+			await this.#traffic(session.deviceId, frame.type, true, payload.length);
 
-		if (frame.type === TYPE.TELEMETRY) {
-			await this.#onTelemetry(session.deviceId, decodeTelemetry(plaintext, frame.timestamp));
-		} else if (frame.type === TYPE.UPDATE_CHECK) {
-			await this.#ctx.firmware.autoUpdate(session.deviceId);
-		} else {
-			const result = decodeCommandResult(plaintext);
-			await this.#ctx.commands.handleResult(session.deviceId, result.counter, result.result);
+			if (telemetry) {
+				const points = this.#decodeTelemetry(session.deviceId, plaintext, frame.timestamp);
+				await this.#onTelemetry(session.deviceId, points);
+				session.telemetry = frame.counter;
+				session.unacked += 1;
+				if (points.some(point => point.status !== STATUS.MOVING)) session.urgent = true;
+			} else if (frame.type === TYPE.UPDATE_CHECK) {
+				await this.#ctx.firmware.autoUpdate(session.deviceId);
+			} else {
+				const result = decodeCommandResult(plaintext);
+				await this.#ctx.commands.handleResult(session.deviceId, result.counter, result.result);
+			}
+		} catch (error) {
+			if (telemetry) this.#stopAcks(session);
+			throw error;
+		}
+	}
+
+	/**
+	 * Points of an authenticated frame. One that can't be decoded (a format the server doesn't
+	 * know) is discarded and confirmed: sending it again wouldn't help and would block the queue
+	 * of the tracker
+	 */
+	#decodeTelemetry (deviceId: number, plaintext: Buffer, timestamp: number): Point[] {
+		try {
+			return decodeTelemetry(plaintext, timestamp);
+		} catch (error) {
+			this.#ctx.log.warn({ err: error, deviceId, component: "tracker" }, "Telemetry not decodable, discarded");
+			return [];
+		}
+	}
+
+	/**
+	 * A TELEMETRY frame not saved: the next confirmations would cover it, so there are none on
+	 * this connection. Closed: the tracker connects again and sends the points not confirmed
+	 */
+	#stopAcks (session: Session): void {
+		session.acksStopped = true;
+		session.rejected = true;
+		session.socket.close(1011, "not saved");
+	}
+
+	/**
+	 * TELEMETRY_ACK with the counter of the last frame handled, after the database write, when
+	 * no other frame is queued (`waiting`): right away for a parking, heartbeat or alarm point
+	 * (the tracker waits for it before sleeping) and for the first frame of the connection, at
+	 * most every ackIntervalMs while it drives (a timer sends the one due), every
+	 * ACK_EVERY_FRAMES frames in any case (offline queue). About 90-130 bytes on the SIM each.
+	 */
+	async #acknowledge (session: Session, waiting: number): Promise<void> {
+		const { imei, deviceId } = session;
+		if (session.unacked === 0 || session.acksStopped || !imei || !deviceId || !this.#open(session)) return;
+		if (session.unacked < ACK_EVERY_FRAMES) {
+			if (waiting > 0) return;
+			const due = session.ackedAt + this.#options.ackIntervalMs - Date.now();
+			if (!session.urgent && due > 0) {
+				// The timer joins the queue of the frames: the confirmation follows the writes
+				session.ackTimer ??= setTimeout(() => {
+					session.ackTimer = null;
+					session.queue = session.queue.then(() => this.#acknowledge(session, session.queued));
+				}, due);
+				return;
+			}
+		}
+		if (session.ackTimer) clearTimeout(session.ackTimer);
+		session.ackTimer = null;
+		try {
+			const ack = await this.#ctx.commands.buildTelemetryAck(deviceId, imei, session.telemetry);
+			if (!this.#open(session)) return;
+			session.socket.send(ack, { binary: true });
+			session.unacked = 0;
+			session.urgent = false;
+			session.ackedAt = Date.now();
+			await this.#traffic(deviceId, TYPE.TELEMETRY_ACK, false, ack.length);
+		} catch (error) {
+			// Not confirmed: a later TELEMETRY_ACK covers these frames, or the tracker sends them again
+			this.#ctx.log.error({ err: error, deviceId, component: "tracker" }, "Telemetry confirmation failed");
 		}
 	}
 
@@ -259,6 +356,7 @@ export class Gateway implements Downlink {
 	async #authenticate (session: Session, payload: Buffer): Promise<void> {
 		let info: ReturnType<typeof decodeHello> | null = null;
 		let imei = "";
+		let hello = 0;
 		try {
 			const frame = payload.length <= MAX_FRAME_SIZE ? parseFrame(payload) : null;
 			if (frame?.type === TYPE.HELLO && frame.imei && IMEI_PATTERN.test(frame.imei)) {
@@ -266,6 +364,7 @@ export class Gateway implements Downlink {
 				if (plaintext) {
 					info = decodeHello(plaintext);
 					imei = frame.imei;
+					hello = frame.counter;
 				}
 			}
 		} catch {
@@ -283,14 +382,14 @@ export class Gateway implements Downlink {
 		const previous = this.#trackers.get(imei);
 		this.#trackers.set(imei, session);
 		previous?.socket.close(4000, "replaced");
-		await this.#onHello(session, imei, info, payload.length);
+		await this.#onHello(session, imei, info, hello, payload.length);
 	}
 
 	async #traffic (deviceId: number, type: number, uplink: boolean, bytes: number): Promise<void> {
 		await this.#ctx.sql`INSERT INTO traffic (time, device_id, frame_type, uplink, bytes) VALUES (now(), ${deviceId}, ${type}, ${uplink}, ${bytes})`;
 	}
 
-	async #onHello (session: Session, imei: string, info: ReturnType<typeof decodeHello>, bytes: number): Promise<void> {
+	async #onHello (session: Session, imei: string, info: ReturnType<typeof decodeHello>, hello: number, bytes: number): Promise<void> {
 		const { sql, hub, log } = this.#ctx;
 		const [device] = await sql<{ id: number; first: boolean; offline_notified: boolean }[]>`
 			WITH previous AS (SELECT registered_at, offline_notified FROM devices WHERE imei = ${imei})
@@ -309,7 +408,8 @@ export class Gateway implements Downlink {
 		await this.#traffic(device.id, 0, true, 0);
 		await this.#traffic(device.id, TYPE.HELLO, true, bytes);
 
-		const ack = await this.#ctx.commands.buildAck(device.id, imei);
+		// The counter of the HELLO makes the ACK fresh: the tracker trusts its time also backwards
+		const ack = await this.#ctx.commands.buildAck(device.id, imei, hello);
 		if (!this.#open(session)) return;
 		session.socket.send(ack, { binary: true });
 		await this.#traffic(device.id, TYPE.ACK, false, ack.length);
@@ -373,7 +473,8 @@ export class Gateway implements Downlink {
 				cell_id: point.cell?.id ?? null
 			};
 		});
-		// Replayed frames hit the primary key (device_id, time) and are skipped
+		// Points sent again (a confirmation lost) or replayed hit the primary key (device_id, time)
+		// and are skipped: the frame is confirmed anyway
 		const inserted = await sql<{ time: Date }[]>`
 			INSERT INTO positions ${sql(rows)} ON CONFLICT (device_id, time) DO NOTHING RETURNING time`;
 		const fresh = new Set(inserted.map(row => row.time.getTime()));

@@ -107,7 +107,7 @@ bootloader torna alla versione precedente (stato *non applicato*). Il download d
 | Evento | Comportamento |
 | :--- | :--- |
 | Quadro acceso | Campionamento ogni 5 s, invio a lotti, coda offline senza rete |
-| Quadro spento (dopo 5 s) | Posizione di parcheggio e coda, poi deep sleep |
+| Quadro spento (dopo 5 s) | Posizione di parcheggio e coda, confermate dal server (al massimo 30 s), poi deep sleep |
 | Ogni 4 ore | Risveglio, posizione di standby (heartbeat), di nuovo in deep sleep |
 | Movimento (LIS3DH) | Allarme: tracciamento per 60 s, esteso finché l'auto si sposta (max 15 min) |
 | Auto sollevata | Inclinazione oltre 4° rispetto al parcheggio (carro attrezzi, cric) |

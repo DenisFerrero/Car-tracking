@@ -8,9 +8,10 @@ import zlib from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import { WebSocket } from "ws";
 import { compressTree } from "../../scripts/compress-web.ts";
+import { DIRECTION_UPLINK, buildNonce, seal } from "../crypto/device.ts";
 import { connect } from "../db.ts";
 import type { Sql } from "../db.ts";
-import { COMMAND, EVENT, RESULT, STATUS, encodeCommandResult, encodeHello } from "../protocol/protocol.ts";
+import { COMMAND, EVENT, RESULT, STATUS, TYPE, VERSION, encodeCommandResult, encodeHello, encodeTelemetry } from "../protocol/protocol.ts";
 import { DATABASE_URL, Harness, SKIP, Tracker, point, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
 
@@ -75,10 +76,11 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 		fs.writeFileSync(path.join(web, "tiny.js"), "1");
 		assert.equal(compressTree(web), 1);
 
+		// Confirmations of the telemetry while driving after 200 ms instead of a minute
 		h = await Harness.start({
 			CELL_GEOLOCATION_URL: `${cells.url}/geolocate`,
 			WEB_ROOT: web
-		});
+		}, true, { ackIntervalMs: 200 });
 		user = await h.onboard("driver@example.com", "Driver");
 		deviceId = await h.claim(user, IMEI);
 	});
@@ -166,10 +168,15 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 		await sleep(100);
 		assert.equal(cells.requests.length, cellRequests);
 
-		// Replayed frame and frame with the id of another device: nothing stored
-		tracker.send(points.slice(0, 6));
-		await sleep(300);
+		// Every frame confirmed, also the one with invalid points only
+		await waitFor(() => tracker.confirmed() === tracker.counter - 1);
+
+		// Points sent again (a confirmation lost): nothing stored twice, confirmed again, the
+		// connection stays open
+		const again = tracker.send(points.slice(0, 6));
+		await waitFor(() => tracker.confirmed() === again);
 		assert.equal((await h.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM positions`)[0]!.n, 32);
+		assert.equal(tracker.closed, null);
 
 		// The open map asked for live tracking: delivered right after the ACK
 		await waitFor(() => tracker.commands().length === 1);
@@ -411,7 +418,7 @@ describe("frames received before the end of the connection", { skip: SKIP }, () 
 	let stopped = false;
 
 	before(async () => {
-		h = await Harness.start({}, true, { drainMs: 3000 });
+		h = await Harness.start({}, true, { drainMs: 3000, ackIntervalMs: 500 });
 		db = connect(DATABASE_URL!);
 		const user = await h.onboard("late@example.com", "Late");
 		deviceId = await h.claim(user, IMEI);
@@ -495,6 +502,141 @@ describe("frames received before the end of the connection", { skip: SKIP }, () 
 		} finally {
 			await strict.close();
 		}
+	});
+
+	test("telemetry confirmed only after the database write, one confirmation for the frames queued", async () => {
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		const release = await holdFrames();
+		const first = tracker.counter;
+		const start = drive(tracker, 7, 12);
+		await sleep(300);
+		// Nothing saved yet: nothing confirmed
+		assert.equal(tracker.acks().length, 0);
+		await release();
+		// 12 frames queued: one TELEMETRY_ACK after 8 frames, the last 4 (driving) after ackIntervalMs
+		await waitFor(() => tracker.confirmed() === first + 7);
+		const eighth = Date.now();
+		await waitFor(() => tracker.confirmed() === first + 11);
+		assert.ok(Date.now() - eighth >= 300, String(Date.now() - eighth));
+		assert.equal(await saved(start), 60);
+		const acks = tracker.acks();
+		assert.deepEqual(acks.map(ack => ack.telemetry), [first + 7, first + 11]);
+		// With the server time
+		for (const ack of acks) assert.ok(Math.abs(ack.timestamp - Date.now() / 1000) < 10);
+		// Counted in the traffic of the SIM (written right after the send)
+		await waitFor(async () => (await db<{ n: number }[]>`
+			SELECT count(*)::int AS n FROM traffic WHERE device_id = ${deviceId} AND frame_type = ${TYPE.TELEMETRY_ACK} AND NOT uplink`)[0]!.n >= acks.length);
+
+		// The same points again on a new connection, as after a lost confirmation: confirmed, not
+		// stored twice, no failure counted (the address isn't banned)
+		await tracker.close();
+		for (let i = 0; i < 12; i++) {
+			const again = await Tracker.connect(h, IMEI);
+			await again.hello();
+			const counter = again.send(Array.from({ length: 5 }, (_, p) => point(new Date(start + p * 10e3), 45.46, 9.19 + p * 0.001)));
+			await waitFor(() => again.confirmed() === counter);
+			// Byte for byte the same frame: the same answer
+			again.raw(encodeTelemetry(again.key, again.deviceId, counter, Array.from({ length: 5 },
+				(_, p) => point(new Date(start + p * 10e3), 45.46, 9.19 + p * 0.001))));
+			await waitFor(() => again.acks().length === 2);
+			assert.equal(again.closed, null);
+			await again.close();
+		}
+		assert.equal(await saved(start), 60);
+	});
+
+	test("confirmed right away: the first frame, parking, heartbeat and alarm points", async () => {
+		const patient = await Harness.start({}, false, { ackIntervalMs: 60e3 });
+		try {
+			const tracker = await Tracker.connect(patient, IMEI);
+			await tracker.hello();
+			const start = Math.floor(Date.now() / 1000 - 9 * 3600) * 1000;
+			const first = tracker.send([point(new Date(start), 45.46, 9.19)]);
+			await waitFor(() => tracker.confirmed() === first);
+			// Driving: the tracker keeps the points in RAM, no confirmation for a minute
+			tracker.send([point(new Date(start + 10e3), 45.47, 9.19)]);
+			await sleep(300);
+			assert.equal(tracker.acks().length, 1);
+			// Each of these ends a drive or a wake up: confirmed with the frames before it
+			let expected = 2;
+			for (const status of [STATUS.ENGINE_OFF, STATUS.HEARTBEAT, STATUS.ALARM]) {
+				const counter = tracker.send([point(new Date(start + expected * 10e3), 45.48, 9.19, { status })]);
+				await waitFor(() => tracker.confirmed() === counter);
+				assert.equal(tracker.acks().length, expected++);
+			}
+			await tracker.close();
+		} finally {
+			await patient.close();
+		}
+	});
+
+	test("a frame with a format the server doesn't know is confirmed and discarded", async () => {
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		// One point with an extension flag (0x40) that has no meaning yet
+		const counter = tracker.counter++;
+		const timestamp = Math.floor(Date.now() / 1000) - 60;
+		const aad = Buffer.alloc(10);
+		aad[0] = (VERSION << 4) | TYPE.TELEMETRY;
+		aad[1] = tracker.deviceId;
+		aad.writeUInt32LE(counter, 2);
+		aad.writeUInt32LE(timestamp, 6);
+		const { ciphertext, tag } = seal(tracker.key, buildNonce(counter, timestamp, DIRECTION_UPLINK), aad, Buffer.from([0x80, 0, 0, 0, 0x40]));
+		tracker.raw(Buffer.concat([aad, ciphertext, tag]));
+		await waitFor(() => tracker.confirmed() === counter);
+		assert.equal(tracker.closed, null);
+		await tracker.close();
+	});
+
+	test("a frame not saved stops the confirmations: the tracker sends its points again", async () => {
+		// Database failing: closed with 1011, the frame and the following ones never confirmed
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		const ctx = h.server.ctx as { sql: unknown };
+		const sql = ctx.sql;
+		let start: number;
+		try {
+			ctx.sql = () => Promise.reject(new Error("connection refused"));
+			start = drive(tracker, 8, 2);
+			await waitFor(() => tracker.closed === 1011);
+		} finally {
+			ctx.sql = sql;
+		}
+		assert.equal(tracker.acks().length, 0);
+		assert.equal(await saved(start), 0);
+
+		// The next connection: saved and confirmed
+		const retry = await Tracker.connect(h, IMEI);
+		await retry.hello();
+		const first = retry.counter;
+		drive(retry, 8, 2);
+		await waitFor(() => retry.confirmed() === first + 1);
+		assert.equal(await saved(start), 10);
+
+		// A forged TELEMETRY frame (other key) can't be confirmed either: the connection ends
+		retry.raw(encodeTelemetry(Buffer.alloc(32), retry.deviceId, retry.counter++, [point(new Date(), 45, 9)]));
+		await waitFor(() => retry.closed === 1011);
+		assert.equal(retry.confirmed(), first + 1);
+
+		// The confirmation fails (database): not sent, a later one covers the frame
+		const late = await Tracker.connect(h, IMEI);
+		await late.hello();
+		const commands = h.server.ctx.commands as unknown as Record<string, unknown>;
+		commands.buildTelemetryAck = () => Promise.reject(new Error("connection refused"));
+		let counter: number;
+		try {
+			counter = late.send([point(new Date(start + 600e3), 45.5, 9.2)]);
+			await waitFor(async () => (await db`SELECT 1 FROM positions WHERE device_id = ${deviceId} AND time = ${new Date(start + 600e3)}`).length === 1);
+			await sleep(100);
+			assert.equal(late.acks().length, 0);
+		} finally {
+			delete commands.buildTelemetryAck;
+		}
+		const next = late.send([point(new Date(start + 610e3), 45.5, 9.2)]);
+		await waitFor(() => late.confirmed() === next);
+		assert.ok(next > counter);
+		await late.close();
 	});
 
 	test("shutdown: the queued frames are saved before the database closes, within drainMs", async () => {

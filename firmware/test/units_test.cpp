@@ -1,5 +1,6 @@
 // Unit tests of the plain C++ modules of the firmware: adaptive sampling, NMEA and AT+CPSI
-// parsers, signature of the firmware images.
+// parsers, signature of the firmware images, window of the telemetry confirmations, rules of
+// the clock.
 //
 // Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp
 // firmware/cell.cpp firmware/signature.cpp -lmbedcrypto (libmbedtls-dev). Exit code 0 when every
@@ -8,6 +9,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include "../ack_window.h"
+#include "../clock.h"
 #include "../track_filter.h"
 #include "../nmea.h"
 #include "../cell.h"
@@ -170,6 +173,48 @@ static void testSignature() {
   check(!verifyImageSignature(publicKey, 10, sha256, signature, signatureLength), "signature malformed key");
 }
 
+static void testAckWindow() {
+  AckWindow window;
+  window.reset();
+  // Frames 10, 11, 12 of 3, 40 and 5 points
+  check(window.sent(10, 3, 1000) && window.sent(11, 40, 1100) && window.sent(12, 5, 1200), "window: frames tracked");
+  check(window.frames() == 3 && window.points() == 48, "window: points in flight");
+  // A late or replayed confirmation (older counter) confirms nothing
+  check(window.confirm(9) == 0 && window.points() == 48, "window: old confirmation ignored");
+  // Cumulative: up to 11 confirms the first two frames
+  check(window.confirm(11) == 43 && window.points() == 5 && window.frames() == 1, "window: cumulative confirmation");
+  check(window.confirm(11) == 0, "window: the same confirmation twice confirms nothing");
+  // Overdue only after the timeout, measured from the oldest frame
+  check(!window.overdue(31199, 30000) && window.overdue(31201, 30000), "window: oldest frame overdue");
+  check(window.confirm(100) == 5 && window.frames() == 0 && !window.overdue(99999, 30000), "window: empty");
+  // millis() wrapping around
+  window.sent(101, 1, 0xFFFFFF00u);
+  check(!window.overdue(0x100u, 30000) && window.overdue(30000u, 30000), "window: millis() wrapping");
+  // Full: no more frames until a confirmation; a new connection forgets them
+  window.reset();
+  for (uint32_t i = 0; i < ACK_WINDOW_FRAMES; i++) window.sent(200 + i, 2, 0);
+  check(window.full() && !window.sent(300, 2, 0) && window.points() == 2 * ACK_WINDOW_FRAMES, "window: full");
+  check(window.confirm(200) == 2 && !window.full() && window.sent(300, 2, 0), "window: room after a confirmation");
+  window.reset();
+  check(window.frames() == 0 && window.points() == 0 && window.confirm(300) == 0, "window: reset at a new connection");
+}
+
+static void testClock() {
+  // Unknown: any source sets it
+  check(utcCorrects(false, 0, 1000, UTC_SERVER), "clock: unknown, set by the server");
+  // Behind: every source moves it forward, within the tolerance nothing changes
+  check(utcCorrects(true, 1000, 1010, UTC_SERVER) && utcCorrects(true, 1000, 1010, UTC_SERVER_REPLY) &&
+        utcCorrects(true, 1000, 1010, UTC_GNSS), "clock: behind, moved forward");
+  check(!utcCorrects(true, 1000, 1002, UTC_GNSS) && !utcCorrects(true, 1000, 998, UTC_GNSS), "clock: within the tolerance");
+  // Ahead: the GNSS sets it back; any frame of the server can't (an old frame replayed)
+  check(utcCorrects(true, 1000, 990, UTC_GNSS), "clock: ahead, set back by the GNSS");
+  check(!utcCorrects(true, 1000, 0, UTC_SERVER), "clock: ahead, not set back by any server frame");
+  // A reply to this connection sets it back beyond the network delay
+  check(!utcCorrects(true, 1000, 1000 - CLOCK_AHEAD_TOLERANCE_SEC, UTC_SERVER_REPLY), "clock: reply within the network delay");
+  check(utcCorrects(true, 1000, 1000 - CLOCK_AHEAD_TOLERANCE_SEC - 1, UTC_SERVER_REPLY) &&
+        utcCorrects(true, 1000, 1000 - 3600, UTC_SERVER_REPLY), "clock: ahead, set back by a reply");
+}
+
 int main() {
   testStraightRoad();
   testTurn();
@@ -178,6 +223,8 @@ int main() {
   testNmea();
   testCell();
   testSignature();
+  testAckWindow();
+  testClock();
   printf(failures == 0 ? "ALL PASSED\n" : "%d FAILED\n", failures);
   return failures == 0 ? 0 : 1;
 }

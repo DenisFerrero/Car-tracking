@@ -7,7 +7,9 @@
 
 // Device identity and encrypted frames on the WebSocket of the server. Every connection
 // starts with a HELLO (it authenticates the tracker), the server answers with the ACK and
-// then sends the pending commands; TELEMETRY and COMMAND_RESULT only after the ACK.
+// then sends the pending commands; TELEMETRY and COMMAND_RESULT only after the ACK. The
+// server confirms the TELEMETRY frames saved with TELEMETRY_ACK (ack_window.h): the points
+// stay in the queue of the tracker until then (outbox.h).
 
 // Applies one command of the server, frameTimestamp is the server time of the frame
 typedef proto::CommandResult (*CommandHandler)(const proto::Command &command, uint32_t frameTimestamp);
@@ -34,7 +36,18 @@ void uplinkPoll(unsigned long timeoutMs);
 // Frames of the server, passed to serverBegin()
 void uplinkOnFrame(const uint8_t *data, size_t length);
 
-// Sends points in as few frames as possible, returns how many were sent
+// Sends points in as few frames as possible, while the window of the frames not confirmed has
+// room: returns how many were sent (they stay queued until confirmed)
 size_t uplinkSend(const proto::Point *points, size_t count);
+// No more frames until a confirmation
+bool uplinkWindowFull();
+// Points confirmed by the server since the last call: they leave the head of the queue
+size_t uplinkTakeConfirmed();
+// Points sent on this connection and not confirmed: the first ones of the queue after the
+// confirmed ones (call uplinkTakeConfirmed() first)
+size_t uplinkInFlight();
+// The points in flight left the queue some other way (offline queue full): their
+// confirmations are ignored, what is left is sent again
+void uplinkForgetInFlight();
 
 #endif

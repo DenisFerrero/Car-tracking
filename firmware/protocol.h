@@ -16,7 +16,7 @@ enum FrameType : uint8_t {
   HELLO = 1, TELEMETRY = 2, ACK = 3, COMMAND = 4, COMMAND_RESULT = 5,
   FW_OFFER = 6, FW_REQUEST = 7, FW_CHUNK = 8, FW_RESULT = 9, UPDATE_CHECK = 10,
   // 11 was EXTRA (JSON of another board), removed: never reuse it
-  FW_OFFER_SIGNED = 12
+  FW_OFFER_SIGNED = 12, TELEMETRY_ACK = 13
 };
 
 // Firmware update: data of a FW_CHUNK and largest window of a FW_REQUEST
@@ -113,9 +113,15 @@ size_t buildHello(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZE], ui
 size_t buildTelemetry(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZE], uint32_t deviceId,
                       uint32_t counter, const Point *points, size_t count, size_t *consumed);
 
-// Authenticates an ACK and extracts the device id and the server time
+// Authenticates an ACK and extracts the device id, the server time and the counter of the HELLO
+// it answers (the caller compares it with its HELLO: an ACK of another connection is stale)
 bool parseAck(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], uint32_t *deviceId,
-              uint32_t *timestamp = nullptr);
+              uint32_t *timestamp, uint32_t *helloCounter);
+
+// Authenticates a TELEMETRY_ACK: counter of the last TELEMETRY frame saved by the server (the
+// ones before it on the same connection are saved too) and the server time
+bool parseTelemetryAck(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], uint32_t *telemetryCounter,
+                       uint32_t *timestamp);
 
 // Authenticates a COMMAND frame and decodes its commands
 bool parseCommand(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], CommandFrame &out);

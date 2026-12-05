@@ -6,8 +6,8 @@ import { loadConfig } from "../config.ts";
 import { connect } from "../db.ts";
 import { hashToken, pkceChallenge, randomToken } from "../auth/secrets.ts";
 import { resetSchema } from "./reset.ts";
-import { DIRECTION_DOWNLINK, RESULT, STATUS, TYPE, decodeAck, decodeCommand, decodeFirmwareOffer, decryptFrame, encodeCommandResult,
-	encodeHello, encodeTelemetry, parseFrame } from "../protocol/protocol.ts";
+import { DIRECTION_DOWNLINK, RESULT, STATUS, TYPE, decodeAck, decodeCommand, decodeFirmwareOffer, decodeTelemetryAck, decryptFrame,
+	encodeCommandResult, encodeHello, encodeTelemetry, parseFrame } from "../protocol/protocol.ts";
 import type { Command, FirmwareOffer, Point } from "../protocol/protocol.ts";
 import { startServer } from "../server.ts";
 import type { Server } from "../server.ts";
@@ -272,18 +272,23 @@ export class Tracker {
 		return this.received.filter(data => (data[0]! & 0x0F) === type);
 	}
 
-	sendHello (firmware = "3.0.0"): void {
-		this.raw(encodeHello(this.key, this.imei, this.counter++, Math.floor(Date.now() / 1000), {
+	/** Sends a HELLO, returns its counter */
+	sendHello (firmware = "3.0.0"): number {
+		const counter = this.counter++;
+		this.raw(encodeHello(this.key, this.imei, counter, Math.floor(Date.now() / 1000), {
 			manufacturer: "SIMCOM", model: "A7670E", revision: "1", firmware
 		}));
+		return counter;
 	}
 
-	/** HELLO -> ACK with the device id */
+	/** HELLO -> ACK with the device id, answering this HELLO */
 	async hello (firmware = "3.0.0"): Promise<number> {
 		const before = this.#frames(TYPE.ACK).length;
-		this.sendHello(firmware);
+		const counter = this.sendHello(firmware);
 		await waitFor(() => this.#frames(TYPE.ACK).length > before);
-		this.deviceId = decodeAck(decryptFrame(parseFrame(this.#frames(TYPE.ACK).at(-1)!), this.key, DIRECTION_DOWNLINK)!);
+		const ack = decodeAck(decryptFrame(parseFrame(this.#frames(TYPE.ACK).at(-1)!), this.key, DIRECTION_DOWNLINK)!);
+		assert.equal(ack.hello, counter);
+		this.deviceId = ack.deviceId;
 		return this.deviceId;
 	}
 
@@ -291,8 +296,24 @@ export class Tracker {
 		this.socket.send(data);
 	}
 
-	send (points: Point[], deviceId = this.deviceId): void {
-		this.raw(encodeTelemetry(this.key, deviceId, this.counter++, points));
+	/** Sends a TELEMETRY frame, returns its counter */
+	send (points: Point[], deviceId = this.deviceId): number {
+		const counter = this.counter++;
+		this.raw(encodeTelemetry(this.key, deviceId, counter, points));
+		return counter;
+	}
+
+	/** TELEMETRY_ACK frames received: counter of the last TELEMETRY frame saved and server time */
+	acks (): { telemetry: number; timestamp: number }[] {
+		return this.#frames(TYPE.TELEMETRY_ACK).map(data => {
+			const frame = parseFrame(data);
+			return { telemetry: decodeTelemetryAck(decryptFrame(frame, this.key, DIRECTION_DOWNLINK)!), timestamp: frame.timestamp };
+		});
+	}
+
+	/** Highest TELEMETRY counter confirmed, -1 for none */
+	confirmed (): number {
+		return Math.max(-1, ...this.acks().map(ack => ack.telemetry));
 	}
 
 	commands (): { counter: number; commands: Command[] }[] {

@@ -6,10 +6,10 @@ specification is in `backend/src/protocol/protocol.ts`, the firmware implementat
 
 | Field | Size | Notes |
 | :--- | :--- | :--- |
-| Header | 1 B | version (4 bits) + kind: HELLO, TELEMETRY, ACK, COMMAND, COMMAND_RESULT, FW_*, UPDATE_CHECK |
-| Device | 8 B / 1-2 B / 0 | HELLO: IMEI; TELEMETRY, COMMAND_RESULT and UPDATE_CHECK: id (varint); ACK, COMMAND and FW_OFFER: none (the connection identifies it) |
+| Header | 1 B | version (4 bits) + kind: HELLO, TELEMETRY, ACK, TELEMETRY_ACK, COMMAND, COMMAND_RESULT, FW_*, UPDATE_CHECK |
+| Device | 8 B / 1-2 B / 0 | HELLO: IMEI; TELEMETRY, COMMAND_RESULT and UPDATE_CHECK: id (varint); ACK, TELEMETRY_ACK, COMMAND and FW_OFFER: none (the connection identifies it) |
 | Counter | 4 B | never repeated with the same key (reserved in blocks in NVS) |
-| Timestamp | 4 B | UNIX seconds of the first point |
+| Timestamp | 4 B | UNIX seconds: of the first point in telemetry, the server time in the frames of the server |
 | Payload | variable | encrypted, header used as AAD (authenticated) |
 | Tag | 8 B | truncated Poly1305 (forgery probability 2⁻⁶⁴) |
 
@@ -30,6 +30,30 @@ the server is silent); the server closes connections silent for 3 minutes. The t
 close (1000) right after its last frame: the server still saves every frame already received.
 At shutdown the server closes with 1001 and saves those received until then; with a full queue
 it stops reading (TCP backpressure) instead of dropping frames.
+
+## Telemetry confirmation
+
+The server confirms the TELEMETRY frames with a `TELEMETRY_ACK` (type 13, encrypted like the
+ACK, 19 bytes) carrying the counter of the last frame handled: that frame and the previous ones
+of the same connection are in the database, or discarded for good because invalid (points
+outside the time window, unknown format). The tracker keeps the points in its queue (in RAM
+while connected, in flash without network and before the deep sleep) until the confirmation,
+and on the next connection sends again those not confirmed: a repeated point hits the
+`(device_id, time)` primary key, isn't saved twice and is confirmed again, without counting as
+a failed attempt.
+
+- **When**: after the database write and when no other frame is queued. Right away for the
+  first frame of the connection and for parking, heartbeat and alarm points (the tracker waits
+  for it before sleeping); while the car moves at most once a minute (the points stay in RAM);
+  in any case every 8 frames (draining of the offline queue).
+- **Window**: the tracker sends at most 16 frames without a confirmation. A frame not
+  confirmed within 90 s closes the connection (a dead network that still looks open) and the
+  points leave again on the next one.
+- **Engine off**: the tracker waits for the confirmation of the last batch, with the parking
+  position, at most 30 s, then closes; what is left without a confirmation goes to flash.
+- **Errors**: if the server can't save a frame (database, authentication) it sends no more
+  confirmations on that connection and closes it (1011): the tracker connects again and sends
+  the points again.
 
 ## Optional fields
 
@@ -81,12 +105,18 @@ pending ones of the same kind; durations are relative to the time of the frame.
 With the car parked the tracker sleeps: a command arrives at the next wake-up.
 
 **Clock**: UTC time comes from the GNSS or, without a fix, from the authenticated timestamp of
-ACKs and commands (forward only).
+the frames of the server. Any frame moves it only forward (an old frame replayed can't move it
+back); the answers to a frame of the current connection are fresh and move it back too when it
+is ahead by more than 30 s: the ACK carries the counter of the HELLO it answers, the
+`TELEMETRY_ACK` the one of a frame waiting for its confirmation. So a clock running fast in deep
+sleep without GNSS (underground car park) is corrected at every connection, before the points
+end up more than 10 minutes in the future and the server drops them.
 
 ## Flow
 
 1. **Registration**: at every start the tracker sends a HELLO encrypted with its key; the
-   server derives the key from the IMEI, checks the tag and answers with an ACK with the id.
+   server derives the key from the IMEI, checks the tag and answers with an ACK with the id and
+   the counter of the HELLO (an ACK of another connection is ignored).
    The id is the one of the vehicle the tracker is installed in: when it's moved or removed
    the server closes the connection (code 4000) and the firmware adopts the new id from the
    next ACK.
@@ -94,7 +124,8 @@ ACKs and commands (forward only).
    sample in bends, one every 30 seconds on straight roads; batched upload (`BATCH_SIZE` 3, or
    after 30 seconds).
 3. **Offline queue**: without network points go to flash (LittleFS, 192 KB ≈ 4900 points) and
-   when the network is back they leave in a few large frames.
+   when the network is back they leave in a few large frames; they leave the queue only with the
+   confirmation of the server.
 4. **Without a fix**: points carry the last known position marked *stale* and the serving
    cell (`AT+CPSI?`), from which the server can estimate the position. While driving one
    every `CELL_FALLBACK_INTERVAL_SEC` (60 s) without a fix. With a fix the cell travels in one

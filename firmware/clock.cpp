@@ -1,12 +1,10 @@
 #include "clock.h"
+#include <Arduino.h>
 #include <esp_attr.h>
 
 // utc = clockNow() + offset
 RTC_DATA_ATTR static int64_t rtcUtcOffset = 0;
 RTC_DATA_ATTR static bool rtcUtcKnown = false;
-
-// Tolerated difference before correcting: the RTC drifts a few seconds a day
-#define CLOCK_TOLERANCE_SEC 2
 
 time_t clockNow() {
   return time(nullptr);
@@ -20,20 +18,22 @@ bool utcKnown() {
   return rtcUtcKnown;
 }
 
-void utcFromGnss(uint32_t utc) {
+static void utcSet(uint32_t utc, UtcSource source) {
   int64_t offset = (int64_t)utc - (int64_t)clockNow();
-  if (!rtcUtcKnown || offset - rtcUtcOffset > CLOCK_TOLERANCE_SEC || rtcUtcOffset - offset > CLOCK_TOLERANCE_SEC) {
-    rtcUtcOffset = offset;
-    rtcUtcKnown = true;
+  if (!utcCorrects(rtcUtcKnown, rtcUtcOffset, offset, source)) return;
+  if (rtcUtcKnown && rtcUtcOffset - offset > CLOCK_TOLERANCE_SEC) {
+    Serial.printf("[CLOCK] %lds ahead, set back\n", (long)(rtcUtcOffset - offset));
   }
+  rtcUtcOffset = offset;
+  rtcUtcKnown = true;
 }
 
-void utcFromServer(uint32_t utc) {
-  int64_t offset = (int64_t)utc - (int64_t)clockNow();
-  if (!rtcUtcKnown || offset - rtcUtcOffset > CLOCK_TOLERANCE_SEC) {
-    rtcUtcOffset = offset;
-    rtcUtcKnown = true;
-  }
+void utcFromGnss(uint32_t utc) {
+  utcSet(utc, UTC_GNSS);
+}
+
+void utcFromServer(uint32_t utc, UtcSource source) {
+  utcSet(utc, source);
 }
 
 void clockReset() {
