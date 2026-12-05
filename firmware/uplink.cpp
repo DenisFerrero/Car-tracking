@@ -223,6 +223,17 @@ void uplinkPoll(unsigned long timeoutMs) {
   }
 }
 
+// Only newer versions: an old release, even signed, would bring back its bugs. Going back to an
+// older code goes through a new release with a higher version (or USB, docs/firmware/signing.md)
+static void offerIfNewer(const FirmwareOffer &offer) {
+  if (firmwareNewer(offer.version, FIRMWARE_VERSION)) {
+    otaOffer(offer);
+    return;
+  }
+  Serial.printf("[OTA] Offer of firmware %s refused: not newer than " FIRMWARE_VERSION "\n", offer.version);
+  otaRefuse();
+}
+
 void uplinkOnFrame(const uint8_t *data, size_t length) {
   if (length == 0) return;
   uint8_t type = data[0] & 0x0F;
@@ -238,18 +249,23 @@ void uplinkOnFrame(const uint8_t *data, size_t length) {
     uint8_t signature[MAX_SIGNATURE_SIZE];
     size_t signatureLength = 0;
     if (!acknowledged || !parseSignedFirmwareOffer(data, length, key, offer, signature, &signatureLength)) return;
-    if (verifyImageSignature(SIGNING_KEY, sizeof(SIGNING_KEY), offer.sha256, signature, signatureLength)) {
-      otaOffer(offer);
-    } else {
-      Serial.printf("[OTA] Offer of firmware %s refused: not signed by the release key\n", offer.version);
+    // Signed for this variant and this version: an image of another board, or a version
+    // changed by the server, doesn't match
+    if (!verifyFirmwareSignature(SIGNING_KEY, sizeof(SIGNING_KEY), FIRMWARE_VARIANT, offer.version, offer.sha256,
+                                 signature, signatureLength)) {
+      Serial.printf("[OTA] Offer of firmware %s refused: not signed by the release key for " FIRMWARE_VARIANT "\n",
+                    offer.version);
+      otaRefuse();
+      return;
     }
+    offerIfNewer(offer);
     return;
   }
 #else
   // Builds without the key of the official images: the unsigned offer, the signed one is ignored
   if (type == FW_OFFER) {
     FirmwareOffer offer;
-    if (acknowledged && parseFirmwareOffer(data, length, key, offer)) otaOffer(offer);
+    if (acknowledged && parseFirmwareOffer(data, length, key, offer)) offerIfNewer(offer);
     return;
   }
 #endif

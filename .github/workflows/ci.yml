@@ -137,8 +137,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # mbedtls of the PC for signature.cpp (the ESP32 has its own); the queue on a LittleFS in
-      # memory (test/host)
+      # mbedtls of the PC for signature.cpp (the ESP32 has its own); the cross test signs with
+      # firmware/sign.sh (openssl of the runner); the queue on a LittleFS in memory (test/host)
       - name: Unit tests and cross test of the protocol
         run: |
           sudo apt-get update -qq

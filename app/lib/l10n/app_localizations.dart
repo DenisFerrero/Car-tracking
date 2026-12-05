@@ -2522,6 +2522,12 @@ abstract class AppLocalizations {
   /// **'Aggiornamento al firmware {version} non riuscito: riprova'**
   String firmwareFailed(String version);
 
+  /// No description provided for @firmwareRefused.
+  ///
+  /// In it, this message translates to:
+  /// **'Il tracker ha rifiutato il firmware {version}: firma non valida per questo tracker o versione non più nuova'**
+  String firmwareRefused(String version);
+
   /// No description provided for @firmwareUpToDate.
   ///
   /// In it, this message translates to:

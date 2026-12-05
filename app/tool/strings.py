@@ -444,6 +444,7 @@ S = {
   "firmwareDone": ("Aggiornato al firmware {version}", "Updated to firmware {version}"),
   "firmwareNotApplied": ("Il firmware {version} non si è avviato: il tracker è tornato alla versione precedente", "Firmware {version} didn't start: the tracker went back to the previous version"),
   "firmwareFailed": ("Aggiornamento al firmware {version} non riuscito: riprova", "Update to firmware {version} failed: try again"),
+  "firmwareRefused": ("Il tracker ha rifiutato il firmware {version}: firma non valida per questo tracker o versione non più nuova", "The tracker refused firmware {version}: signature not valid for this tracker or version not newer"),
   "firmwareUpToDate": ("Firmware {version}, aggiornato", "Firmware {version}, up to date"),
   "firmwareImages": ("Firmware per gli aggiornamenti", "Firmware for the updates"),
   "firmwareImagesHint": ("Si caricano dal server con npm run firmware; i proprietari li installano dalle impostazioni del tracker.", "Uploaded on the server with npm run firmware; the owners install them from the settings of the tracker."),

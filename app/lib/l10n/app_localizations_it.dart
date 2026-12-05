@@ -1442,6 +1442,11 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String firmwareRefused(String version) {
+    return 'Il tracker ha rifiutato il firmware $version: firma non valida per questo tracker o versione non più nuova';
+  }
+
+  @override
   String firmwareUpToDate(String version) {
     return 'Firmware $version, aggiornato';
   }

@@ -404,6 +404,7 @@
   "firmwareDone": "Updated to firmware {version}",
   "firmwareNotApplied": "Firmware {version} didn't start: the tracker went back to the previous version",
   "firmwareFailed": "Update to firmware {version} failed: try again",
+  "firmwareRefused": "The tracker refused firmware {version}: signature not valid for this tracker or version not newer",
   "firmwareUpToDate": "Firmware {version}, up to date",
   "firmwareImages": "Firmware for the updates",
   "firmwareImagesHint": "Uploaded on the server with npm run firmware; the owners install them from the settings of the tracker.",

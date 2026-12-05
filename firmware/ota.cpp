@@ -68,6 +68,11 @@ void otaOffer(const FirmwareOffer &offer) {
   Serial.printf("[OTA] Offer of firmware %s, %u bytes\n", current.version, (unsigned)current.size);
 }
 
+void otaRefuse() {
+  reset();
+  sendResult(FW_REFUSED);
+}
+
 void otaOnChunk(const uint8_t *data, size_t length) {
   if (!started || failed || length < 5) return;
   uint32_t offset = 0;

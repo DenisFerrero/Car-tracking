@@ -5,7 +5,9 @@
 
 // Firmware update over the air, on the connection of the server. The FW_OFFER (size and
 // SHA-256, authenticated with the device key; on the official images only the FW_OFFER_SIGNED
-// with the signature of the release pipeline, checked in uplink.cpp) arrives after the ACK; otaRun() downloads
+// with the signature of the release pipeline over variant, version and SHA-256, checked in
+// uplink.cpp with the versions older or equal to the installed one refused) arrives after the
+// ACK; otaRun() downloads
 // the image in windows into the other OTA partition and activates it only if the SHA-256
 // matches, then reboots. The new firmware is confirmed at its first ACK: if it never
 // reaches the server, the bootloader goes back to the previous one (when the rollback is
@@ -16,6 +18,8 @@ typedef bool (*ConnectFunction)();
 // Frames of the server, from uplinkOnFrame()
 void otaOffer(const proto::FirmwareOffer &offer);
 void otaOnChunk(const uint8_t *data, size_t length);
+// An offer not taken (signature or version): FW_REFUSED to the server, which ends the update
+void otaRefuse();
 
 // An offer is waiting for otaRun()
 bool otaPending();

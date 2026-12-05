@@ -9,11 +9,13 @@
   i comandi con contatore non crescente e prende l'ora all'indietro solo dalle risposte che
   riportano il contatore di un suo frame della connessione in corso.
 - **Nessun fallback in chiaro**: i frame non autenticati sono scartati.
-- **Firmware firmato**: la pipeline delle release firma ogni immagine (ECDSA P-256 sulla sua
-  SHA-256, file `firmware-<variante>.bin.sig`); il server la conserva e la manda nell'offerta
-  `FW_OFFER_SIGNED`. I tracker compilati con la chiave pubblica installano solo immagini con
-  una firma valida: chi controlla il server o il database non può far girare un firmware suo
-  ([Firmware firmato](../firmware/signing.md)). Cifratura della flash e Secure Boot dell'ESP32
+- **Firmware firmato**: la pipeline delle release firma ogni immagine (ECDSA P-256 su
+  variante, versione e SHA-256, file `firmware-<variante>.bin.sig`); il server la conserva e la
+  manda nell'offerta `FW_OFFER_SIGNED`. I tracker compilati con la chiave pubblica installano
+  solo immagini con una firma valida per la loro variante, e solo versioni più nuove della
+  loro: chi controlla il server o il database non può far girare un firmware suo, né riportare
+  il tracker a una vecchia release o installargli l'immagine di un'altra scheda
+  ([Firmware firmato](../firmware/signing.md#niente-ritorno-a-versioni-vecchie)). Cifratura della flash e Secure Boot dell'ESP32
   (contro chi ha il tracker in mano) sono descritti ma non attivi:
   [Cifratura della flash](../firmware/flash-encryption.md).
 - **Replay**: un frame ripetuto produce gli stessi punti, ignorati dalla chiave

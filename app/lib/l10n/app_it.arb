@@ -953,6 +953,14 @@
       }
     }
   },
+  "firmwareRefused": "Il tracker ha rifiutato il firmware {version}: firma non valida per questo tracker o versione non più nuova",
+  "@firmwareRefused": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "firmwareUpToDate": "Firmware {version}, aggiornato",
   "@firmwareUpToDate": {
     "placeholders": {

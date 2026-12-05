@@ -142,6 +142,11 @@ describe("firmware updates over the air", { skip: SKIP }, () => {
 		await waitFor(() => again.offers().length === 1);
 		again.raw(result(FW_STATUS.BAD_HASH));
 		await waitFor(async () => (await h.api("GET", `/api/devices/${deviceId}/firmware`, { token: owner.token })).body.update.status === "bad_hash");
+		// Signature or version refused by the tracker: finished, not offered again
+		await h.api("POST", `/api/devices/${deviceId}/firmware`, { token: owner.token, body: { firmwareId: next } });
+		await waitFor(() => again.offers().length === 2);
+		again.raw(result(FW_STATUS.REFUSED));
+		await waitFor(async () => (await h.api("GET", `/api/devices/${deviceId}/firmware`, { token: owner.token })).body.update.status === "refused");
 		again.raw(result(77));
 		await again.close();
 

@@ -94,13 +94,15 @@ possibile.
 3. Il proprietario apre *Impostazioni* del tracker → *Installa*.
 
 Un tracker con un'immagine ufficiale accetta solo immagini firmate con la chiave delle release
-([Firma delle immagini](signing.md)): un'immagine compilata a mano gli arriva solo con la sua
-firma, altrimenti va installata via USB.
+per la sua variante e quella versione ([Firma delle immagini](signing.md)): un'immagine
+compilata a mano gli arriva solo con la sua firma (`firmware/sign.sh`), altrimenti va
+installata via USB. Ogni tracker installa solo versioni più nuove della sua.
 
 ### Come avviene
 
 Alla connessione il tracker riceve l'offerta (autenticata con la sua chiave; nelle immagini
-ufficiali anche firmata dalla pipeline delle release, verificata prima di scaricare), scarica
+ufficiali anche firmata dalla pipeline delle release per quella variante e versione, verificata
+prima di scaricare; rifiutata se la versione non è più nuova, stato *rifiutato*), scarica
 l'immagine a blocchi da 1 KB, verifica lo SHA-256, la scrive nello slot libero e si riavvia. Il nuovo
 firmware diventa definitivo solo al primo ACK del server: se non riesce a collegarsi il
 bootloader torna alla versione precedente (stato *non applicato*). Il download dura al massimo

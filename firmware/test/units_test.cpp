@@ -1,6 +1,6 @@
 // Unit tests of the plain C++ modules of the firmware: adaptive sampling, NMEA and AT+CPSI
-// parsers, signature of the firmware images, window of the telemetry confirmations, rules of
-// the clock.
+// parsers, signature and versions of the firmware images, window of the telemetry
+// confirmations, rules of the clock.
 //
 // Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp
 // firmware/cell.cpp firmware/signature.cpp -lmbedcrypto (libmbedtls-dev). Exit code 0 when every
@@ -149,28 +149,60 @@ static size_t fromHex(const char *hex, uint8_t *out) {
 }
 
 static void testSignature() {
-  // Made with openssl as the release pipeline: openssl dgst -sha256 -sign <key> of the 23 bytes
-  // "car-tracking test image"; throwaway key, only its public part is here
+  // Made with firmware/sign.sh as the release pipeline: image of the 23 bytes "car-tracking test
+  // image", variant lilygo-sim, version 2.4.0; throwaway key, only its public part is here
   uint8_t publicKey[91], sha256[32], signature[72];
-  size_t keyLength = fromHex("3059301306072a8648ce3d020106082a8648ce3d03010703420004bd3b66833b808d514f97cf61cfe74895"
-                             "ea313b3931d1b64ff16910838465702620e84bd9d60e1f4a5e0d73bf8b0b4e303a46803fdbb950a5e10ce8"
-                             "1f62473bab", publicKey);
+  size_t keyLength = fromHex("3059301306072a8648ce3d020106082a8648ce3d03010703420004e95c1cbeefa1e1f46235e622616c39e8"
+                             "8ce2667f8cc2ef6203691cfd276d40924a598dc5f85b1b18bcd366e9166729a30412fd837e9f0bfef180bf"
+                             "dcf14df5ce", publicKey);
   fromHex("eb6ff89800075e620f1ef696689489ff3d0535c193a2dfacd7e7bb3fcb16f801", sha256);
-  size_t signatureLength = fromHex("30460221009814dd8d9f5b0b0d05bcba94ae33ce9349d16b077a7054b312d05ff5279739aa022100c3"
-                                   "4a50606d64826d24949489ce583bef2d72892625ec27f3fc32842b12486905", signature);
-  check(keyLength == 91 && signatureLength == 72, "signature vector");
-  check(verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature valid");
+  size_t signatureLength = fromHex("304402207f32be0ecb1111b8d45cc9b62a7fbeedb5d77c453094a9b89d3010cf18787ad802204616315a"
+                                   "1bb2387070664c66dc227a3484f3041539515100bf769645ee943274", signature);
+  check(keyLength == 91 && signatureLength == 70, "signature vector");
+
+  char manifest[160];
+  size_t manifestLength = firmwareManifest(manifest, sizeof(manifest), "lilygo-sim", "2.4.0", sha256);
+  const char *expected = "car-tracking-firmware\nlilygo-sim\n2.4.0\n"
+                         "eb6ff89800075e620f1ef696689489ff3d0535c193a2dfacd7e7bb3fcb16f801\n";
+  check(manifestLength == strlen(expected) && strcmp(manifest, expected) == 0, "signature manifest");
+  check(firmwareManifest(manifest, 40, "lilygo-sim", "2.4.0", sha256) == 0, "signature manifest too long");
+
+  const char *variant = "lilygo-sim", *version = "2.4.0";
+  check(verifyFirmwareSignature(publicKey, keyLength, variant, version, sha256, signature, signatureLength), "signature valid");
+  check(!verifyFirmwareSignature(publicKey, keyLength, "lilygo-wifi-sim", version, sha256, signature, signatureLength),
+        "signature other variant");
+  check(!verifyFirmwareSignature(publicKey, keyLength, variant, "2.4.1", sha256, signature, signatureLength),
+        "signature other version");
+  check(!verifyFirmwareSignature(publicKey, keyLength, variant, "2.4", sha256, signature, signatureLength),
+        "signature same version written otherwise");
+  check(!verifyFirmwareSignature(publicKey, keyLength, nullptr, version, sha256, signature, signatureLength), "signature no variant");
   sha256[0] ^= 1;
-  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature other image");
+  check(!verifyFirmwareSignature(publicKey, keyLength, variant, version, sha256, signature, signatureLength), "signature other image");
   sha256[0] ^= 1;
   signature[10] ^= 1;
-  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature tampered");
+  check(!verifyFirmwareSignature(publicKey, keyLength, variant, version, sha256, signature, signatureLength), "signature tampered");
   signature[10] ^= 1;
-  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength - 1), "signature truncated");
-  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, 0), "signature empty");
+  check(!verifyFirmwareSignature(publicKey, keyLength, variant, version, sha256, signature, signatureLength - 1),
+        "signature truncated");
+  check(!verifyFirmwareSignature(publicKey, keyLength, variant, version, sha256, signature, 0), "signature empty");
   publicKey[40] ^= 1;  // a point that isn't on the curve, or another key
-  check(!verifyImageSignature(publicKey, keyLength, sha256, signature, signatureLength), "signature other key");
-  check(!verifyImageSignature(publicKey, 10, sha256, signature, signatureLength), "signature malformed key");
+  check(!verifyFirmwareSignature(publicKey, keyLength, variant, version, sha256, signature, signatureLength), "signature other key");
+  check(!verifyFirmwareSignature(publicKey, 10, variant, version, sha256, signature, signatureLength), "signature malformed key");
+}
+
+static void testFirmwareVersions() {
+  check(validFirmwareVersion("2.4.0") && validFirmwareVersion("2") && validFirmwareVersion("9999.0.0.1"), "version valid");
+  check(!validFirmwareVersion("") && !validFirmwareVersion("2.") && !validFirmwareVersion(".2") && !validFirmwareVersion("2..4"),
+        "version empty parts");
+  check(!validFirmwareVersion("2.4.0-rc") && !validFirmwareVersion("v2.4") && !validFirmwareVersion("2.4.0\n"), "version text");
+  check(!validFirmwareVersion("1.2.3.4.5") && !validFirmwareVersion("12345.0") && !validFirmwareVersion(nullptr), "version limits");
+
+  check(firmwareNewer("2.4.0", "2.3.0") && firmwareNewer("2.10.0", "2.9.9") && firmwareNewer("3", "2.99.99"), "version newer");
+  check(firmwareNewer("2.4.0.1", "2.4") && firmwareNewer("2.4.1", "2.4"), "version newer, more parts");
+  check(!firmwareNewer("2.3.0", "2.4.0") && !firmwareNewer("2.9", "2.10"), "version older refused");
+  check(!firmwareNewer("2.4.0", "2.4.0") && !firmwareNewer("2.4", "2.4.0") && !firmwareNewer("2.4.0", "2.4"), "version same refused");
+  check(!firmwareNewer("2.5.0-rc", "2.4.0") && !firmwareNewer("", "2.4.0"), "version offered not valid");
+  check(firmwareNewer("2.4.0", "dev") && !firmwareNewer("dev", "dev"), "version installed not valid");
 }
 
 static void testAckWindow() {
@@ -223,6 +255,7 @@ int main() {
   testNmea();
   testCell();
   testSignature();
+  testFirmwareVersions();
   testAckWindow();
   testClock();
   printf(failures == 0 ? "ALL PASSED\n" : "%d FAILED\n", failures);

@@ -147,7 +147,9 @@ int main(int argc, char **argv) {
   CommandFrame offerAsCommand;
   printf("offer-as-command %s\n", parseCommand(offerFrame, offerLength, key, offerAsCommand) ? "ok" : "fail");
 
-  // FW_OFFER_SIGNED: the same offer with the signature of the SHA-256, checked with the public key
+  // FW_OFFER_SIGNED: the same offer with the signature of firmware/sign.sh (variant lilygo-sim,
+  // version of the offer), checked with the public key as uplink.cpp does; then the version
+  // compared with an installed 2.3.0 and 2.4.0
   uint8_t signedFrame[MAX_FRAME_SIZE];
   size_t signedLength = fromHex(argv[5], signedFrame, sizeof(signedFrame));
   uint8_t publicKey[128];
@@ -156,11 +158,21 @@ int main(int argc, char **argv) {
   size_t signatureLength = 0;
   FirmwareOffer signedOffer;
   if (parseSignedFirmwareOffer(signedFrame, signedLength, key, signedOffer, signature, &signatureLength)) {
-    bool valid = verifyImageSignature(publicKey, publicKeyLength, signedOffer.sha256, signature, signatureLength);
+    const char *variant = "lilygo-sim";
+    bool valid = verifyFirmwareSignature(publicKey, publicKeyLength, variant, signedOffer.version, signedOffer.sha256,
+                                         signature, signatureLength);
+    bool otherVariant = verifyFirmwareSignature(publicKey, publicKeyLength, "lilygo-wifi-sim", signedOffer.version,
+                                                signedOffer.sha256, signature, signatureLength);
+    bool otherVersion = verifyFirmwareSignature(publicKey, publicKeyLength, variant, "9.9.9", signedOffer.sha256,
+                                                signature, signatureLength);
+    bool newer = firmwareNewer(signedOffer.version, "2.3.0");
+    bool same = firmwareNewer(signedOffer.version, "2.4.0");
     signedOffer.sha256[31] ^= 1;
-    bool otherImage = verifyImageSignature(publicKey, publicKeyLength, signedOffer.sha256, signature, signatureLength);
-    printf("signed-offer %u %u %s %s %s\n", signedOffer.counter, signedOffer.size, signedOffer.version,
-           valid ? "ok" : "fail", otherImage ? "ok" : "fail");
+    bool otherImage = verifyFirmwareSignature(publicKey, publicKeyLength, variant, signedOffer.version, signedOffer.sha256,
+                                              signature, signatureLength);
+    printf("signed-offer %u %u %s %s %s %s %s %s %s\n", signedOffer.counter, signedOffer.size, signedOffer.version,
+           valid ? "ok" : "fail", otherImage ? "ok" : "fail", otherVariant ? "ok" : "fail", otherVersion ? "ok" : "fail",
+           newer ? "newer" : "old", same ? "newer" : "old");
   } else {
     printf("signed-offer fail\n");
   }
@@ -172,6 +184,8 @@ int main(int argc, char **argv) {
   printHex("fw-request", frame, length);
   length = buildFirmwareResult(frame, FW_BAD_HASH);
   printHex("fw-result", frame, length);
+  length = buildFirmwareResult(frame, FW_REFUSED);
+  printHex("fw-refused", frame, length);
 
   // Daily update check
   length = buildUpdateCheck(frame, sizeof(frame), key, 300, 2000, 1763625700);

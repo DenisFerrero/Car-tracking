@@ -9,11 +9,13 @@
   commands with a counter that doesn't grow and takes the time backwards only from the answers
   that carry the counter of one of its frames of the current connection.
 - **No plaintext fallback**: unauthenticated frames are dropped.
-- **Signed firmware**: the release pipeline signs every image (ECDSA P-256 over its SHA-256,
-  file `firmware-<variant>.bin.sig`); the server keeps it and sends it in the `FW_OFFER_SIGNED`
-  offer. The trackers built with the public key install only images with a valid signature:
-  whoever controls the server or the database can't run a firmware of their own
-  ([Signed firmware](../firmware/signing.md)). Flash encryption and Secure Boot of the ESP32
+- **Signed firmware**: the release pipeline signs every image (ECDSA P-256 over variant,
+  version and SHA-256, file `firmware-<variant>.bin.sig`); the server keeps it and sends it in
+  the `FW_OFFER_SIGNED` offer. The trackers built with the public key install only images with
+  a valid signature for their variant, and only versions newer than their own: whoever controls
+  the server or the database can't run a firmware of their own, nor take the tracker back to an
+  old release or install the image of another board on it
+  ([Signed firmware](../firmware/signing.md#no-going-back-to-old-versions)). Flash encryption and Secure Boot of the ESP32
   (against whoever holds the tracker) are described but not active:
   [Flash encryption](../firmware/flash-encryption.md).
 - **Replay**: a repeated frame produces the same points, ignored by the `(device_id, time)`

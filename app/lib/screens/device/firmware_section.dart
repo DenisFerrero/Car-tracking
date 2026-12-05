@@ -18,6 +18,7 @@ String firmwareStatusText(AppLocalizations l, Map<String, dynamic> update) {
     'installed' => l.firmwareRebooting(version),
     'done' => l.firmwareDone(version),
     'not_applied' => l.firmwareNotApplied(version),
+    'refused' => l.firmwareRefused(version),
     _ => l.firmwareFailed(version),
   };
   return update['automatic'] == true ? '$text · ${l.firmwareAutomatic}' : text;

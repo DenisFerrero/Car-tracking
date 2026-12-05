@@ -93,14 +93,16 @@ isn't replaced by the official one; manual installation stays possible.
    ```
 3. The owner opens the tracker *Settings* → *Install*.
 
-A tracker with an official image takes only images signed with the release key
-([Signed images](signing.md)): an image built by hand reaches it only with its signature,
-otherwise it's installed over USB.
+A tracker with an official image takes only images signed with the release key for its
+variant and that version ([Signed images](signing.md)): an image built by hand reaches it only
+with its signature (`firmware/sign.sh`), otherwise it's installed over USB. Every tracker
+installs only versions newer than its own.
 
 ### How it works
 
 On connection the tracker gets the offer (authenticated with its key; on the official images
-also signed by the release pipeline, checked before the download), downloads the image in 1 KB
+also signed by the release pipeline for that variant and version, checked before the download;
+refused if the version isn't newer, state *refused*), downloads the image in 1 KB
 blocks, checks the SHA-256, writes it to the free slot and restarts. The new firmware becomes
 final only at the first ACK of the server: if it can't connect the bootloader goes back to the
 previous version (state *not applied*). The download lasts at most `OTA_MAX_SEC` (15 minutes)

@@ -28,7 +28,8 @@ const STATUS_NAMES: Record<number, string> = {
 	[FW_STATUS.BAD_HASH]: "bad_hash",
 	[FW_STATUS.WRITE_FAILED]: "write_failed",
 	[FW_STATUS.TOO_BIG]: "too_big",
-	[FW_STATUS.TIMEOUT]: "timeout"
+	[FW_STATUS.TIMEOUT]: "timeout",
+	[FW_STATUS.REFUSED]: "refused"
 };
 
 export class FirmwareError extends Error {
@@ -107,8 +108,10 @@ export class Firmware {
 
 	/**
 	 * New image: an ESP32 application binary, version and variant as reported by the HELLO.
-	 * signature: ECDSA P-256 (DER) of the SHA-256 of the image, made by the release pipeline;
-	 * checked by the trackers that have the public key, here only its shape.
+	 * signature: ECDSA P-256 (DER) of the manifest of variant, version and SHA-256 of the image
+	 * (firmware/sign.sh), made by the release pipeline; checked by the trackers that have the
+	 * public key, here only its shape. Signed for another variant or version, the tracker
+	 * refuses it (status refused).
 	 */
 	async upload (data: Buffer, version: string, variant: string, notes = "", releaseUrl = "",
 		signature: Buffer | null = null): Promise<{ id: number; sha256: string }> {

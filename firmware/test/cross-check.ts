@@ -6,7 +6,11 @@
  */
 import assert from "node:assert";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { DeviceSecrets } from "../../backend/src/crypto/device.ts";
 import * as protocol from "../../backend/src/protocol/protocol.ts";
 import type { Point } from "../../backend/src/protocol/protocol.ts";
@@ -23,11 +27,22 @@ const command = protocol.encodeCommand(key, 1763625750, 1763625750, [
 
 const sha256 = crypto.createHash("sha256").update("image").digest();
 const offer = protocol.encodeFirmwareOffer(key, 1763625760, 1763625760, { size: 1234567, sha256, version: "2.3.0" });
-// Signature of the release pipeline (openssl dgst -sha256 -sign): ECDSA P-256 of the SHA-256, DER
+// Signature of the release pipeline: firmware/sign.sh (openssl), ECDSA P-256 of the manifest with
+// variant, version and SHA-256 of the image, DER; the firmware rebuilds the manifest by itself
 const signing = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
-const signature = crypto.sign("sha256", Buffer.from("image"), signing.privateKey);
 const publicKey = signing.publicKey.export({ type: "spki", format: "der" });
-const signedOffer = protocol.encodeFirmwareOffer(key, 1763625761, 1763625761, { size: 1234567, sha256, version: "2.3.0", signature });
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), "cross-check-"));
+let signature: Buffer;
+try {
+	fs.writeFileSync(path.join(folder, "image.bin"), "image");
+	fs.writeFileSync(path.join(folder, "key.pem"), signing.privateKey.export({ type: "sec1", format: "pem" }));
+	execFileSync("sh", [fileURLToPath(new URL("../sign.sh", import.meta.url)), path.join(folder, "image.bin"), "lilygo-sim", "2.4.0",
+		path.join(folder, "key.pem"), path.join(folder, "image.sig")]);
+	signature = fs.readFileSync(path.join(folder, "image.sig"));
+} finally {
+	fs.rmSync(folder, { recursive: true, force: true });
+}
+const signedOffer = protocol.encodeFirmwareOffer(key, 1763625761, 1763625761, { size: 1234567, sha256, version: "2.4.0", signature });
 
 const output = execFileSync(process.argv[2]!, [key.toString("hex"), ack.toString("hex"), command.toString("hex"), offer.toString("hex"),
 	signedOffer.toString("hex"), publicKey.toString("hex"), telemetryAck.toString("hex")]).toString();
@@ -100,7 +115,8 @@ assert.deepStrictEqual(protocol.decodeCommandResult(protocol.decryptFrame(result
 // Firmware update: offer decoded by the firmware, plain frames decoded by the backend
 assert.deepStrictEqual(line("offer"), ["offer", "1763625760", "1234567", "2.3.0", sha256.toString("hex")]);
 assert.deepStrictEqual(line("offer-as-command"), ["offer-as-command", "fail"]);
-assert.deepStrictEqual(line("signed-offer"), ["signed-offer", "1763625761", "1234567", "2.3.0", "ok", "fail"]);
+// Valid only for its variant, version and image; newer than 2.3.0, not than 2.4.0
+assert.deepStrictEqual(line("signed-offer"), ["signed-offer", "1763625761", "1234567", "2.4.0", "ok", "fail", "fail", "fail", "newer", "old"]);
 assert.deepStrictEqual(line("offer-types"), ["offer-types", "fail", "fail"]);
 const request = Buffer.from(line("fw-request")[1]!, "hex");
 assert.strictEqual(protocol.plainType(request), protocol.TYPE.FW_REQUEST);
@@ -108,6 +124,7 @@ assert.deepStrictEqual(protocol.decodeFirmwareRequest(request), { offset: 70000,
 const fwResult = Buffer.from(line("fw-result")[1]!, "hex");
 assert.strictEqual(protocol.plainType(fwResult), protocol.TYPE.FW_RESULT);
 assert.strictEqual(protocol.decodeFirmwareResult(fwResult), protocol.FW_STATUS.BAD_HASH);
+assert.strictEqual(protocol.decodeFirmwareResult(Buffer.from(line("fw-refused")[1]!, "hex")), protocol.FW_STATUS.REFUSED);
 
 // UPDATE_CHECK: no payload
 const check = protocol.parseFrame(Buffer.from(line("update-check")[1]!, "hex"));

@@ -9,15 +9,26 @@ tutti i tracker. Con la firma serve anche la chiave privata, che sta solo nell'a
 
 ## Come funziona
 
-1. `.github/workflows/release.yml` compila `firmware-<variante>.bin`, ne firma lo SHA-256 con
-   ECDSA P-256 (`openssl dgst -sha256 -sign`) e allega alla release anche
-   `firmware-<variante>.bin.sig` (firma DER, ~70 byte).
+1. `.github/workflows/release.yml` compila `firmware-<variante>.bin` e con `firmware/sign.sh`
+   firma con ECDSA P-256 il suo **manifesto**: variante, versione e SHA-256 dell'immagine,
+
+    ```text
+    car-tracking-firmware
+    lilygo-sim
+    2.4.0
+    <SHA-256 dell'immagine, 64 caratteri esadecimali>
+    ```
+
+    e allega alla release anche `firmware-<variante>.bin.sig` (firma DER, ~70 byte).
 2. Il backend legge immagine e firma dalla release e offre l'aggiornamento con due frame: il
    solito `FW_OFFER` e `FW_OFFER_SIGNED`, la stessa offerta con la firma (vedi il
    [protocollo](../reference/protocol.md#aggiornamenti-del-firmware)).
 3. Le immagini ufficiali contengono la chiave pubblica (`firmware/release/signing_key.h`,
-   `FIRMWARE_SIGNING_KEY`): accettano solo `FW_OFFER_SIGNED` e verificano la firma **prima** di
-   scaricare; dopo il download controllano come sempre lo SHA-256 dell'immagine ricevuta.
+   `FIRMWARE_SIGNING_KEY`): accettano solo `FW_OFFER_SIGNED`, ricostruiscono il manifesto con
+   la **propria** variante e la versione dell'offerta e verificano la firma **prima** di
+   scaricare; poi accettano solo una versione **più nuova** di quella installata (vedi
+   [sotto](#niente-ritorno-a-versioni-vecchie)). Dopo il download controllano come sempre lo
+   SHA-256 dell'immagine ricevuta.
 4. I firmware senza la chiave (versioni precedenti, build personali) ignorano
    `FW_OFFER_SIGNED` e usano `FW_OFFER`: la prima immagine firmata arriva loro come prima, da
    lì in poi accettano solo immagini firmate.
@@ -29,6 +40,31 @@ qualche centinaio di byte (la verifica ECDSA di mbedtls è già nel firmware per
     Aggiornare il backend **prima** di pubblicare la prima release con la chiave: un server
     che non conosce `FW_OFFER_SIGNED` manda solo l'offerta senza firma, che i tracker con la
     chiave ignorano.
+
+## Niente ritorno a versioni vecchie
+
+La firma vale solo per la variante e la versione con cui è stata fatta, e il tracker installa
+solo versioni più nuove della sua (confronto numerico: 2.10 viene dopo 2.9). Così chi avesse il
+server o il suo database non può far installare né una vecchia release ufficiale, firmata ma
+con difetti noti, né l'immagine firmata di un'altra scheda, che renderebbe il tracker
+inservibile. Un'offerta rifiutata (firma non valida per quella variante e versione, o versione
+non più nuova) chiude l'aggiornamento: il tracker risponde `FW_RESULT` *rifiutato* e l'app lo
+mostra nelle *Impostazioni* del tracker. Le build personali senza la chiave applicano la stessa
+regola delle versioni.
+
+**Tornare apposta a un codice precedente** (per esempio dopo una release difettosa): si pubblica
+una **nuova release con un numero più alto** che contiene il codice buono (es. il ripristino dei
+commit della 2.5.0 pubblicato come 2.5.1). La pipeline la firma come sempre e i tracker la
+installano come un normale aggiornamento, anche quelli rimasti alla versione difettosa: serve
+la chiave delle release, quindi resta fuori dalla portata di chi ha solo il server. In
+alternativa c'è l'installazione via USB, che non passa da questi controlli.
+
+Perché non l'anti-rollback dell'ESP32 (`secure_version` nell'immagine e contatore negli eFuse):
+richiede Secure Boot e un bootloader compilato con `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` (il
+core Arduino ne usa uno precompilato senza), brucia eFuse in modo irreversibile (al più 32
+aumenti del contatore su ESP32) e bloccherebbe anche il ripristino via USB di un'immagine
+precedente. Il controllo nel firmware protegge la sola strada di un attacco dal server, gli
+aggiornamenti a distanza; chi ha accesso fisico al tracker può comunque riprogrammarlo via USB.
 
 ## Creare la chiave (una volta)
 
@@ -63,14 +99,16 @@ uscire con una chiave che nessuno sa firmare.
 ## Immagini compilate a mano
 
 Un tracker con un'immagine ufficiale accetta un'immagine caricata a mano
-([OTA a mano](index.md#a-mano-senza-github)) solo con la firma della stessa chiave:
+([OTA a mano](index.md#a-mano-senza-github)) solo con la firma della stessa chiave, fatta per
+la variante e la versione compilate nell'immagine (`FIRMWARE_VARIANT`, `FIRMWARE_VERSION`, più
+nuova di quella dei tracker):
 
 ```sh
-openssl dgst -sha256 -sign firmware-signing.pem -out firmware.ino.bin.sig build/firmware.ino.bin
+sh firmware/sign.sh build/firmware.ino.bin lilygo-sim 2.4.1 firmware-signing.pem firmware.ino.bin.sig
 ```
 
-e la firma caricata sul server insieme all'immagine (opzione `--signature` di
-`scripts/firmware.ts`). In alternativa: installazione via USB.
+e la firma caricata sul server insieme all'immagine, con la stessa versione e variante
+(opzione `--signature` di `scripts/firmware.ts`). In alternativa: installazione via USB.
 
 ## Cambiare la chiave
 

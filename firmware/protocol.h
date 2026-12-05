@@ -22,7 +22,11 @@ enum FrameType : uint8_t {
 // Firmware update: data of a FW_CHUNK and largest window of a FW_REQUEST
 const size_t FW_CHUNK_SIZE = 1024;
 const size_t FW_MAX_WINDOW = 32 * 1024;
-enum FirmwareStatus : uint8_t { FW_INSTALLED = 0, FW_BAD_HASH = 1, FW_WRITE_FAILED = 2, FW_TOO_BIG = 3, FW_TIMEOUT = 4 };
+// FW_REFUSED: offer not taken (signature not valid for this variant and version, or a version
+// not newer than the installed one)
+enum FirmwareStatus : uint8_t {
+  FW_INSTALLED = 0, FW_BAD_HASH = 1, FW_WRITE_FAILED = 2, FW_TOO_BIG = 3, FW_TIMEOUT = 4, FW_REFUSED = 5
+};
 
 // Commands of the server, parameters in seconds relative to the frame timestamp
 enum CommandId : uint8_t { CMD_LIVE = 1, CMD_ANTITHEFT = 2, CMD_LOCATE = 3 };
@@ -143,8 +147,8 @@ bool parseFirmwareOffer(const uint8_t *frame, size_t length, const uint8_t key[K
 // A DER ECDSA P-256 signature is at most 72 bytes
 const size_t MAX_SIGNATURE_SIZE = 72;
 
-// Authenticates a FW_OFFER_SIGNED: the offer, then the signature of its SHA-256 made by the
-// release pipeline (checked by the caller, signature.h), copied in signature
+// Authenticates a FW_OFFER_SIGNED: the offer, then the signature of the release pipeline over
+// variant, version and SHA-256 (checked by the caller, signature.h), copied in signature
 bool parseSignedFirmwareOffer(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], FirmwareOffer &out,
                               uint8_t signature[MAX_SIGNATURE_SIZE], size_t *signatureLength);
 
