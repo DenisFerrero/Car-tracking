@@ -167,16 +167,41 @@ export class Sessions {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Authentication of every /api route according to config.auth. Cookie sessions must come
- * from the platform origin on the state changing requests (CSRF): the browsers always send
- * Origin on POST / PUT / PATCH / DELETE.
+ * True when the route found by the router is one of the API: `pattern` is the path the route
+ * was registered with (request.routeOptions.url, undefined without a route). Never decide on
+ * request.url: the router decodes the path before matching (`/%61pi/admin/users` reaches
+ * /api/admin/users), a check on the raw address would be skipped.
+ */
+export function isApiRoute (pattern: string | undefined): pattern is string {
+	return pattern?.startsWith("/api/") ?? false;
+}
+
+export function isAdminRoute (pattern: string | undefined): boolean {
+	return pattern?.startsWith("/api/admin/") ?? false;
+}
+
+/**
+ * Authentication of every /api route according to config.auth, and the administrator role on
+ * every /api/admin route: both decided on the route found by the router, never on the address
+ * of the request. Cookie sessions must come from the platform origin on the state changing
+ * requests (CSRF): the browsers always send Origin on POST / PUT / PATCH / DELETE.
  */
 export function registerAuth (app: FastifyInstance, sessions: Sessions, config: Config): void {
 	app.decorateRequest("auth", null);
 
+	// Second line for the administration: every route registered under /api/admin, in any file,
+	// gets the check of the role in its own hooks and can't be public
+	app.addHook("onRoute", (route) => {
+		if (!isAdminRoute(route.url)) return;
+		if (route.config?.auth === "none") throw new Error(`Administration route ${route.url} can't be public`);
+		route.onRequest = [route.onRequest ?? [], async (request: FastifyRequest) => requireAdmin(request)].flat();
+	});
+
 	app.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
-		// Web app files and the tracker endpoint have no session
-		if (!request.url.startsWith("/api/")) return;
+		// Web app files, the tracker endpoint, the health check and the paths without a route
+		// (answered 404, nothing behind them) have no session
+		const route = request.routeOptions.url;
+		if (!isApiRoute(route)) return;
 		const required = request.routeOptions.config.auth ?? "full";
 		const viaCookie = Sessions.tokenOf(request)?.viaCookie ?? false;
 		if (viaCookie && !SAFE_METHODS.has(request.method)) {
@@ -187,6 +212,7 @@ export function registerAuth (app: FastifyInstance, sessions: Sessions, config: 
 		request.auth = await sessions.resolve(request, reply);
 		if (required === "none") return;
 		if (!request.auth) throw unauthorized();
+		if (isAdminRoute(route)) requireAdmin(request);
 	});
 }
 

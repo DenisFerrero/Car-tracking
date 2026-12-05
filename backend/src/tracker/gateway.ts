@@ -27,23 +27,36 @@ import { Throttle } from "../services/throttle.ts";
 //   connection silent for idleMs is closed
 // - per client address: at most 30 connections a minute and 10 failed HELLO in 10
 //   minutes, then a ban (checked before any work, no cost for floods)
+// - every frame received on an authenticated connection is saved, also when the connection
+//   ends before its turn: the firmware drops the frames it has sent from its spool and closes
+//   right after the last batch (engine off). Only what is sent to the tracker needs the
+//   connection open.
 
 // Points outside this window are rejected (clock errors, replays of old frames)
 const MAX_FUTURE_MS = 10 * 60e3;
 const MAX_CLIENTS = 1000;
-// Frames received and not yet processed: a tracker sends a few at a time
-const MAX_QUEUED = 32;
+// Frames received and not yet processed. Above PAUSE_* the socket is not read any more (TCP
+// backpressure: the tracker waits, nothing is lost) until the queue drains; a client that goes
+// on anyway (a chunk already read can hold dozens of frames) is closed at maxQueued frames or
+// MAX_QUEUED_BYTES, the frames queued until then are still processed.
+const PAUSE_FRAMES = 32;
+const PAUSE_BYTES = 32 * 1024;
+const MAX_QUEUED_BYTES = 256 * 1024;
 // Authenticated frames of the tracker after the ACK
 const SEALED_UPLINK = new Set<number>([TYPE.TELEMETRY, TYPE.COMMAND_RESULT, TYPE.UPDATE_CHECK]);
 
-export interface GatewayTimeouts {
+export interface GatewayOptions {
 	/** Time for the first frame (HELLO) after the WebSocket handshake */
 	helloMs: number;
 	/** Connection closed without frames or pings for this long (> keepalive of the firmware) */
 	idleMs: number;
+	/** At shutdown, longest wait for the frames already received (then the database closes) */
+	drainMs: number;
+	/** Frames queued at most (see PAUSE_FRAMES) */
+	maxQueued: number;
 }
 
-const DEFAULT_TIMEOUTS: GatewayTimeouts = { helloMs: 10e3, idleMs: 3 * 60e3 };
+const DEFAULT_OPTIONS: GatewayOptions = { helloMs: 10e3, idleMs: 3 * 60e3, drainMs: 5e3, maxQueued: 1024 };
 
 interface Session {
 	socket: WebSocket;
@@ -54,6 +67,11 @@ interface Session {
 	ready: boolean;
 	queue: Promise<void>;
 	queued: number;
+	queuedBytes: number;
+	/** Closed by the server: no new frames are queued */
+	rejected: boolean;
+	/** Protocol violation: the frames still queued are dropped too */
+	discard: boolean;
 	timer: NodeJS.Timeout;
 }
 
@@ -68,17 +86,23 @@ export function validPoint (point: Point, now: number, retentionDays: number): b
 export class Gateway implements Downlink {
 	readonly #ctx: Context;
 	readonly #cells: Cells;
-	readonly #timeouts: GatewayTimeouts;
+	readonly #options: GatewayOptions;
 	readonly #sockets = new Set<Session>();
 	readonly #trackers = new Map<string, Session>();
+	/** Sessions with frames still to process, also after the end of their connection */
+	readonly #busy = new Set<Session>();
+	/** Shutting down: new connections refused */
+	#closing = false;
+	/** Shutdown went past drainMs: the frames left are not processed (the database closes) */
+	#stopped = false;
 	readonly #connections = new Throttle(30, 60e3, 10 * 60e3);
 	readonly #failures = new Throttle(10, 10 * 60e3, 30 * 60e3);
 	readonly #sweeper: NodeJS.Timeout;
 
-	constructor (ctx: Context, cells: Cells, timeouts: Partial<GatewayTimeouts> = {}) {
+	constructor (ctx: Context, cells: Cells, options: Partial<GatewayOptions> = {}) {
 		this.#ctx = ctx;
 		this.#cells = cells;
-		this.#timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
+		this.#options = { ...DEFAULT_OPTIONS, ...options };
 		this.#sweeper = setInterval(() => {
 			this.#connections.sweep();
 			this.#failures.sweep();
@@ -86,31 +110,47 @@ export class Gateway implements Downlink {
 	}
 
 	handleWebSocket (socket: WebSocket, ip: string): void {
+		if (this.#closing) {
+			socket.close(1001, "shutting down");
+			return;
+		}
 		if (this.#failures.isBanned(ip) || !this.#connections.hit(ip) || this.#sockets.size >= MAX_CLIENTS) {
 			socket.close(1008, "rejected");
 			return;
 		}
 		const session: Session = {
-			socket, ip, imei: null, deviceId: null, ready: false, queue: Promise.resolve(), queued: 0,
-			timer: setTimeout(() => this.#fail(session, "No HELLO"), this.#timeouts.helloMs)
+			socket, ip, imei: null, deviceId: null, ready: false, queue: Promise.resolve(), queued: 0, queuedBytes: 0,
+			rejected: false, discard: false,
+			timer: setTimeout(() => this.#fail(session, "No HELLO"), this.#options.helloMs)
 		};
 		this.#sockets.add(session);
 
 		socket.on("ping", () => this.#alive(session));
 		socket.on("message", (data, isBinary) => {
-			if (!isBinary || session.queued >= MAX_QUEUED) {
+			if (session.rejected) return;
+			const payload = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as Buffer);
+			if (!isBinary || session.queued >= this.#options.maxQueued || session.queuedBytes + payload.length > MAX_QUEUED_BYTES) {
+				// Ends the connection: the frames received so far are still processed
+				session.rejected = true;
 				socket.close(1003, "unsupported");
 				return;
 			}
-			const payload = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as Buffer);
 			session.queued += 1;
+			session.queuedBytes += payload.length;
+			this.#busy.add(session);
+			this.#flow(session);
 			session.queue = session.queue
 				.then(() => this.#handle(session, payload))
 				.catch(error => {
 					if (error instanceof ProtocolError) this.#ctx.log.info({ err: error, imei: session.imei }, "Frame rejected");
 					else this.#ctx.log.error({ err: error, imei: session.imei, component: "tracker" }, "Frame failed");
 				})
-				.finally(() => { session.queued -= 1; });
+				.finally(() => {
+					session.queued -= 1;
+					session.queuedBytes -= payload.length;
+					if (session.queued === 0) this.#busy.delete(session);
+					this.#flow(session);
+				});
 		});
 		socket.on("close", () => {
 			clearTimeout(session.timer);
@@ -123,24 +163,39 @@ export class Gateway implements Downlink {
 	#fail (session: Session, reason: string): void {
 		this.#failures.hit(session.ip);
 		this.#ctx.log.warn({ ip: session.ip, reason, component: "tracker" }, "Tracker authentication failed");
+		session.rejected = true;
 		session.socket.close(4001, "unauthorized");
 	}
 
+	/** The connection can carry frames to the tracker (it may be closing while its queue drains) */
+	#open (session: Session): boolean {
+		return session.socket.readyState === session.socket.OPEN;
+	}
+
+	/** Backpressure: the socket is read again once the queue drains */
+	#flow (session: Session): void {
+		const full = session.queued >= PAUSE_FRAMES || session.queuedBytes >= PAUSE_BYTES;
+		if (full && !session.socket.isPaused) session.socket.pause();
+		else if (!full && session.socket.isPaused) session.socket.resume();
+	}
+
 	#alive (session: Session): void {
-		if (!session.imei) return;
+		// A closed connection needs no timer (frames of its queue are still processed)
+		if (!session.imei || !this.#open(session)) return;
 		clearTimeout(session.timer);
-		session.timer = setTimeout(() => session.socket.terminate(), this.#timeouts.idleMs);
+		session.timer = setTimeout(() => session.socket.terminate(), this.#options.idleMs);
 	}
 
 	send (imei: string, payload: Buffer): boolean {
 		const session = this.#trackers.get(imei);
-		if (!session?.ready) return false;
+		if (!session?.ready || !this.#open(session)) return false;
 		session.socket.send(payload, { binary: true });
 		return true;
 	}
 
 	isReady (imei: string): boolean {
-		return this.#trackers.get(imei)?.ready ?? false;
+		const session = this.#trackers.get(imei);
+		return session !== undefined && session.ready && this.#open(session);
 	}
 
 	isConnected (imei: string): boolean {
@@ -157,8 +212,11 @@ export class Gateway implements Downlink {
 	}
 
 	async #handle (session: Session, payload: Buffer): Promise<void> {
-		if (session.socket.readyState !== session.socket.OPEN) return;
+		if (session.discard || this.#stopped) return;
 		if (!session.imei) {
+			// Never authenticated: after the end of the connection there is nobody to answer,
+			// a HELLO is pointless and the other frames can't be trusted
+			if (!this.#open(session)) return;
 			await this.#authenticate(session, payload);
 			return;
 		}
@@ -166,13 +224,19 @@ export class Gateway implements Downlink {
 		if (payload.length > MAX_FRAME_SIZE) throw new ProtocolError("Frame too big");
 		const plain = plainType(payload);
 		if (plain !== null && session.deviceId) {
-			await (plain === TYPE.FW_REQUEST ? this.#onFirmwareRequest(session, session.deviceId, payload)
-				: this.#ctx.firmware.result(session.deviceId, decodeFirmwareResult(payload)));
+			// A window of the update is useless once the connection is gone, a result is not
+			if (plain === TYPE.FW_REQUEST) {
+				if (this.#open(session)) await this.#onFirmwareRequest(session, session.deviceId, payload);
+			} else {
+				await this.#ctx.firmware.result(session.deviceId, decodeFirmwareResult(payload));
+			}
 			return;
 		}
 
 		const frame = parseFrame(payload);
 		if (!SEALED_UPLINK.has(frame.type)) {
+			session.rejected = true;
+			session.discard = true;
 			session.socket.close(1008, "unexpected frame");
 			throw new ProtocolError(`Unexpected frame type ${frame.type}`);
 		}
@@ -246,7 +310,7 @@ export class Gateway implements Downlink {
 		await this.#traffic(device.id, TYPE.HELLO, true, bytes);
 
 		const ack = await this.#ctx.commands.buildAck(device.id, imei);
-		if (session.socket.readyState !== session.socket.OPEN) return;
+		if (!this.#open(session)) return;
 		session.socket.send(ack, { binary: true });
 		await this.#traffic(device.id, TYPE.ACK, false, ack.length);
 		log.info({ deviceId: device.id, imei, firmware: info.firmware }, "Tracker connected");
@@ -271,7 +335,7 @@ export class Gateway implements Downlink {
 		const traffic: { time: Date; device_id: number; frame_type: number; uplink: boolean; bytes: number }[] =
 			[{ time: new Date(), device_id: deviceId, frame_type: TYPE.FW_REQUEST, uplink: true, bytes: payload.length }];
 		for (let start = offset; start < offset + length; start += FW_CHUNK_SIZE) {
-			if (session.socket.readyState !== session.socket.OPEN) return;
+			if (!this.#open(session)) return;
 			const chunk = encodeFirmwareChunk(start, image.subarray(start, Math.min(start + FW_CHUNK_SIZE, offset + length)));
 			session.socket.send(chunk, { binary: true });
 			traffic.push({ time: new Date(), device_id: deviceId, frame_type: TYPE.FW_CHUNK, uplink: false, bytes: chunk.length });
@@ -333,12 +397,32 @@ export class Gateway implements Downlink {
 		await promptParking(this.#ctx, deviceId, rows.filter(row => fresh.has(row.time.getTime())));
 	}
 
+	/**
+	 * Shutdown, before the database closes: the trackers are asked to come back later, the
+	 * frames already received are saved (at most drainMs), then the connections end
+	 */
 	async close (): Promise<void> {
 		clearInterval(this.#sweeper);
+		this.#closing = true;
 		for (const session of this.#sockets) {
 			clearTimeout(session.timer);
-			session.socket.terminate();
+			// Frames the tracker sent before it sees the close are still queued and saved
+			session.socket.close(1001, "shutting down");
 		}
-		await Promise.allSettled([...this.#sockets].map(session => session.queue));
+		const deadline = Date.now() + this.#options.drainMs;
+		while (this.#busy.size > 0 && Date.now() < deadline) {
+			let timer: NodeJS.Timeout | undefined;
+			await Promise.race([
+				Promise.allSettled([...this.#busy].map(session => session.queue)),
+				new Promise(resolve => timer = setTimeout(resolve, deadline - Date.now()))
+			]);
+			clearTimeout(timer);
+		}
+		if (this.#busy.size > 0) {
+			this.#stopped = true;
+			const frames = [...this.#busy].reduce((sum, session) => sum + session.queued, 0);
+			this.#ctx.log.warn({ frames, component: "tracker" }, "Tracker frames not saved at shutdown");
+		}
+		for (const session of this.#sockets) session.socket.terminate();
 	}
 }

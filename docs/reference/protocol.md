@@ -27,7 +27,10 @@ comincia con l'HELLO (entro 10 s), il server risponde con l'ACK e poi manda i co
 attesa; seguono telemetria, esiti dei comandi e la richiesta giornaliera di aggiornamento
 (`UPDATE_CHECK`, senza payload). Keepalive con i ping WebSocket
 (`KEEP_ALIVE_SEC`, 60 s quando il server tace); il server chiude le connessioni silenziose da 3
-minuti.
+minuti. Il tracker può chiudere (1000) subito dopo l'ultimo frame: il server salva comunque tutti
+i frame già ricevuti. All'arresto il server chiude con 1001 e salva quelli ricevuti fino ad
+allora; quando la coda è piena smette di leggere (contropressione TCP) invece di perdere
+frame.
 
 ## Campi facoltativi
 

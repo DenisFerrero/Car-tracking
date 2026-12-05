@@ -21,7 +21,12 @@
   authenticated with the key of its IMEI, otherwise the connection is closed and the attempt
   counted. Then only TELEMETRY, COMMAND_RESULT and UPDATE_CHECK with the id of the
   authenticated device are accepted (any other frame closes the connection); frames of at most
-  1 KB, bounded queue, a single connection per tracker (the new one replaces the old one).
+  1 KB, bounded queue with backpressure (past 32 frames or 32 KB waiting the server stops
+  reading until the queue drains), a single connection per tracker (the new one replaces the
+  old one). The frames received on an authenticated connection are saved even when the
+  connection closes before their turn (the tracker closes right after the last batch with the
+  engine off; at shutdown the server waits for them up to 5 s); after the close no HELLO is
+  processed and nothing is sent to the tracker.
 - **Web and app**: login with [Authelia](../server/access.md) (OpenID Connect, code with PKCE,
   confidential client, id_token checked for signature, `iss`, `aud`, `nonce`), password and
   mandatory second factor (passkey or TOTP) managed by Authelia and lldap; groups read at
@@ -31,7 +36,10 @@
   (only the hash in the database): `HttpOnly`/`Secure`/`SameSite=Strict` cookies with an Origin
   check in the browser, bearer token in the app. Strict CSP, HSTS. Every API checks access to
   the single device (404 for other people's) and realtime reaches only the users of the
-  device.
+  device. Session, administrator role (every route under `/api/admin`, whatever file declares
+  it) and rate limits are decided on the route found by the router, never on the raw address
+  of the request: the router decodes the path, so `/%61pi/admin/...` reaches the route of
+  `/api/admin/...` with all its checks.
 - **Sensitive actions**: pausing the antitheft, removing a vehicle or its tracker, shares,
   public links and deleting the account need a login at Authelia of the last 15 minutes
   (`step_up_required`): the app has the user log in again, with the second factor. A stolen

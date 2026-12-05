@@ -108,6 +108,9 @@ services:
       - db
       - edge
     restart: unless-stopped
+    # On stop the backend saves the frames already received from the trackers (up to 5 s) and
+    # then closes the database (up to 5 s): more than the 10 s Docker waits by default
+    stop_grace_period: 20s
     labels:
       # Updated by the Watchtower of homelab-edge
       - com.centurylinklabs.watchtower.enable=true

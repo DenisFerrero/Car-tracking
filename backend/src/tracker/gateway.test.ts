@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { after, before, describe, test } from "node:test";
+import { WebSocket } from "ws";
 import { compressTree } from "../../scripts/compress-web.ts";
+import { connect } from "../db.ts";
+import type { Sql } from "../db.ts";
 import { COMMAND, EVENT, RESULT, STATUS, encodeCommandResult, encodeHello } from "../protocol/protocol.ts";
-import { Harness, SKIP, Tracker, point, sleep, waitFor } from "../test/harness.ts";
+import { DATABASE_URL, Harness, SKIP, Tracker, point, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
 
 const IMEI = "860000000000037";
@@ -35,6 +39,20 @@ async function mockServer (handler: (request: Recorded) => { status: number; bod
 	await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
 	const { port } = server.address() as { port: number };
 	return { url: `http://127.0.0.1:${port}`, requests, close: () => new Promise(resolve => server.close(resolve)) };
+}
+
+/** Request with the path sent as written (fetch normalizes it) */
+function rawRequest (base: string, method: string, target: string, token?: string): Promise<{ status: number; body: string }> {
+	const { hostname, port } = new URL(base);
+	return new Promise((resolve, reject) => {
+		const request = http.request({ hostname, port, method, path: target, headers: token ? { authorization: `Bearer ${token}` } : {} }, response => {
+			let body = "";
+			response.on("data", chunk => { body += chunk; });
+			response.on("end", () => resolve({ status: response.statusCode!, body }));
+		});
+		request.on("error", reject);
+		request.end();
+	});
 }
 
 describe("trackers, analysis, web app", { skip: SKIP }, () => {
@@ -293,6 +311,60 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 		assert.match(deepLink.body, /Car Tracking/);
 	});
 
+	test("encoded paths reach neither the API without a session nor the administration without the role", async () => {
+		const admin = await h.onboard("root@example.com", "Root", true);
+		// The router decodes the path before matching: the session and the role follow the
+		// route it finds, whatever the spelling; the others have no route (404)
+		const spellings = ["/%61pi/admin/users", "/api/%61dmin/users", "/%61%70%69/%61%64%6d%69%6e/users", "/%61pi/%41dmin/users",
+			"/API/admin/users", "/Api/Admin/users", "/api/ADMIN/users", "//api/admin/users", "/api//admin/users", "/api/./admin/users",
+			"/./api/admin/users", "/api/admin/./users", "/api/x/../admin/users", "/%2561pi/admin/users", "/api%2Fadmin/users",
+			"/api/admin%2Fusers", "/%2Fapi/admin/users", "/api/admin/users/", "/api/admin/users?x=1", "/api/admin/users;x"];
+		for (const target of spellings) {
+			for (const method of ["GET", "HEAD"]) {
+				const anonymous = await rawRequest(h.base, method, target);
+				assert.ok([401, 403, 404].includes(anonymous.status), `${method} ${target} without session: ${anonymous.status} ${anonymous.body}`);
+				const member = await rawRequest(h.base, method, target, user.token);
+				assert.ok([403, 404].includes(member.status), `${method} ${target} without the role: ${member.status} ${member.body}`);
+			}
+		}
+		assert.equal((await rawRequest(h.base, "GET", "/%61pi/admin/users")).status, 401);
+		assert.equal((await rawRequest(h.base, "GET", "/api/%61dmin/users", user.token)).status, 403);
+		assert.equal((await rawRequest(h.base, "HEAD", "/api/%61dmin/users", user.token)).status, 403);
+		assert.equal((await rawRequest(h.base, "GET", "/%61pi/%61dmin/users", admin.token)).status, 200);
+		// The administration declared elsewhere (firmware, releases) and the rest of the API
+		assert.equal((await rawRequest(h.base, "GET", "/api/%61dmin/firmware", user.token)).status, 403);
+		assert.equal((await rawRequest(h.base, "POST", "/api/%61dmin/releases/check", user.token)).status, 403);
+		assert.equal((await rawRequest(h.base, "DELETE", `/%61pi/admin/users/${admin.id}`)).status, 401);
+		assert.equal((await rawRequest(h.base, "GET", "/%61pi/devices")).status, 401);
+		assert.equal((await rawRequest(h.base, "GET", "/%61pi/account")).status, 401);
+		// A path of the API without a route: a JSON 404, not the web app
+		for (const target of ["/API/devices", "/%61pi/nothing", "/%2561pi/devices"]) {
+			const missing = await rawRequest(h.base, "GET", target);
+			assert.equal(missing.status, 404, target);
+			assert.match(missing.body, /not_found/, target);
+		}
+		// Realtime channel: no session, no socket
+		for (const target of ["/%61pi/live", "/api/%6Cive"]) {
+			const socket = new WebSocket(h.base.replace("http", "ws") + target);
+			await assert.rejects(new Promise((resolve, reject) => {
+				socket.once("open", resolve);
+				socket.once("error", reject);
+			}), /401/, target);
+		}
+		// A refused upgrade (401, 429) also closes the connection on the server side
+		for (const target of ["/api/live", "/%61pi/live"]) {
+			const { hostname, port } = new URL(h.base);
+			const socket = net.connect(Number(port), hostname);
+			let answer = "";
+			socket.on("data", chunk => { answer += chunk; });
+			const ended = new Promise(resolve => socket.once("close", resolve));
+			socket.write([`GET ${target} HTTP/1.1`, "Host: localhost", "Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13",
+				"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "", ""].join("\r\n"));
+			await Promise.race([ended, sleep(2000).then(() => { throw new Error(`${target}: connection left open`); })]);
+			assert.match(answer, /^HTTP\/1\.1 401/, target);
+		}
+	});
+
 	test("rate limits per client address", async () => {
 		const strict = await Harness.start({ RATE_LIMIT: "5", AUTH_RATE_LIMIT: "2", WEB_ROOT: web }, false);
 		try {
@@ -305,6 +377,12 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 			let last = 0;
 			for (let i = 0; i < 6; i++) last = (await strict.api("GET", "/api/devices", { token: "random-token-random-token" })).status;
 			assert.equal(last, 429);
+			// Any spelling of the API counts, with a route or without; the web app files still don't
+			for (const [method, target] of [["GET", "/%61pi/devices"], ["GET", "/api/%61dmin/users"], ["GET", "/%61pi/config"], ["GET", "/API/devices"],
+				["GET", "//api/devices"], ["POST", "/API/devices"], ["POST", "/nothing"], ["GET", "/%61pi/tiles/1/2/3"]] as const) {
+				assert.equal((await rawRequest(strict.base, method, target)).status, 429, `${method} ${target}`);
+			}
+			assert.equal((await strict.api("GET", "/main.dart.js")).status, 200);
 		} finally {
 			await strict.close();
 		}
@@ -319,5 +397,134 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 		// Banned (5 failures in the first test): even the right key is refused at once
 		const tracker = await Tracker.connect(h, IMEI);
 		await waitFor(() => tracker.closed === 1008);
+	});
+});
+
+describe("frames received before the end of the connection", { skip: SKIP }, () => {
+	let h: Harness;
+	let db: Sql;
+	let deviceId: number;
+	/** The last test closes the server */
+	let stopped = false;
+
+	before(async () => {
+		h = await Harness.start({}, true, { drainMs: 3000 });
+		db = connect(DATABASE_URL!);
+		const user = await h.onboard("late@example.com", "Late");
+		deviceId = await h.claim(user, IMEI);
+	});
+	after(async () => {
+		if (!stopped) await h?.close();
+		await db?.end();
+	});
+
+	/**
+	 * Holds the inserts into traffic, the first write of every frame: the next frames wait in
+	 * the queue of the gateway until the returned function releases them
+	 */
+	async function holdFrames (): Promise<() => Promise<void>> {
+		const sql = connect(DATABASE_URL!);
+		let release!: () => void;
+		const released = new Promise<void>(resolve => { release = resolve; });
+		let locked!: () => void;
+		const holding = new Promise<void>(resolve => { locked = resolve; });
+		const done = sql.begin(async tx => {
+			await tx`LOCK TABLE traffic IN ACCESS EXCLUSIVE MODE`;
+			locked();
+			await released;
+		}).finally(() => sql.end());
+		await holding;
+		return async () => {
+			release();
+			await done;
+		};
+	}
+
+	const saved = async (from: number) =>
+		(await db<{ n: number }[]>`
+			SELECT count(*)::int AS n FROM positions WHERE device_id = ${deviceId} AND time >= ${new Date(from)} AND time < ${new Date(from + 600e3)}`)[0]!.n;
+
+	/** Frames of 5 points 10 s apart, starting `hoursAgo` hours ago */
+	function drive (tracker: Tracker, hoursAgo: number, frames: number): number {
+		// Whole seconds, like the times of the protocol
+		const start = Math.floor(Date.now() / 1000 - hoursAgo * 3600) * 1000;
+		for (let f = 0; f < frames; f++) {
+			tracker.send(Array.from({ length: 5 }, (_, i) => point(new Date(start + (f * 5 + i) * 10e3), 45.46 + f * 0.001, 9.19 + i * 0.001)));
+		}
+		return start;
+	}
+
+	test("engine off: the last batch is saved although the tracker closes right after it", async () => {
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		const release = await holdFrames();
+		const start = drive(tracker, 2, 6);
+		// Like the firmware: the spool is empty, a normal close 100 ms later
+		await sleep(100);
+		tracker.socket.close(1000);
+		await waitFor(() => tracker.closed === 1000).finally(release);
+		await waitFor(async () => (await saved(start)) === 30);
+		await sleep(200);
+		assert.equal(await saved(start), 30);
+	});
+
+	test("closed for a text message or a flood: the frames queued until then are saved", async () => {
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		let release = await holdFrames();
+		const start = drive(tracker, 3, 4);
+		tracker.raw("text");
+		await waitFor(() => tracker.closed === 1003).finally(release);
+		await waitFor(async () => (await saved(start)) === 20);
+
+		// A client ignoring the backpressure: closed at the limit, what came before is saved
+		// (here a limit below the pause, as when one read holds more frames than the limit)
+		const strict = await Harness.start({}, false, { maxQueued: 8 });
+		const flood = await Tracker.connect(strict, IMEI);
+		await flood.hello();
+		release = await holdFrames();
+		const floodStart = drive(flood, 4, 3);
+		const garbage = Buffer.from("garbage");
+		for (let i = 0; i < 20; i++) flood.raw(garbage);
+		try {
+			await waitFor(() => flood.closed === 1003).finally(release);
+			await waitFor(async () => (await saved(floodStart)) === 15);
+		} finally {
+			await strict.close();
+		}
+	});
+
+	test("shutdown: the queued frames are saved before the database closes, within drainMs", async () => {
+		// Past drainMs only the frame in progress is saved, the rest is dropped and logged
+		const quick = await Harness.start({}, false, { drainMs: 200 });
+		try {
+			const tracker = await Tracker.connect(quick, IMEI);
+			await tracker.hello();
+			const release = await holdFrames();
+			const start = drive(tracker, 6, 5);
+			await sleep(200);
+			await quick.server.gateway.close();
+			await release();
+			await sleep(300);
+			assert.equal(await saved(start), 5);
+		} finally {
+			await quick.close();
+		}
+
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		const release = await holdFrames();
+		const start = drive(tracker, 5, 5);
+		await sleep(200);
+		stopped = true;
+		const closing = h.close();
+		await waitFor(() => tracker.closed === 1001);
+		// New trackers are sent away meanwhile
+		const late = await Tracker.connect(h, IMEI);
+		await waitFor(() => late.closed === 1001);
+		await sleep(100);
+		await release();
+		await closing;
+		assert.equal(await saved(start), 25);
 	});
 });
