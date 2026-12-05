@@ -93,7 +93,9 @@
   Docker API can read) ([Secrets](../server/install.md#secrets)). The backend runs as a non-root
   user, without Linux capabilities, without privileges to gain and with a read-only file system.
 - **Privacy towards third parties**: the map tiles go through the cache of the server (the
-  provider doesn't see the addresses of the users nor the areas they look at) and the position
+  provider doesn't see the addresses of the users nor the areas they look at; the missing ones
+  are downloaded only for a session or a valid public link, with a cap a minute for the whole
+  server) and the position
   from the cells is looked up in a copy of OpenCelliD on the server; only the cells it doesn't
   know go, if configured, to an external API ([Maps](../server/install.md#maps),
   [Position from the cell](../server/opencellid.md)).

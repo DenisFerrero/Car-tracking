@@ -62,6 +62,9 @@ services:
       # Tiles cached by the backend (volume "tiles"); empty = the app asks MAP_TILE_URL directly
       MAP_TILE_CACHE_DIR: ${MAP_TILE_CACHE_DIR-/cache/tiles}
       MAP_TILE_CACHE_MB: ${MAP_TILE_CACHE_MB:-2048}
+      # Tiles a minute per client address, and downloaded from MAP_TILE_URL by the whole server
+      MAP_TILE_RATE_LIMIT: ${MAP_TILE_RATE_LIMIT:-600}
+      MAP_TILE_DOWNLOAD_LIMIT: ${MAP_TILE_DOWNLOAD_LIMIT:-300}
       # Position from the cell without GNSS fix: OpenCelliD downloaded here (token in
       # ./secrets/opencellid_token, empty = off), then the API for the missing cells
       OPENCELLID_TOKEN_FILE: /run/secrets/opencellid_token

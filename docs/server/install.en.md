@@ -26,7 +26,7 @@ are files, see [Secrets](#secrets).
 | `GITHUB_REPO` | Firmware and app versions from the releases of the repository (`owner/name`); if the repository is renamed only this variable changes. Optional token in `secrets/github_token` |
 | `FUEL_PRICES_URL` | Weekly average fuel prices of the Italian ministry (MASE); empty to disable |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Map tiles (OpenStreetMap by default, see below) |
-| `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT` | [Cache of the tiles](#maps) on the server (by default in the volume `tiles`, 2048 MB, 600 tiles a minute per address); empty `MAP_TILE_CACHE_DIR` to turn it off |
+| `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache of the tiles](#maps) on the server (by default in the volume `tiles`, 2048 MB, 600 tiles a minute per address, 300 downloaded a minute from the provider by the whole server); empty `MAP_TILE_CACHE_DIR` to turn it off |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Position estimated from the cell](opencellid.md) without a GNSS fix: countries of OpenCelliD always downloaded (default `222`, Italy), days the countries where the trackers have been are kept (90) and an API for the missing cells, e.g. `https://api.beacondb.net/v1/geolocate` |
 | `BACKEND_IMAGE` | Release image instead of a local build (see [Updates](updates.md)) |
 
@@ -46,8 +46,13 @@ contact the provider (which doesn't see the addresses and positions of the users
 OpenStreetMap servers, meant for light use
 ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)), get one request per
 tile instead of one per user. Above `MAP_TILE_CACHE_MB` the tiles that expire first are
-deleted. Tiles need no login (the pages of the [public links](../app/features.md) use them
-too), with a limit of `MAP_TILE_RATE_LIMIT` a minute per address. With many users set a
+deleted. The tiles already in the cache go to anyone; the missing ones are downloaded from the
+provider only for a logged user or for the page of a [public link](../app/features.md) still
+valid (its token goes with the request): a scanner without login can't make the server download
+the whole map, which the OpenStreetMap policy forbids and which would get the server banned for
+all the users. Limits: `MAP_TILE_RATE_LIMIT` tiles a minute per address and
+`MAP_TILE_DOWNLOAD_LIMIT` downloaded a minute from the provider by the whole server (above it,
+only the cached ones; going over ends up in the [platform log](logs.md)). With many users set a
 compatible provider or your own tile server in `MAP_TILE_URL`; with an empty
 `MAP_TILE_CACHE_DIR` the app asks `MAP_TILE_URL` directly.
 

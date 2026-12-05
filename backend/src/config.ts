@@ -98,6 +98,9 @@ const schema = z.object({
 	MAP_TILE_CACHE_MB: z.coerce.number().int().min(10).default(2048),
 	// Tiles per minute and client address (also without login: pages of the public links)
 	MAP_TILE_RATE_LIMIT: z.coerce.number().int().positive().default(600),
+	// Tiles downloaded from MAP_TILE_URL per minute by the whole server (cache misses of the
+	// users and of the public links); above, the cached ones only
+	MAP_TILE_DOWNLOAD_LIMIT: z.coerce.number().int().positive().default(300),
 
 	// Optional geolocation of the serving cells, when a point has no GNSS fix:
 	//  - OpenCelliD (CC BY-SA 4.0): the cells of the countries OPENCELLID_MCC (mobile country

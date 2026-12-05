@@ -21,10 +21,11 @@ class BaseMap extends ConsumerWidget {
     this.fit,
     this.onTap,
     this.onReady,
+    this.linkToken,
   });
 
-  /// Tiles from the network; the tests replace them
-  static TileProvider Function() tileProvider = NetworkTileProvider.new;
+  /// Tiles from the network with these headers; the tests replace them
+  static TileProvider Function(Map<String, String> headers) tileProvider = (headers) => NetworkTileProvider(headers: headers);
 
   final List<Widget> layers;
   final MapController? controller;
@@ -38,9 +39,19 @@ class BaseMap extends ConsumerWidget {
   /// The controller can move the camera from now on
   final VoidCallback? onReady;
 
+  /// Page of a public link, without an account: the token lets the cache of the server
+  /// download the missing tiles
+  final String? linkToken;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(sessionProvider).config;
+    final api = ref.read(apiProvider);
+    final template = config?.mapTileUrl ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    // The cache of the server downloads the missing tiles only for a session (bearer token
+    // of the app, cookie of the browser) or a public link; the session never goes elsewhere
+    final own = api.hasServer && template.startsWith('${api.baseUrl}/');
+    final link = linkToken;
     final points = fit ?? const <LatLng>[];
     final filter = Theme.of(context).brightness == Brightness.dark ? darkMapFilter : lightMapFilter;
     return FlutterMap(
@@ -57,9 +68,10 @@ class BaseMap extends ConsumerWidget {
       ),
       children: [
         TileLayer(
-          urlTemplate: config?.mapTileUrl ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          urlTemplate: own && link != null ? '$template?link=$link' : template,
           userAgentPackageName: 'com.cartracking.app',
-          tileProvider: tileProvider(),
+          // A map the layer can complete (User-Agent)
+          tileProvider: tileProvider({if (own) ...api.authHeaders}),
           maxNativeZoom: 19,
           tileBuilder: (context, tile, _) => ColorFiltered(colorFilter: filter, child: tile),
         ),
