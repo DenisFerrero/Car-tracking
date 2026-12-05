@@ -26,7 +26,9 @@ import { Throttle } from "../services/throttle.ts";
 //   last frame handled, one confirmation for several frames (see #acknowledge). A TELEMETRY
 //   frame that can't be saved (database error, authentication) stops the confirmations and
 //   closes the connection: the tracker keeps the points not confirmed and sends them again on
-//   the next one (a point sent twice hits the primary key and is confirmed again)
+//   the next one (a point sent twice hits the primary key and is confirmed again). What
+//   follows the write (alarms, areas, parking) can't stop the confirmation: its failures are
+//   logged one by one
 // - firmware updates (src/services/firmware.ts): the offer after the commands, then the
 //   plain FW_REQUEST / FW_RESULT of the tracker, answered with FW_CHUNK
 // - the tracker keeps the connection alive with WebSocket pings (answered by ws), a
@@ -484,8 +486,11 @@ export class Gateway implements Downlink {
 		const [state] = await sql<{ offline_notified: boolean }[]>`
 			UPDATE devices SET last_seen_at = now(), offline_notified = false
 			WHERE id = ${deviceId} RETURNING (SELECT offline_notified FROM devices WHERE id = ${deviceId}) AS offline_notified`;
-		if (state?.offline_notified) await notifier.notifyDevice(deviceId, "online", new Date());
 
+		// From here on the points are saved: a failure is logged and the frame is confirmed
+		// anyway (sent again, its points would hit the primary key). Each step on its own: a
+		// notification that fails doesn't stop the alarms of the next points
+		if (state?.offline_notified) await this.#afterSave(deviceId, () => notifier.notifyDevice(deviceId, "online", new Date()));
 		for (const row of rows) {
 			if (!fresh.has(row.time.getTime())) continue;
 			hub.toDevice(deviceId, { type: "position", deviceId, position: row }, { type: "position", deviceId, position: viewerPosition(row) });
@@ -493,11 +498,23 @@ export class Gateway implements Downlink {
 			if (row.cell_id !== null && row.stale) this.#cells.resolve({ mcc: row.mcc!, mnc: row.mnc!, area: row.cell_area!, id: row.cell_id });
 			else if (row.cell_id !== null) this.#cells.seen(row.mcc!);
 			for (const kind of kindsOfEvents(row.events)) {
-				await notifier.notifyDevice(deviceId, kind, row.time, { lat: row.lat, lon: row.lon });
+				await this.#afterSave(deviceId, () => notifier.notifyDevice(deviceId, kind, row.time, { lat: row.lat, lon: row.lon }));
 			}
 		}
-		await this.#ctx.geofences.evaluate(deviceId, rows.filter(row => fresh.has(row.time.getTime())));
-		await promptParking(this.#ctx, deviceId, rows.filter(row => fresh.has(row.time.getTime())));
+		// Every point of the frame, not only the new ones: the areas go on from the last point
+		// they checked (checked_at), so a frame sent again after a failure is evaluated, and the
+		// points already seen are skipped. The proposal of a parking is sent once anyway
+		await this.#afterSave(deviceId, () => this.#ctx.geofences.evaluate(deviceId, rows));
+		await this.#afterSave(deviceId, () => promptParking(this.#ctx, deviceId, rows));
+	}
+
+	/** Work after the points are saved: a failure goes to the log, the frame stays confirmed */
+	async #afterSave (deviceId: number, work: () => Promise<unknown>): Promise<void> {
+		try {
+			await work();
+		} catch (error) {
+			this.#ctx.log.error({ err: error, deviceId, component: "tracker" }, "Work after the telemetry failed");
+		}
 	}
 
 	/**

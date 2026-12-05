@@ -55,7 +55,10 @@ tentativo fallito.
   parcheggio, al più 30 s, poi chiude; quello che resta senza conferma va nella flash.
 - **Errori**: se il server non riesce a salvare un frame (database, autenticazione) non manda
   altre conferme su quella connessione e la chiude (1011): il tracker si ricollega e rimanda i
-  punti.
+  punti. Quello che viene dopo la scrittura (notifiche degli allarmi, aree, proposta di
+  parcheggio) non blocca la conferma: un errore finisce nel log e non ferma gli allarmi dei
+  punti successivi. Le aree ripartono dall'ultimo punto che hanno controllato, quindi anche un
+  frame mandato di nuovo (già salvato) viene valutato.
 
 ## Campi facoltativi
 

@@ -54,7 +54,10 @@ a failed attempt.
   position, at most 30 s, then closes; what is left without a confirmation goes to flash.
 - **Errors**: if the server can't save a frame (database, authentication) it sends no more
   confirmations on that connection and closes it (1011): the tracker connects again and sends
-  the points again.
+  the points again. What follows the write (alarm notifications, areas, parking proposal)
+  doesn't block the confirmation: an error goes to the log and doesn't stop the alarms of the
+  next points. The areas go on from the last point they checked, so a frame sent again
+  (already saved) is evaluated too.
 
 ## Optional fields
 

@@ -193,13 +193,18 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 
 		let accepted = 0;
 		for (const target of targets) {
-			const added = rows.filter(row => row.device_id === target && fresh.has(`${target}/${row.time.getTime()}`))
-				.sort((a, b) => a.time.getTime() - b.time.getTime());
+			const own = rows.filter(row => row.device_id === target).sort((a, b) => a.time.getTime() - b.time.getTime());
+			const added = own.filter(row => fresh.has(`${target}/${row.time.getTime()}`));
 			for (const row of added) {
 				ctx.hub.toDevice(target, { type: "position", deviceId: target, position: row }, { type: "position", deviceId: target, position: viewerPosition(row) });
 			}
-			await ctx.geofences.evaluate(target, added.filter(row => row.accuracy <= AREA_ACCURACY));
 			accepted += added.length;
+		}
+		// Every fix of the batch, not only the new ones: the areas go on from the last point they
+		// checked, so a batch sent again after an error here (500, the app tries again) is
+		// evaluated, and the fixes already seen are skipped
+		for (const target of targets) {
+			await ctx.geofences.evaluate(target, rows.filter(row => row.device_id === target && row.accuracy <= AREA_ACCURACY));
 		}
 		return result(accepted);
 	});

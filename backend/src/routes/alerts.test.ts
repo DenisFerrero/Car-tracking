@@ -231,4 +231,46 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		annaLive.close();
 		brunoLive.close();
 	});
+
+	test("areas: a batch sent again after an error is evaluated, an area that fails doesn't stop the others", async () => {
+		const device = `/api/devices/${phoneId}`;
+		// Newer than the points of the tests before (a few seconds ahead, within the tolerance)
+		await h.api("POST", path, { token: upload, body: { positions: [fix(-10, FAR)] } });
+		const areas = await Promise.all(["Uno", "Due"].map(name =>
+			h.api("POST", `${device}/geofences`, { token: bruno.token, body: { name, ...HOME, radius: 300 } })));
+		assert.ok(areas.every(area => area.status === 200 && area.body.inside === false));
+		const entered = async () => (await h.sql<{ area: string }[]>`
+			SELECT data->>'area' AS area FROM notifications WHERE user_id = ${bruno.id} AND kind = 'geofence_enter' AND data->>'area' IN ('Uno', 'Due')`)
+			.map(row => row.area);
+		const batch = { positions: [fix(-20, HOME)] };
+
+		// The areas fail before saving their side of the border: 500, the fix is saved anyway
+		const geofences = h.server.ctx.geofences as unknown as Record<string, unknown>;
+		geofences.evaluate = () => Promise.reject(new Error("connection refused"));
+		try {
+			assert.equal((await h.api("POST", path, { token: upload, body: batch })).status, 500);
+		} finally {
+			delete geofences.evaluate;
+		}
+		assert.deepEqual(await entered(), []);
+
+		// The app sends the batch again: nothing new is saved, the areas are evaluated. The
+		// notification of the first area fails: the second one is notified all the same
+		const notifier = h.server.ctx.notifier as unknown as Record<string, unknown>;
+		const notifyArea = h.server.ctx.notifier.notifyArea.bind(h.server.ctx.notifier);
+		let calls = 0;
+		notifier.notifyArea = (...args: Parameters<typeof notifyArea>) => ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyArea(...args);
+		try {
+			assert.equal((await h.api("POST", path, { token: upload, body: batch })).status, 500);
+		} finally {
+			delete notifier.notifyArea;
+		}
+		assert.equal(calls, 2);
+		assert.equal((await entered()).length, 1);
+
+		// Once more: both areas already checked that point, nothing twice
+		assert.deepEqual((await h.api("POST", path, { token: upload, body: batch })).body, { accepted: 0 });
+		assert.equal((await entered()).length, 1);
+		for (const area of areas) await h.api("DELETE", `/api/geofences/${area.body.id}`, { token: bruno.token });
+	});
 });

@@ -141,7 +141,12 @@ export class Geofences {
 		return { inside: isInside(area, last, null), checkedAt: last.time };
 	}
 
-	/** Checks the new points of a device (any order) against the areas of its users */
+	/**
+	 * Checks the points of a device (any order) against the areas of its users. Each area goes
+	 * on from the last point it checked: points already seen are skipped, so the same points
+	 * can be given again (a batch sent again after a failure). An area that fails doesn't stop
+	 * the others; the first error is thrown at the end.
+	 */
 	async evaluate (deviceId: number, points: AreaPoint[]): Promise<void> {
 		const fixes = points
 			.filter((point): point is AreaPoint & { lat: number; lon: number } => !point.stale && point.lat !== null && point.lon !== null)
@@ -156,29 +161,39 @@ export class Geofences {
 				AND (du.expires_at IS NULL OR du.expires_at > now())
 			WHERE g.device_id = ${deviceId}`;
 
+		const errors: unknown[] = [];
 		for (const area of areas) {
-			let inside = area.inside;
-			let checkedAt = area.checked_at;
-			const crossings: { kind: "geofence_enter" | "geofence_exit"; point: AreaPoint }[] = [];
-			for (const point of fixes) {
-				if (checkedAt && point.time.getTime() <= checkedAt.getTime()) continue;
-				const next = isInside(area, point, inside);
-				if (inside !== null && next !== inside) crossings.push({ kind: next ? "geofence_enter" : "geofence_exit", point });
-				inside = next;
-				checkedAt = point.time;
+			try {
+				await this.#evaluateArea(deviceId, area, fixes);
+			} catch (error) {
+				errors.push(error);
 			}
-			if (checkedAt === area.checked_at) continue;
+		}
+		if (errors.length > 0) throw errors[0];
+	}
 
-			// Conditional update: concurrent batches of the same device don't notify twice
-			const updated = await this.#sql`
-				UPDATE geofences SET inside = ${inside}, checked_at = ${checkedAt}
-				WHERE id = ${area.id} AND checked_at IS NOT DISTINCT FROM ${area.checked_at}`;
-			if (updated.count !== 1) continue;
-			for (const { kind, point } of crossings) {
-				if (kind === "geofence_enter" ? !area.notify_enter : !area.notify_exit) continue;
-				if (!inSchedule(area.schedule, point.time, this.#timeZone)) continue;
-				await this.#notifier.notifyArea(area.user_id, deviceId, kind, area.name, point.time, { lat: point.lat, lon: point.lon });
-			}
+	async #evaluateArea (deviceId: number, area: AreaRow, fixes: (AreaPoint & { lat: number; lon: number })[]): Promise<void> {
+		let inside = area.inside;
+		let checkedAt = area.checked_at;
+		const crossings: { kind: "geofence_enter" | "geofence_exit"; point: AreaPoint }[] = [];
+		for (const point of fixes) {
+			if (checkedAt && point.time.getTime() <= checkedAt.getTime()) continue;
+			const next = isInside(area, point, inside);
+			if (inside !== null && next !== inside) crossings.push({ kind: next ? "geofence_enter" : "geofence_exit", point });
+			inside = next;
+			checkedAt = point.time;
+		}
+		if (checkedAt === area.checked_at) return;
+
+		// Conditional update: concurrent batches of the same device don't notify twice
+		const updated = await this.#sql`
+			UPDATE geofences SET inside = ${inside}, checked_at = ${checkedAt}
+			WHERE id = ${area.id} AND checked_at IS NOT DISTINCT FROM ${area.checked_at}`;
+		if (updated.count !== 1) return;
+		for (const { kind, point } of crossings) {
+			if (kind === "geofence_enter" ? !area.notify_enter : !area.notify_exit) continue;
+			if (!inSchedule(area.schedule, point.time, this.#timeZone)) continue;
+			await this.#notifier.notifyArea(area.user_id, deviceId, kind, area.name, point.time, { lat: point.lat, lon: point.lon });
 		}
 	}
 }
