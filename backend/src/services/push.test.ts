@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import http from "node:http";
 import { after, before, describe, test } from "node:test";
+import { hashToken } from "../auth/secrets.ts";
 import { LOCALES, notificationText } from "../i18n.ts";
 import type { NotificationData, NotificationKind } from "../i18n.ts";
 import { Harness, SKIP, waitFor } from "../test/harness.ts";
@@ -246,6 +247,36 @@ describe("push notifications", { skip: SKIP }, () => {
 		await h.api("PUT", "/api/account/push", { token: anna.token, body: phone });
 		assert.equal((await h.api("DELETE", "/api/account/push", { token: anna.token })).status, 200);
 		assert.equal((await h.api("GET", "/api/account", { token: anna.token })).body.push, false);
+	});
+
+	test("nothing to the devices of a session no longer valid", async () => {
+		const b = browser();
+		const token = await h.session(anna.id);
+		const subscription = {
+			kind: "web", endpoint: `${base}/push/ended`, p256dh: b.p256dh.toString("base64url"), auth: b.auth.toString("base64url"), locale: "it"
+		};
+		assert.equal((await h.api("PUT", "/api/account/push", { token, body: subscription })).status, 200);
+		const sent = () => requests.filter(r => r.url === "/push/ended").length;
+		const notification = { id: 1, deviceId: null, kind: "monthly_summary" as const, data: { device: "", time: "", month: "2026-11", distanceKm: 1, trips: 1, cost: null } };
+		await h.server.ctx.push.send(anna.id, notification);
+		assert.equal(sent(), 1);
+
+		// Expired session: the target stays until the cleanup, silent
+		await h.sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = ${hashToken(token)}`;
+		await h.server.ctx.push.send(anna.id, notification);
+		assert.equal(sent(), 1);
+		await h.sql`UPDATE sessions SET expires_at = now() + interval '1 hour' WHERE token_hash = ${hashToken(token)}`;
+		// No login at the provider for OIDC_REAUTH_DAYS (out of the group), or blocked
+		await h.sql`UPDATE users SET identity_checked_at = now() - interval '31 days' WHERE id = ${anna.id}`;
+		await h.server.ctx.push.send(anna.id, notification);
+		assert.equal(sent(), 1);
+		await h.sql`UPDATE users SET identity_checked_at = now(), disabled = true WHERE id = ${anna.id}`;
+		await h.server.ctx.push.send(anna.id, notification);
+		assert.equal(sent(), 1);
+		await h.sql`UPDATE users SET disabled = false WHERE id = ${anna.id}`;
+		await h.server.ctx.push.send(anna.id, notification);
+		assert.equal(sent(), 2);
+		await h.api("POST", "/api/auth/logout", { token });
 	});
 
 	test("without Firebase: only the browsers", async () => {

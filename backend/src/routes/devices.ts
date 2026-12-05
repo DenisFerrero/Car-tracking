@@ -308,6 +308,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const { id, userId } = parse(shareParams, request.params);
 		const body = parse(z.strictObject({ expiresAt: shareEnd }), request.body);
 		await requireDevice(sql, request.auth!.user, id, "owner");
+		// Like a new share: a temporary one could become permanent
+		requireRecentLogin(request);
 		const updated = await sql`
 			UPDATE device_users SET expires_at = ${body.expiresAt}
 			WHERE device_id = ${id} AND user_id = ${userId} AND role = 'viewer'`;
@@ -400,6 +402,11 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const { id } = parse(idParams, request.params);
 		const body = parse(z.strictObject({ kinds: z.array(z.enum(KINDS)).max(KINDS.length) }), request.body);
 		await requireTracker(sql, request.auth!.user, id);
+		// Turning an alarm off silences the antitheft: a recent login, as for a pause
+		const [current] = await sql<{ kinds: string[] }[]>`
+			SELECT kinds FROM notification_settings WHERE user_id = ${request.auth!.user.id} AND device_id = ${id}`;
+		const kept = new Set<string>(body.kinds);
+		if ((current?.kinds ?? KINDS).some(kind => !kept.has(kind))) requireRecentLogin(request);
 		await sql`
 			INSERT INTO notification_settings (user_id, device_id, kinds) VALUES (${request.auth!.user.id}, ${id}, ${[...new Set(body.kinds)]})
 			ON CONFLICT (user_id, device_id) DO UPDATE SET kinds = excluded.kinds`;

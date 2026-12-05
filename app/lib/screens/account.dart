@@ -29,9 +29,14 @@ class AccountScreen extends ConsumerWidget {
     final account = ref.watch(_accountProvider);
     final api = ref.read(apiProvider);
 
-    Future<void> guard(Future<void> Function() action, [String? done]) async {
+    /// [sensitive]: a recent login first when the server asks for it (withRecentLogin)
+    Future<void> guard(Future<void> Function() action, [String? done, bool sensitive = false]) async {
       try {
-        await action();
+        if (sensitive) {
+          if (!await withRecentLogin(context, ref, action)) return;
+        } else {
+          await action();
+        }
         ref.invalidate(_accountProvider);
         if (context.mounted && done != null) showMessage(context, done);
       } on ApiException catch (error) {
@@ -147,14 +152,15 @@ class AccountScreen extends ConsumerWidget {
                     : IconButton(
                         icon: const Icon(Icons.close),
                         tooltip: l.disconnect,
-                        onPressed: () => guard(() => api.delete('/api/account/sessions/${s['id']}')),
+                        // Closing sessions needs a recent login (a stolen one would close the owner's)
+                        onPressed: () => guard(() => api.delete('/api/account/sessions/${s['id']}'), null, true),
                       ),
               ),
             if (sessions.length > 1)
               ListTile(
                 leading: const Icon(Icons.logout),
                 title: Text(l.disconnectOthers),
-                onTap: () => guard(() => api.post('/api/account/sessions/revoke-others'), l.sessionsClosed),
+                onTap: () => guard(() => api.post('/api/account/sessions/revoke-others'), l.sessionsClosed, true),
               ),
             _header(context, l.app),
             if (!api.web)

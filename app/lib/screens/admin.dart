@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/providers.dart';
+import '../core/recent_login.dart';
 
 final _usersProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>(
   (ref) async => (await ref.watch(apiProvider).get('/api/admin/users') as List).cast<Map<String, dynamic>>(),
@@ -32,9 +33,10 @@ class AdminScreen extends ConsumerWidget {
     final api = ref.read(apiProvider);
     final me = ref.watch(sessionProvider).user;
 
+    /// Deletions need a recent login: asked again when the server wants it (withRecentLogin)
     Future<void> guard(Future<void> Function() action) async {
       try {
-        await action();
+        if (!await withRecentLogin(context, ref, action)) return;
         ref.invalidate(_usersProvider);
         ref.invalidate(_firmwareProvider);
       } on ApiException catch (error) {
@@ -77,17 +79,18 @@ class AdminScreen extends ConsumerWidget {
                 trailing: user['id'] == me?.id
                     ? null
                     : PopupMenuButton<String>(
-                        onSelected: (action) => guard(() async {
+                        onSelected: (action) async {
                           final id = user['id'];
-                          switch (action) {
-                            case 'disable':
-                              await api.patch('/api/admin/users/$id', {'disabled': user['disabled'] != true});
-                            case 'delete':
-                              if (await _confirm(context, l.deleteUserTitle(user['name'] as String))) {
+                          if (action == 'delete' && !await _confirm(context, l.deleteUserTitle(user['name'] as String))) return;
+                          await guard(() async {
+                            switch (action) {
+                              case 'disable':
+                                await api.patch('/api/admin/users/$id', {'disabled': user['disabled'] != true});
+                              case 'delete':
                                 await api.delete('/api/admin/users/$id');
-                              }
-                          }
-                        }),
+                            }
+                          });
+                        },
                         itemBuilder: (context) => [
                           PopupMenuItem(value: 'disable', child: Text(user['disabled'] == true ? l.unblockUser : l.blockUser)),
                           PopupMenuItem(value: 'delete', child: Text(l.delete)),

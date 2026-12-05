@@ -159,8 +159,11 @@ gestione utenti, che può anche toglierlo dal gruppo.
 ## Accesso recente e nuovi accessi
 
 Le operazioni delicate chiedono un accesso degli ultimi 15 minuti: pausa dell'antifurto,
-rimozione di un tracker, telefono o veicolo, nuova condivisione, nuovo link temporaneo,
-eliminazione dell'account. Con un accesso più vecchio l'app chiede di accedere di nuovo ad
+allarmi spenti, rimozione di un tracker, telefono o veicolo, condivisione nuova o con una
+scadenza cambiata, nuovo link temporaneo, chiusura di altre sessioni, eliminazione dell'account
+(e, per gli amministratori, di un utente o di un firmware). Conta l'ultima volta che hai
+inserito password e secondo fattore in Authelia: un accesso in cui Authelia ti ha riconosciuto
+senza chiedere nulla non basta. Con un accesso più vecchio l'app chiede di accedere di nuovo ad
 Authelia: sull'app Android, al ritorno, l'operazione riprende da sola; sul web la pagina
 passa per Authelia e al ritorno l'operazione va ripetuta.
 

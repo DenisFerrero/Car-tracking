@@ -78,33 +78,80 @@ interface SessionRow {
 	identity_checked_at: Date | null;
 }
 
+/** What else ends with a session: its realtime connections (services/hub.ts) */
+export interface SessionListener {
+	sessionsEnded (tokenHashes: Buffer[]): void;
+}
+
+/**
+ * Condition of a valid session on `s` (sessions) and `u` (users), as in Sessions.resolve: not
+ * expired, account not blocked, last login at the provider within OIDC_REAUTH_DAYS. For what
+ * runs without a request: realtime connections, push notifications.
+ */
+export function validSession (sql: Sql, reauthDays: number) {
+	return sql`(s.expires_at > now() AND NOT u.disabled AND u.identity_checked_at > now() - make_interval(days => ${reauthDays}))`;
+}
+
+/** The sessions still valid among the given ones, as hex of their hash */
+export async function validSessions (sql: Sql, tokenHashes: Buffer[], reauthDays: number): Promise<Set<string>> {
+	if (tokenHashes.length === 0) return new Set();
+	const rows = await sql<{ id: string }[]>`
+		SELECT encode(s.token_hash, 'hex') AS id FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash IN (SELECT decode(id, 'hex') FROM unnest(${tokenHashes.map(hash => hash.toString("hex"))}::text[]) id)
+			AND ${validSession(sql, reauthDays)}`;
+	return new Set(rows.map(row => row.id));
+}
+
 export class Sessions {
 	readonly #sql: Sql;
 	readonly #config: Config;
+	readonly #listener: SessionListener | null;
 
-	constructor (sql: Sql, config: Config) {
+	constructor (sql: Sql, config: Config, listener: SessionListener | null = null) {
 		this.#sql = sql;
 		this.#config = config;
+		this.#listener = listener;
 	}
 
-	async create (request: FastifyRequest, reply: FastifyReply, userId: number, client: Client): Promise<string> {
+	/**
+	 * New session after a login. `authenticatedAt`: when the user last authenticated at the
+	 * provider (auth_time), not when the session starts: a silent login reuses an older one
+	 */
+	async create (request: FastifyRequest, reply: FastifyReply, userId: number, client: Client, authenticatedAt: Date): Promise<string> {
 		const token = randomToken();
 		const expires = new Date(Date.now() + LIFETIME[client].idle);
 		await this.#sql`
-			INSERT INTO sessions (token_hash, user_id, client, user_agent, ip, expires_at)
-			VALUES (${hashToken(token)}, ${userId}, ${client}, ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires})`;
+			INSERT INTO sessions (token_hash, user_id, client, user_agent, ip, expires_at, authenticated_at)
+			VALUES (${hashToken(token)}, ${userId}, ${client}, ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires},
+				${authenticatedAt})`;
 		if (client === "web") this.#setCookie(reply, token, expires);
 		return token;
 	}
 
+	/** Logout: the session of the request */
 	async destroy (request: FastifyRequest, reply: FastifyReply): Promise<void> {
-		if (request.auth) await this.#sql`DELETE FROM sessions WHERE token_hash = ${request.auth.tokenHash}`;
+		if (request.auth) await this.destroyOne(request.auth.user.id, request.auth.tokenHash);
 		reply.clearCookie(COOKIE, { path: "/" });
 	}
 
+	/** One session of a user; false when there is no such session */
+	async destroyOne (userId: number, tokenHash: Buffer): Promise<boolean> {
+		const deleted = await this.#sql<{ token_hash: Buffer }[]>`
+			DELETE FROM sessions WHERE token_hash = ${tokenHash} AND user_id = ${userId} RETURNING token_hash`;
+		this.#ended(deleted);
+		return deleted.length === 1;
+	}
+
+	/** Every session of a user, but `except` */
 	async destroyAll (userId: number, except?: Buffer): Promise<void> {
-		if (except) await this.#sql`DELETE FROM sessions WHERE user_id = ${userId} AND token_hash <> ${except}`;
-		else await this.#sql`DELETE FROM sessions WHERE user_id = ${userId}`;
+		const deleted = except
+			? await this.#sql<{ token_hash: Buffer }[]>`DELETE FROM sessions WHERE user_id = ${userId} AND token_hash <> ${except} RETURNING token_hash`
+			: await this.#sql<{ token_hash: Buffer }[]>`DELETE FROM sessions WHERE user_id = ${userId} RETURNING token_hash`;
+		this.#ended(deleted);
+	}
+
+	#ended (rows: { token_hash: Buffer }[]): void {
+		if (rows.length > 0) this.#listener?.sessionsEnded(rows.map(row => row.token_hash));
 	}
 
 	#setCookie (reply: FastifyReply, token: string, expires: Date): void {

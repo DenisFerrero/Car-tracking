@@ -12,7 +12,7 @@ import { allowedEndpoint, PUSH_HOSTS } from "../services/web-push.ts";
 // Account of the logged user: profile, sessions, push notifications of this device, export
 // and deletion of the data.
 // Password, passkeys and second factor are managed at the login provider (Authelia).
-// Deleting the account needs a recent login at the provider (requireRecentLogin).
+// Deleting the account and closing sessions need a recent login at the provider (requireRecentLogin).
 
 /** Positions in the export: per device, the most recent ones */
 const EXPORT_POSITIONS = 200000;
@@ -200,14 +200,17 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 	});
 
 	// --- Sessions
+	// Closing sessions needs a recent login: a stolen session would close the one of the owner,
+	// and with it the push target of its phone (the alarms)
 	app.delete("/api/account/sessions/:id", async (request) => {
 		const { id } = parse(z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/) }), request.params);
-		const deleted = await sql`DELETE FROM sessions WHERE token_hash = ${Buffer.from(id, "hex")} AND user_id = ${request.auth!.user.id}`;
-		if (deleted.count !== 1) throw notFound();
+		requireRecentLogin(request);
+		if (!(await ctx.sessions.destroyOne(request.auth!.user.id, Buffer.from(id, "hex")))) throw notFound();
 		return { ok: true };
 	});
 
 	app.post("/api/account/sessions/revoke-others", async (request) => {
+		requireRecentLogin(request);
 		await ctx.sessions.destroyAll(request.auth!.user.id, request.auth!.tokenHash);
 		return { ok: true };
 	});

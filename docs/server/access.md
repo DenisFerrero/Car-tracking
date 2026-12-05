@@ -46,8 +46,13 @@ link a lldap e:
 
 Una sessione dura finché non si esce, al massimo `OIDC_REAUTH_DAYS` giorni (30) dall'ultimo
 accesso ad Authelia: poi l'app chiede di accedere di nuovo. **Eliminare il proprio account**
-richiede un accesso degli ultimi 15 minuti: altrimenti l'app chiede un nuovo login ad Authelia
-(con la password anche se la sessione di Authelia è aperta) e poi la conferma di nuovo.
+(come le altre [operazioni delicate](../app/features.md#accesso-recente-e-nuovi-accessi))
+richiede un'autenticazione ad Authelia degli ultimi 15 minuti, presa dall'`auth_time`
+dell'id_token: un accesso silenzioso con la sessione di Authelia ancora aperta non conta.
+Altrimenti l'app chiede un nuovo login ad Authelia (con la password anche se la sessione di
+Authelia è aperta) e poi la conferma di nuovo. Quando una sessione finisce (uscita, chiusura,
+scadenza, utente tolto dal gruppo) si chiudono anche il suo canale realtime e le sue notifiche
+push.
 
 ## Collegamento degli account
 

@@ -40,12 +40,20 @@
   route trovata dal router, mai sull'indirizzo grezzo della richiesta: il router decodifica il
   percorso, quindi `/%61pi/admin/...` arriva alla route di `/api/admin/...` con tutti i suoi
   controlli.
-- **Azioni delicate**: pausa dell'antifurto, rimozione di un veicolo o del suo tracker,
-  condivisioni, link pubblici ed eliminazione dell'account chiedono un accesso ad Authelia degli
-  ultimi 15 minuti (`step_up_required`): l'app fa ripetere l'accesso, con il secondo fattore.
-  Una sessione rubata (telefono lasciato sbloccato, token copiato) non spegne la protezione
-  dell'auto né ne dà la posizione ad altri. Sul telefono l'app può anche chiedere impronta o PIN
-  all'apertura.
+- **Azioni delicate**: pausa dell'antifurto, allarmi spenti, rimozione di un veicolo o del suo
+  tracker, condivisioni (nuove o cambiate), link pubblici, chiusura di altre sessioni ed
+  eliminazione dell'account (anche di un altro utente o di un firmware dall'amministrazione)
+  chiedono un'autenticazione ad Authelia degli ultimi 15 minuti (`step_up_required`): l'app fa
+  ripetere l'accesso, con il secondo fattore. Conta il momento dell'autenticazione vera
+  (`auth_time` dell'id_token), non quello della sessione: un accesso silenzioso, con Authelia
+  che ricorda ancora l'utente, non vale come recente. Una sessione rubata (telefono lasciato
+  sbloccato, token copiato) non spegne la protezione dell'auto, non chiude la sessione del
+  proprietario (e con lei gli allarmi sul suo telefono) né dà la posizione ad altri. Sul telefono
+  l'app può anche chiedere impronta o PIN all'apertura.
+- **Fine di una sessione**: logout, chiusura da **Account → Sessioni**, chiusura delle altre
+  sessioni e blocco chiudono subito anche il suo canale realtime; scadenza e mancato accesso
+  per `OIDC_REAUTH_DAYS` giorni (utente tolto dal gruppo in lldap) lo chiudono entro 30
+  secondi. Le notifiche push vanno solo ai dispositivi di sessioni ancora valide.
 - **Nuovo accesso**: ogni accesso mentre l'utente ha altre sessioni aperte gli manda una
   notifica (browser e sistema, web o app): un accesso che non è suo si vede subito e si chiude
   da **Account → Sessioni**.

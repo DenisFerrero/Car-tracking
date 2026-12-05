@@ -52,6 +52,8 @@ export class FakeOidcProvider {
 	userInfoSubject: string | null = null;
 	hugeResponse = false;
 	authTimeOffset = 0;
+	/** An id_token without auth_time */
+	noAuthTime = false;
 	/** Requests received by the token endpoint */
 	tokenRequests = 0;
 	#server: http.Server | null = null;
@@ -184,7 +186,7 @@ export class FakeOidcProvider {
 		const key = this.signWithUnknownKey ? await newKey() : this.#key;
 		const claims = {
 			nonce: this.tamperNonce ? "tampered" : grant.nonce,
-			auth_time: grant.authTime,
+			...(this.noAuthTime ? {} : { auth_time: grant.authTime }),
 			...(grant.user.email !== undefined && !this.groupsOnlyInUserInfo ? { email: grant.user.email, email_verified: true } : {}),
 			...(grant.user.name !== undefined ? { name: grant.user.name } : {}),
 			...(this.groupsOnlyInUserInfo ? {} : { groups: grant.user.groups })

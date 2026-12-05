@@ -40,12 +40,20 @@
   it) and rate limits are decided on the route found by the router, never on the raw address
   of the request: the router decodes the path, so `/%61pi/admin/...` reaches the route of
   `/api/admin/...` with all its checks.
-- **Sensitive actions**: pausing the antitheft, removing a vehicle or its tracker, shares,
-  public links and deleting the account need a login at Authelia of the last 15 minutes
-  (`step_up_required`): the app has the user log in again, with the second factor. A stolen
-  session (a phone left unlocked, a copied token) can't turn off the protection of the car or
-  give its position to others. On the phone the app can also ask for the fingerprint or the PIN
-  when it opens.
+- **Sensitive actions**: pausing the antitheft, turning alarms off, removing a vehicle or its
+  tracker, shares (new or changed), public links, closing other sessions and deleting the
+  account (also another user or a firmware from the administration) need an authentication at
+  Authelia of the last 15 minutes (`step_up_required`): the app has the user log in again, with
+  the second factor. What counts is the time of the real authentication (`auth_time` of the
+  id_token), not of the session: a silent login, with Authelia still remembering the user,
+  isn't recent. A stolen session (a phone left unlocked, a copied token) can't turn off the
+  protection of the car, close the session of the owner (and with it the alarms on their phone)
+  or give its position to others. On the phone the app can also ask for the fingerprint or the
+  PIN when it opens.
+- **End of a session**: logout, closing it from **Account → Sessions**, closing the other
+  sessions and blocking also close its realtime channel at once; expiry and no login for
+  `OIDC_REAUTH_DAYS` days (user removed from the group in lldap) close it within 30 seconds.
+  Push notifications go only to the devices of sessions still valid.
 - **New login**: every login while the user has other open sessions sends them a notification
   (browser and system, web or app): a login that isn't theirs shows up at once and can be ended
   from **Account → Sessions**.

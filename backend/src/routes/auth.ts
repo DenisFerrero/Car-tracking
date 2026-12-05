@@ -152,9 +152,12 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 				oidc_subject = ${identity.subject}, identity_checked_at = now()
 			WHERE id = ${user.id}`;
 		const code = randomToken();
+		// When the user really authenticated at the provider: a silent login (the provider
+		// remembered the user) keeps the time of that older authentication, never now
+		const authenticatedAt = identity.authTime === null ? null : new Date(Math.min(identity.authTime * 1000, Date.now()));
 		await sql`
 			UPDATE oidc_logins SET user_id = ${user.id}, exchange_code_hash = ${hashToken(code)},
-				exchange_expires_at = ${new Date(Date.now() + EXCHANGE_LIFETIME)}
+				exchange_expires_at = ${new Date(Date.now() + EXCHANGE_LIFETIME)}, authenticated_at = ${authenticatedAt}
 			WHERE id = ${login.id}`;
 		await logAuthEvent(ctx, "login", { userId: user.id, ...meta(request) });
 		return back(reply, login.target, login.return_path, { code });
@@ -162,10 +165,10 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 
 	app.post("/api/auth/oidc/exchange", { config: { auth: "none", ...STRICT } }, async (request, reply) => {
 		const body = parse(z.strictObject({ code: base64url(20, 100), verifier: base64url(43, 128), client }), request.body);
-		const [login] = await sql<{ user_id: number; app_challenge: string; target: string }[]>`
+		const [login] = await sql<{ user_id: number; app_challenge: string; target: string; authenticated_at: Date | null }[]>`
 			UPDATE oidc_logins SET exchanged_at = now()
 			WHERE exchange_code_hash = ${hashToken(body.code)} AND exchanged_at IS NULL AND exchange_expires_at > now()
-			RETURNING user_id, app_challenge, target`;
+			RETURNING user_id, app_challenge, target, authenticated_at`;
 		if (!login || login.target !== body.client || !sameSecret(pkceChallenge(body.verifier), login.app_challenge)) {
 			throw unauthorized("Invalid or expired login", "invalid_login");
 		}
@@ -177,8 +180,9 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 		const [others] = await sql<{ count: number }[]>`
 			SELECT count(*)::int AS count FROM sessions
 			WHERE user_id = ${login.user_id} AND expires_at > now() AND token_hash IS DISTINCT FROM ${previous}`;
-		const token = await ctx.sessions.create(request, reply, login.user_id, body.client);
-		if (previous) await sql`DELETE FROM sessions WHERE token_hash = ${previous}`;
+		// Without auth_time from the provider the sensitive actions ask for a fresh login
+		const token = await ctx.sessions.create(request, reply, login.user_id, body.client, login.authenticated_at ?? new Date(0));
+		if (previous) await ctx.sessions.destroyOne(login.user_id, previous);
 		// Someone else with the password and the second factor would show up here
 		else if (others!.count > 0) await ctx.notifier.notifyLogin(login.user_id, body.client, shortAgent(request.headers["user-agent"]));
 		// The app keeps the token, the browser has the cookie

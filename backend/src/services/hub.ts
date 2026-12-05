@@ -2,7 +2,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { WebSocket } from "ws";
 import { z } from "zod";
 import type { Sql } from "../db.ts";
-import type { AuthUser } from "../http/session.ts";
+import type { Auth, AuthUser, SessionListener } from "../http/session.ts";
 import { deviceAccess, isActive, visibleDevices } from "./access.ts";
 import type { Access } from "./access.ts";
 import type { Commands } from "./commands.ts";
@@ -15,6 +15,10 @@ import type { Commands } from "./commands.ts";
 //
 // Client -> server: { type: "watch" | "unwatch", deviceId } | { type: "ping" }
 // Server -> client: { type: "hello" | "pong" | "position" | "device" | "command" | "notification" | "registered" | "access" | "friends", ... }
+//
+// A connection lives as long as its session: closed (4001) when the session ends (logout,
+// closed from the account, other sessions closed, blocked user) and, at every ping, when it
+// expired or the last login at the provider is older than OIDC_REAUTH_DAYS.
 
 const PING_INTERVAL = 30e3;
 const LIVE_RENEW_INTERVAL = 4 * 60e3;
@@ -32,6 +36,8 @@ const clientMessage = z.discriminatedUnion("type", [
 interface Connection {
 	socket: WebSocket;
 	user: AuthUser;
+	/** Hash of the token of the session that opened it */
+	session: Buffer;
 	devices: Map<number, Access>;
 	watching: Set<number>;
 	alive: boolean;
@@ -39,19 +45,27 @@ interface Connection {
 	refilledAt: number;
 }
 
-export class Hub {
+/** The sessions still valid among the given ones (hex of the hash): http/session.ts validSessions */
+export type SessionCheck = (tokenHashes: Buffer[]) => Promise<Set<string>>;
+
+export class Hub implements SessionListener {
 	readonly #sql: Sql;
 	readonly #log: FastifyBaseLogger;
 	readonly #commands: Commands;
+	readonly #checkSessions: SessionCheck | null;
 	readonly #connections = new Set<Connection>();
 	readonly #timers: NodeJS.Timeout[] = [];
 
-	constructor (sql: Sql, log: FastifyBaseLogger, commands: Commands) {
+	constructor (sql: Sql, log: FastifyBaseLogger, commands: Commands, checkSessions: SessionCheck | null = null) {
 		this.#sql = sql;
 		this.#log = log;
 		this.#commands = commands;
+		this.#checkSessions = checkSessions;
 
-		this.#timers.push(setInterval(() => this.#ping(), PING_INTERVAL));
+		this.#timers.push(setInterval(() => {
+			this.#ping();
+			void this.checkSessions().catch(error => this.#log.warn({ err: error }, "Check of the realtime sessions failed"));
+		}, PING_INTERVAL));
 		this.#timers.push(setInterval(() => void this.renewLive(), LIVE_RENEW_INTERVAL));
 		// Commands and their results are for the owner only
 		commands.onChange((deviceId, command) => this.toDevice(deviceId, { type: "command", deviceId, command }));
@@ -61,20 +75,28 @@ export class Hub {
 		return this.#connections.size;
 	}
 
-	async attach (socket: WebSocket, user: AuthUser): Promise<void> {
+	async attach (socket: WebSocket, auth: Pick<Auth, "user" | "tokenHash">): Promise<void> {
+		const { user } = auth;
 		const own = [...this.#connections].filter(connection => connection.user.id === user.id);
 		if (own.length >= MAX_CONNECTIONS_PER_USER) {
 			socket.close(4009, "too many connections");
 			return;
 		}
+		// Counted at once: connections opened together can't pass the limit while the devices load
 		const connection: Connection = {
-			socket, user, devices: await visibleDevices(this.#sql, user.id), watching: new Set(), alive: true,
+			socket, user, session: auth.tokenHash, devices: new Map(), watching: new Set(), alive: true,
 			tokens: MESSAGE_BURST, refilledAt: Date.now()
 		};
 		this.#connections.add(connection);
+		socket.on("close", () => this.#connections.delete(connection));
+		try {
+			connection.devices = await visibleDevices(this.#sql, user.id);
+		} catch (error) {
+			this.#connections.delete(connection);
+			throw error;
+		}
 
 		socket.on("pong", () => { connection.alive = true; });
-		socket.on("close", () => this.#connections.delete(connection));
 		socket.on("message", (data, binary) => {
 			if (!this.#allow(connection)) {
 				socket.close(4008, "rate limit");
@@ -208,7 +230,34 @@ export class Hub {
 
 	/** Closes the connections of a user (logout everywhere, disabled account) */
 	disconnectUser (userId: number): void {
-		for (const connection of this.#connections) if (connection.user.id === userId) connection.socket.close(4001, "session ended");
+		for (const connection of this.#connections) if (connection.user.id === userId) this.#end(connection);
+	}
+
+	/** Sessions ended (logout, closed from the account or by the administrator): their connections */
+	sessionsEnded (tokenHashes: Buffer[]): void {
+		for (const connection of this.#connections) {
+			if (tokenHashes.some(hash => hash.equals(connection.session))) this.#end(connection);
+		}
+	}
+
+	/**
+	 * Closes the connections whose session is no longer valid: expired, account blocked, last
+	 * login at the provider older than OIDC_REAUTH_DAYS (user out of the group in lldap)
+	 */
+	async checkSessions (): Promise<void> {
+		if (!this.#checkSessions || this.#connections.size === 0) return;
+		// The connections of now: one opened during the query has just been checked
+		const checked = [...this.#connections];
+		const sessions = new Map(checked.map(connection => [connection.session.toString("hex"), connection.session]));
+		const valid = await this.#checkSessions([...sessions.values()]);
+		for (const connection of checked) {
+			if (this.#connections.has(connection) && !valid.has(connection.session.toString("hex"))) this.#end(connection);
+		}
+	}
+
+	#end (connection: Connection): void {
+		this.#connections.delete(connection);
+		connection.socket.close(4001, "session ended");
 	}
 
 	close (): void {
