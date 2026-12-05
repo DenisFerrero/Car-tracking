@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { resetDailyJobs, runJobs } from "../server.ts";
+import { updateDailyStats } from "../services/daily.ts";
 import { Harness, sleep, waitFor } from "../test/harness.ts";
 import type { Live, User } from "../test/harness.ts";
 import { MAX_DEADLINES, MAX_RATES } from "./vehicle.ts";
@@ -320,5 +321,48 @@ describe("statistics, trip log, car", { skip: !process.env.TEST_DATABASE_URL && 
 		const [car] = await h.sql<{ odometer_base: number | null; fuel_type: string | null; vehicle_model: string }[]>`
 			SELECT odometer_base, fuel_type, vehicle_model FROM devices WHERE id = ${deviceId}`;
 		assert.deepEqual([car!.odometer_base, car!.fuel_type, car!.vehicle_model], [null, null, ""]);
+	});
+
+	test("points arriving days late: their days summarized again", async () => {
+		const [car] = await h.sql<{ id: number }[]>`
+			INSERT INTO devices (kind, name, model, registered_at) VALUES ('vehicle', 'Late', 'car', now() - interval '20 days') RETURNING id`;
+		const id = car!.id;
+		await h.sql`INSERT INTO device_users (device_id, user_id, role) VALUES (${id}, ${anna.id}, 'owner')`;
+		/** 30 minutes at 33 km/h, about 16.5 km */
+		const trip = async (daysAgo: number) => {
+			const base = Date.parse(`${iso(Date.now() - daysAgo * DAY)}T08:00:00Z`);
+			await h.sql`INSERT INTO positions ${h.sql(Array.from({ length: 31 }, (_, minute) => ({
+				time: new Date(base + minute * 60e3), device_id: id, lat: 45 + minute * 0.005, lon: 9, speed: minute === 30 ? 0 : 33,
+				status: minute === 30 ? 1 : 0, stale: false, events: 0
+			})))}`;
+		};
+		const km = async (daysAgo: number) => (await h.sql<{ distance_km: number }[]>`
+			SELECT distance_km FROM daily_stats WHERE device_id = ${id} AND day = ${iso(Date.now() - daysAgo * DAY)}::date`)[0]?.distance_km;
+		const pending = async () => (await h.sql`SELECT 1 FROM daily_pending WHERE device_id = ${id}`).length;
+
+		await trip(10);
+		resetDailyJobs();
+		await runJobs(h.server.ctx);
+		assert.ok((await km(10))! > 16);
+		assert.equal(await km(6), 0);
+
+		// Six days late (offline spool, server off): beyond the days summarized at every run
+		await trip(6);
+		assert.equal(await pending(), 1);
+		resetDailyJobs();
+		await runJobs(h.server.ctx);
+		assert.ok((await km(6))! > 16, String(await km(6)));
+		assert.equal(await pending(), 0);
+		// Recent points don't mark anything
+		await h.sql`INSERT INTO positions (time, device_id, lat, lon, status) VALUES (now(), ${id}, 45, 9, 1)`;
+		assert.equal(await pending(), 0);
+
+		// A failed run keeps the mark for the next one
+		await trip(5);
+		await assert.rejects(updateDailyStats({ ...h.server.ctx, config: { ...h.server.ctx.config, TIMEZONE: "Nowhere/Nothing" } }));
+		assert.equal(await pending(), 1);
+		await updateDailyStats(h.server.ctx);
+		assert.ok((await km(5))! > 16);
+		assert.equal(await pending(), 0);
 	});
 });

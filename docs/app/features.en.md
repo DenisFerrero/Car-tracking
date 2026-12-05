@@ -100,7 +100,9 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
   kWh count only them.
 - **Statistics over time**: for 12 months or 26 weeks km (work and personal), driving hours
   and trips; for trackers also battery health, MB on the SIM and alarms. Daily summary kept 3
-  years for trackers and vehicles, 400 days for phones.
+  years for trackers and vehicles, 400 days for phones. Points arriving late (queue of a tracker
+  left without network, server off for days) recompute their days at the next run of the hourly
+  job, whatever the delay.
 
 ## Monthly summary
 
