@@ -366,20 +366,21 @@ describe("statistics, trip log, car", { skip: !process.env.TEST_DATABASE_URL && 
 		assert.equal(await pending(), 0);
 	});
 
-	test("a trip across midnight belongs whole to the day it starts in, with its tag", async () => {
+	for (const [name, minutes, step] of [["30 minutes", 30, 1], ["20 hours", 20 * 60, 2]] as const) {
+	test(`a trip across midnight belongs whole to the day it starts in, with its tag (${name})`, async () => {
 		const [car] = await h.sql<{ id: number }[]>`
 			INSERT INTO devices (kind, name, model, registered_at) VALUES ('vehicle', 'Night', 'car', now() - interval '20 days') RETURNING id`;
 		const id = car!.id;
 		await h.sql`INSERT INTO device_users (device_id, user_id, role) VALUES (${id}, ${anna.id}, 'owner')`;
 		const tz = h.server.ctx.config.TIMEZONE;
-		// Local midnight between 5 and 4 days ago; 30 minutes at 33 km/h from 23:45 to 00:15
+		// Local midnight between 5 and 4 days ago; at 33 km/h from 23:45, a point every `step` minutes
 		const day = new Date(Date.now() - 5 * DAY).toLocaleDateString("sv-SE", { timeZone: tz });
 		const next = new Date(Date.parse(`${day}T12:00:00Z`) + DAY).toISOString().slice(0, 10);
 		const [bounds] = await h.sql<{ midnight: Date }[]>`SELECT (${next}::date::timestamp AT TIME ZONE ${tz}) AS midnight`;
 		const start = bounds!.midnight.getTime() - 15 * 60e3;
-		await h.sql`INSERT INTO positions ${h.sql(Array.from({ length: 31 }, (_, minute) => ({
-			time: new Date(start + minute * 60e3), device_id: id, lat: 45 + minute * 0.005, lon: 9, speed: minute === 30 ? 0 : 33,
-			status: minute === 30 ? 1 : 0, stale: false, events: 0
+		await h.sql`INSERT INTO positions ${h.sql(Array.from({ length: minutes / step + 1 }, (_, i) => ({
+			time: new Date(start + i * step * 60e3), device_id: id, lat: 45 + i * step * 0.005, lon: 9,
+			speed: i * step === minutes ? 0 : 33, status: i * step === minutes ? 1 : 0, stale: false, events: 0
 		})))}`;
 		const query = `from=${new Date(start - DAY).toISOString()}&to=${new Date(start + DAY).toISOString()}`;
 		const [trip] = (await h.api("GET", `/api/devices/${id}/trips?${query}`, { token: anna.token })).body.trips;
@@ -395,4 +396,5 @@ describe("statistics, trip log, car", { skip: !process.env.TEST_DATABASE_URL && 
 		assert.deepEqual(stats.map(row => [row.day, row.trips, row.distance_km, row.business_km]),
 			[[day, 1, trip.distanceKm, trip.distanceKm], [next, 0, 0, 0]]);
 	});
+	}
 });
