@@ -35,16 +35,36 @@ const MAX_PAUSE_MS = 2 * 3600e3;
 /** Low battery: notified again after a charge this many points above the threshold of the user */
 const RECHARGE_MARGIN = 10;
 
+/** Limits of the values of a fix (km/h, m): the GNSS of a phone also works on a plane */
+export const FIX_LIMITS = { speed: 400, altitude: { min: -1000, max: 10000 }, accuracy: 100000 };
+
+// The shape of a fix is strict (a malformed batch is a bug of the app: 400), its values are
+// checked one fix at a time: coordinates out of range or a negative accuracy drop only that
+// fix, a speed above the limit is clamped (still moving), an altitude out of range is unknown
 const fix = z.strictObject({
 	time: z.iso.datetime({ offset: true }).transform(value => new Date(value)),
-	lat: z.number().min(-90).max(90),
-	lon: z.number().min(-180).max(180),
-	accuracy: z.number().min(0).max(100000).transform(Math.round),
-	speed: z.number().min(0).max(400).transform(Math.round).nullable().default(null),
-	altitude: z.number().min(-1000).max(10000).transform(Math.round).nullable().default(null),
+	lat: z.number(),
+	lon: z.number(),
+	accuracy: z.number(),
+	speed: z.number().nullable().default(null),
+	altitude: z.number().nullable().default(null),
 	/** Shared from this vehicle of the owner, absent = position of the person */
-	vehicleId: z.number().int().positive().optional()
+	vehicleId: z.number().int().positive().max(2 ** 31 - 1).optional()
 });
+
+type Fix = z.infer<typeof fix>;
+
+/** The fix with its values within the limits, null when it can't be used */
+export function normalizeFix (point: Fix): Fix | null {
+	if (Math.abs(point.lat) > 90 || Math.abs(point.lon) > 180 || point.accuracy < 0) return null;
+	const { altitude, speed } = point;
+	return {
+		...point,
+		accuracy: Math.round(Math.min(point.accuracy, FIX_LIMITS.accuracy)),
+		speed: speed === null || speed < 0 ? null : Math.round(Math.min(speed, FIX_LIMITS.speed)),
+		altitude: altitude === null || altitude < FIX_LIMITS.altitude.min || altitude > FIX_LIMITS.altitude.max ? null : Math.round(altitude)
+	};
+}
 
 export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 	const { sql } = ctx;
@@ -144,7 +164,11 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		// Positions of the person: the shorter retention of the phones
 		const oldest = (vehicle: boolean) => now - (vehicle ? ctx.config.RETENTION_DAYS
 			: Math.min(ctx.config.PHONE_RETENTION_DAYS, ctx.config.RETENTION_DAYS)) * 86400e3;
-		const rows = body.positions
+		// Fixes with values that can't be used: dropped one by one, the rest of the batch is saved
+		const usable = body.positions.flatMap(point => normalizeFix(point) ?? []);
+		const invalid = body.positions.length - usable.length;
+		const result = (accepted: number) => invalid > 0 ? { accepted, invalid } : { accepted };
+		const rows = usable
 			.filter(point => point.vehicleId === undefined || vehicles.has(point.vehicleId))
 			.filter(point => point.time.getTime() > oldest(point.vehicleId !== undefined) && point.time.getTime() < now + FUTURE_TOLERANCE_MS)
 			.map(point => ({
@@ -159,7 +183,7 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 				stale: false,
 				events: 0
 			}));
-		if (rows.length === 0) return { accepted: 0 };
+		if (rows.length === 0) return result(0);
 
 		const inserted = await sql<{ time: Date; device_id: number }[]>`
 			INSERT INTO positions ${sql(rows)} ON CONFLICT (device_id, time) DO NOTHING RETURNING time, device_id`;
@@ -177,6 +201,6 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 			await ctx.geofences.evaluate(target, added.filter(row => row.accuracy <= AREA_ACCURACY));
 			accepted += added.length;
 		}
-		return { accepted };
+		return result(accepted);
 	});
 }

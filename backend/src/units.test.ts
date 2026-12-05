@@ -16,6 +16,7 @@ import { parseWeeklyPrices } from "./services/fuel.ts";
 import { restVoltage } from "./services/daily.ts";
 import { batteryHealth, deadlineState } from "./services/vehicle.ts";
 import { summarize } from "./routes/vehicle.ts";
+import { normalizeFix } from "./routes/phones.ts";
 import { backupState } from "./services/backups.ts";
 import { inSchedule, localTime, scheduleSchema } from "./services/schedule.ts";
 import { Throttle } from "./services/throttle.ts";
@@ -267,6 +268,17 @@ describe("trips of the phones and export", () => {
 		assert.match(toGpx("A&B <x>", [], []), /<name>A&amp;B &lt;x&gt;<\/name>/);
 		const point = { time: new Date(0), lat: null, lon: null, speed: null, status: 2, stale: true, altitude: null, accuracy: null, satellites: null, signal: null, voltage: null };
 		assert.equal(toCsv([point], []).split("\r\n")[1], "1970-01-01T00:00:00.000Z,,,,,,,,,2,1,");
+	});
+});
+
+describe("fixes of the phones", () => {
+	test("values out of range: clamped, unknown or the fix dropped", () => {
+		const base = { time: new Date(0), lat: 45, lon: 9, accuracy: 12.4, speed: 30.6, altitude: 240.4 };
+		assert.deepEqual(normalizeFix(base), { ...base, accuracy: 12, speed: 31, altitude: 240 });
+		assert.deepEqual(normalizeFix({ ...base, accuracy: 2e6, speed: -1, altitude: -1500 }), { ...base, accuracy: 100000, speed: null, altitude: null });
+		assert.deepEqual(normalizeFix({ ...base, speed: 950, altitude: 11000 }), { ...base, accuracy: 12, speed: 400, altitude: null });
+		assert.deepEqual(normalizeFix({ ...base, speed: null, altitude: null }), { ...base, accuracy: 12, speed: null, altitude: null });
+		for (const wrong of [{ lat: -90.5 }, { lon: 181 }, { accuracy: -0.1 }]) assert.equal(normalizeFix({ ...base, ...wrong }), null);
 	});
 });
 
