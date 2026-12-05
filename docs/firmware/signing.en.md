@@ -9,15 +9,26 @@ GitHub.
 
 ## How it works
 
-1. `.github/workflows/release.yml` builds `firmware-<variant>.bin`, signs its SHA-256 with
-   ECDSA P-256 (`openssl dgst -sha256 -sign`) and attaches `firmware-<variant>.bin.sig` (DER
-   signature, ~70 bytes) to the release as well.
+1. `.github/workflows/release.yml` builds `firmware-<variant>.bin` and with `firmware/sign.sh`
+   signs its **manifest** with ECDSA P-256: variant, version and SHA-256 of the image,
+
+    ```text
+    car-tracking-firmware
+    lilygo-sim
+    2.4.0
+    <SHA-256 of the image, 64 hex characters>
+    ```
+
+    and attaches `firmware-<variant>.bin.sig` (DER signature, ~70 bytes) to the release as well.
 2. The backend reads image and signature from the release and offers the update with two
    frames: the usual `FW_OFFER` and `FW_OFFER_SIGNED`, the same offer with the signature (see
    the [protocol](../reference/protocol.md#firmware-updates)).
 3. The official images contain the public key (`firmware/release/signing_key.h`,
-   `FIRMWARE_SIGNING_KEY`): they take only `FW_OFFER_SIGNED` and check the signature **before**
-   the download; after it they check the SHA-256 of the received image as always.
+   `FIRMWARE_SIGNING_KEY`): they take only `FW_OFFER_SIGNED`, rebuild the manifest with their
+   **own** variant and the version of the offer and check the signature **before** the
+   download; then they take only a version **newer** than the installed one (see
+   [below](#no-going-back-to-old-versions)). After the download they check the SHA-256 of the
+   received image as always.
 4. Firmware without the key (older versions, personal builds) ignores `FW_OFFER_SIGNED` and
    uses `FW_OFFER`: the first signed image reaches it as before, from then on it takes only
    signed images.
@@ -29,6 +40,30 @@ Cost: ~130 bytes more per offer, once per update. Size of the firmware: a few hu
     Update the backend **before** publishing the first release with the key: a server that
     doesn't know `FW_OFFER_SIGNED` sends only the unsigned offer, which the trackers with the
     key ignore.
+
+## No going back to old versions
+
+The signature is valid only for the variant and the version it was made for, and the tracker
+installs only versions newer than its own (numeric order: 2.10 comes after 2.9). So whoever got
+the server or its database can install neither an old official release, signed but with known
+bugs, nor the signed image of another board, which would make the tracker useless. A refused
+offer (signature not valid for that variant and version, or a version that isn't newer) ends
+the update: the tracker answers `FW_RESULT` *refused* and the app shows it in the tracker
+*Settings*. Personal builds without the key apply the same rule for the versions.
+
+**Going back to an earlier code on purpose** (for example after a faulty release): publish a
+**new release with a higher number** that contains the good code (e.g. the revert of the
+commits of 2.5.0 published as 2.5.1). The pipeline signs it as always and the trackers install
+it as a normal update, also those left on the faulty version: it needs the release key, so it
+stays out of reach of whoever has only the server. Otherwise there is the installation over
+USB, which doesn't go through these checks.
+
+Why not the anti-rollback of the ESP32 (`secure_version` in the image and a counter in the
+eFuses): it needs Secure Boot and a bootloader built with `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK`
+(the Arduino core uses a precompiled one without it), burns eFuses for ever (at most 32 raises
+of the counter on the ESP32) and would block even the recovery of an earlier image over USB.
+The check in the firmware protects the only way of an attack from the server, the updates over
+the air; whoever has physical access to the tracker can reprogram it over USB anyway.
 
 ## Creating the key (once)
 
@@ -63,14 +98,16 @@ can't go out with a key nobody can sign for.
 ## Images built by hand
 
 A tracker with an official image takes an image uploaded by hand
-([OTA by hand](index.md#by-hand-without-github)) only with the signature of the same key:
+([OTA by hand](index.md#by-hand-without-github)) only with the signature of the same key, made
+for the variant and the version built into the image (`FIRMWARE_VARIANT`, `FIRMWARE_VERSION`,
+newer than the one of the trackers):
 
 ```sh
-openssl dgst -sha256 -sign firmware-signing.pem -out firmware.ino.bin.sig build/firmware.ino.bin
+sh firmware/sign.sh build/firmware.ino.bin lilygo-sim 2.4.1 firmware-signing.pem firmware.ino.bin.sig
 ```
 
-and the signature uploaded to the server with the image (option `--signature` of
-`scripts/firmware.ts`). Otherwise: installation over USB.
+and the signature uploaded to the server with the image, with the same version and variant
+(option `--signature` of `scripts/firmware.ts`). Otherwise: installation over USB.
 
 ## Changing the key
 

@@ -63,10 +63,13 @@
  *   FW_OFFER (server -> tracker, sealed like a COMMAND, downlink counter): u32 size,
  *            32 B SHA-256 of the image, u8 length + version
  *   FW_OFFER_SIGNED: the same, then u8 length + ECDSA P-256 signature (DER) of the
- *            SHA-256, made by the release pipeline with the key of the official images.
- *            Sent with a FW_OFFER for the same image: the firmware with the public key
- *            (FIRMWARE_SIGNING_KEY) takes only the signed one and checks it, the older
- *            versions ignore the unknown type and take the FW_OFFER
+ *            manifest "car-tracking-firmware\n<variant>\n<version>\n<SHA-256 hex>\n"
+ *            (firmware/sign.sh), made by the release pipeline with the key of the official
+ *            images. Sent with a FW_OFFER for the same image: the firmware with the public key
+ *            (FIRMWARE_SIGNING_KEY) takes only the signed one and checks it with its own
+ *            variant and the version of the offer, the builds without the key ignore the
+ *            unknown type and take the FW_OFFER. Both take only versions newer than their own
+ *            and answer FW_RESULT REFUSED otherwise
  *   FW_REQUEST (tracker -> server, plain): u8 header, u32 offset, u16 length (a window)
  *   FW_CHUNK (server -> tracker, plain): u8 header, u32 offset, data (FW_CHUNK_SIZE at most)
  *   FW_RESULT (tracker -> server, plain): u8 header, u8 FW_STATUS
@@ -94,7 +97,9 @@ export const FW_CHUNK_SIZE = 1024;
 export const FW_MAX_WINDOW = 32 * 1024;
 
 /** FW_RESULT of the tracker */
-export const FW_STATUS = { INSTALLED: 0, BAD_HASH: 1, WRITE_FAILED: 2, TOO_BIG: 3, TIMEOUT: 4 } as const;
+// REFUSED: offer not taken by the tracker (signature not valid for its variant and that version,
+// or a version not newer than the installed one)
+export const FW_STATUS = { INSTALLED: 0, BAD_HASH: 1, WRITE_FAILED: 2, TOO_BIG: 3, TIMEOUT: 4, REFUSED: 5 } as const;
 
 export const COMMAND = { LIVE: 1, ANTITHEFT: 2, LOCATE: 3 } as const;
 
@@ -613,7 +618,7 @@ export interface FirmwareOffer {
 	size: number;
 	sha256: Buffer;
 	version: string;
-	/** ECDSA signature (DER) of the SHA-256: FW_OFFER_SIGNED, without it FW_OFFER */
+	/** ECDSA signature (DER) of the manifest (variant, version, SHA-256): FW_OFFER_SIGNED, without it FW_OFFER */
 	signature?: Buffer;
 }
 

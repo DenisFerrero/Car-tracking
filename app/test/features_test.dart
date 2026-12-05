@@ -461,6 +461,7 @@ void main() {
       expect(firmwareStatusText(it, u('done')), it.firmwareDone('2.0'));
       expect(firmwareStatusText(it, u('not_applied')), it.firmwareNotApplied('2.0'));
       expect(firmwareStatusText(it, u('bad_hash')), it.firmwareFailed('2.0'));
+      expect(firmwareStatusText(it, u('refused')), it.firmwareRefused('2.0'));
       expect(firmwareStatusText(it, {...u('done'), 'automatic': true}), '${it.firmwareDone('2.0')} · ${it.firmwareAutomatic}');
     });
 

@@ -82,16 +82,19 @@ another board), removed: never reuse it.
 | Frame | Direction | Content |
 | :--- | :--- | :--- |
 | `FW_OFFER` (6) | server → tracker | size (u32), SHA-256 of the image, version; encrypted like a COMMAND |
-| `FW_OFFER_SIGNED` (12) | server → tracker | the same, then u8 length + ECDSA P-256 signature (DER) of the SHA-256 |
+| `FW_OFFER_SIGNED` (12) | server → tracker | the same, then u8 length + ECDSA P-256 signature (DER) of the manifest: variant, version and SHA-256 |
 | `FW_REQUEST` (7) | tracker → server | plain: offset (u32) and length (u16) of the window |
 | `FW_CHUNK` (8) | server → tracker | plain: offset and 1 KB of the image |
-| `FW_RESULT` (9) | tracker → server | plain: result of the installation |
+| `FW_RESULT` (9) | tracker → server | plain: result (0 installed, 1 SHA-256 mismatch, 2 write, 3 too big, 4 timeout, 5 refused) |
 
 The server sends both offers for the same image: the official images (with the public key of
 `firmware/release/signing_key.h`) take only `FW_OFFER_SIGNED` and check the signature before
-the download; older versions and personal builds ignore the unknown type and use
-`FW_OFFER`. Sizes: ~59 bytes the plain offer, ~130 bytes the signed one, once per update
-(see [Signed images](../firmware/signing.md)).
+the download, over the manifest `car-tracking-firmware\n<variant>\n<version>\n<SHA-256 hex>\n`
+rebuilt with their own variant and the version of the offer (`firmware/sign.sh`); personal
+builds without the key ignore the unknown type and use `FW_OFFER`. All of them take only
+versions newer than the installed one: a refused offer gets `FW_RESULT` 5 and the update ends.
+Sizes: ~59 bytes the plain offer, ~130 bytes the signed one, once per update (see
+[Signed images](../firmware/signing.md)).
 
 ## Commands to the tracker
 

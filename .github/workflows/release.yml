@@ -15,8 +15,9 @@
 #                             Android and Obtainium need a stable certificate
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 #   FIRMWARE_SIGNING_KEY      private key (PEM, ECDSA P-256) of the firmware images: the
-#                             signature firmware-<variant>.bin.sig goes next to each image, the
-#                             public key is in firmware/release/signing_key.h
+#                             signature firmware-<variant>.bin.sig (of variant, version and
+#                             SHA-256, firmware/sign.sh) goes next to each image, the public key
+#                             is in firmware/release/signing_key.h
 #   FIRMWARE_SIGNING_KEY_PREVIOUS  only for a change of key: the old private key
 name: Release
 
@@ -104,8 +105,10 @@ jobs:
           # The version and the variant reported by the HELLO must be in the image
           grep -aq "$VERSION" "firmware-$VARIANT.bin"
           grep -aq "$VARIANT" "firmware-$VARIANT.bin"
-      # ECDSA P-256 of the SHA-256 of the image, checked by the trackers before the download
-      # (FW_OFFER_SIGNED). The private key must match the public one compiled in the image.
+      # ECDSA P-256 of variant, version and SHA-256 of the image (firmware/sign.sh), checked by
+      # the trackers before the download (FW_OFFER_SIGNED) with their own variant and the version
+      # of the offer: the signature doesn't fit another board or another version. The private
+      # key must match the public one compiled in the image.
       # Change of key: FIRMWARE_SIGNING_KEY_PREVIOUS, while set, signs in place of the new
       # key, the one the trackers still trust (docs/firmware/signing.md).
       - name: Sign
@@ -113,6 +116,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
           PREVIOUS_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY_PREVIOUS }}
           VARIANT: ${{ matrix.variant }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           if [ -z "$SIGNING_KEY" ]; then
             echo "::error::Secret FIRMWARE_SIGNING_KEY missing in the release environment (docs/firmware/signing.md)"
@@ -123,7 +127,6 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/signing.pem" "$RUNNER_TEMP/signer.pem"' EXIT
           printf '%s\n' "${PREVIOUS_KEY:-$SIGNING_KEY}" > "$RUNNER_TEMP/signer.pem"
           openssl pkey -in "$RUNNER_TEMP/signing.pem" -pubout -out "$RUNNER_TEMP/signing.pub"
-          openssl pkey -in "$RUNNER_TEMP/signer.pem" -pubout -out "$RUNNER_TEMP/signer.pub"
           derived=$(openssl pkey -pubin -in "$RUNNER_TEMP/signing.pub" -outform DER | od -An -v -tx1 | tr -d ' \n')
           compiled=$(grep -v '^[[:space:]]*//' firmware/release/signing_key.h | grep -o '0x[0-9a-fA-F][0-9a-fA-F]' \
             | sed 's/^0x//' | tr -d '\n' | tr 'A-F' 'a-f')
@@ -138,8 +141,8 @@ jobs:
           if [ -n "$PREVIOUS_KEY" ]; then
             echo "::warning::Signed with FIRMWARE_SIGNING_KEY_PREVIOUS: remove it once every tracker runs this release"
           fi
-          openssl dgst -sha256 -sign "$RUNNER_TEMP/signer.pem" -out "firmware-$VARIANT.bin.sig" "firmware-$VARIANT.bin"
-          openssl dgst -sha256 -verify "$RUNNER_TEMP/signer.pub" -signature "firmware-$VARIANT.bin.sig" "firmware-$VARIANT.bin"
+          # Signed and checked at once with the public part of the same key
+          sh firmware/sign.sh "firmware-$VARIANT.bin" "$VARIANT" "$VERSION" "$RUNNER_TEMP/signer.pem" "firmware-$VARIANT.bin.sig"
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}

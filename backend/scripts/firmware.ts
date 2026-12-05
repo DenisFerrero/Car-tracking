@@ -13,8 +13,9 @@ import { Hub } from "../src/services/hub.ts";
 // arduino-cli compile --export-binaries (firmware.ino.bin), built with DEVICE_KEY all
 // zeros: every tracker keeps its own key in the NVS. The owners then install it from
 // the app, on the trackers that report the same variant. --signature: the signature of the
-// release pipeline (firmware-<variant>.bin.sig), needed by the trackers built with the public
-// key (FIRMWARE_SIGNING_KEY): without it they don't install the image.
+// release pipeline (firmware-<variant>.bin.sig) or of firmware/sign.sh for the same variant and
+// version, needed by the trackers built with the public key (FIRMWARE_SIGNING_KEY): without it
+// they don't install the image.
 // Usage: npm run firmware -- <firmware.ino.bin> <version> [variant] ["notes"] [--signature file.sig]
 
 const args = process.argv.slice(2);
