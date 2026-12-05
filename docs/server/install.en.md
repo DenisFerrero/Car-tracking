@@ -51,7 +51,8 @@ deleted. The tiles already in the cache go to anyone; the missing ones are downl
 provider only for a logged user or for the page of a [public link](../app/features.md) still
 valid (its token goes with the request): a scanner without login can't make the server download
 the whole map, which the OpenStreetMap policy forbids and which would get the server banned for
-all the users. Limits: `MAP_TILE_RATE_LIMIT` tiles a minute per address and
+all the users. Limits: `MAP_TILE_RATE_LIMIT` tiles a minute per address, 5000 downloaded from the
+provider a day per address (IPv6 by /64; above it the missing ones answer 429) and
 `MAP_TILE_DOWNLOAD_LIMIT` downloaded a minute from the provider by the whole server (above it,
 only the cached ones; going over ends up in the [platform log](logs.md)). With many users set a
 compatible provider or your own tile server in `MAP_TILE_URL`; with an empty
@@ -190,8 +191,10 @@ The CI and the tests use the same TimescaleDB version as the database of homelab
 
 #### Connection limits
 
-The backend opens at most 10 connections to the database. So that a slow or blocked query
-can't hold them all, every connection starts with three limits (parameters of the session):
+The backend opens at most 10 connections to the database. A heavy request (dashboards, summaries,
+statistics of a day) uses at most 3 at a time, so the trackers and `/healthz` always find room.
+So that a slow or blocked query can't hold them all, every connection starts with three limits
+(parameters of the session):
 
 | Variable | Default | Parameter | Over the limit |
 | :--- | :--- | :--- | :--- |
