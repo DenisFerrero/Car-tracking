@@ -50,8 +50,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:coverage
-      # Production dependencies only: dev tools don't reach the server
-      - run: npm audit --omit=dev --audit-level=moderate
+      # Production dependencies only: dev tools don't reach the server. Every advisory fails, low
+      # ones included, but the dated exceptions of scripts/audit.ts (a fix not yet 14 days old)
+      - run: node scripts/audit.ts
 
   # The migrations on a database full of data: schema and data of the previous version (latest
   # release, else the parent commit), then the new migrations; every row must stay the same.
