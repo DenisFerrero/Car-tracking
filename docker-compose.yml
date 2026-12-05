@@ -174,6 +174,15 @@ services:
       - traefik.http.routers.car-tracking.middlewares=security-headers@file,ratelimit@file,ct-inflight@docker,compress@file
       - traefik.http.routers.car-tracking.service=car-tracking
       - traefik.http.middlewares.ct-inflight.inflightreq.amount=40
+      # Map tiles and realtime channel of the app: own router without the in-flight limit. A map
+      # with an empty cache asks 50 or more tiles at once (the backend has MAP_TILE_RATE_LIMIT),
+      # and every open /api/live WebSocket would hold one of the 40 places for its whole life.
+      # Longer rule, so it wins over the main router; tiles are PNG, no compression
+      - traefik.http.routers.car-tracking-stream.rule=Host(`${DOMAIN}`) && (PathPrefix(`/api/tiles/`) || Path(`/api/live`))
+      - traefik.http.routers.car-tracking-stream.entrypoints=websecure
+      - traefik.http.routers.car-tracking-stream.tls.certresolver=letsencrypt
+      - traefik.http.routers.car-tracking-stream.middlewares=security-headers@file,ratelimit@file
+      - traefik.http.routers.car-tracking-stream.service=car-tracking
       # Trackers: own router, limited new connections, no compression
       - traefik.http.routers.car-tracking-tracker.rule=Host(`${DOMAIN}`) && Path(`/tracker`)
       - traefik.http.routers.car-tracking-tracker.entrypoints=websecure
