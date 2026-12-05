@@ -106,6 +106,34 @@ describe("map tiles", () => {
 		}
 	});
 
+	test("cache: only cached tiles without download, downloads per minute of the server", async () => {
+		const provider = await upstream();
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-tiles-"));
+		try {
+			const warnings: string[] = [];
+			const log = { ...silent, warn: (_: unknown, message: string) => warnings.push(message) } as unknown as FastifyBaseLogger;
+			const cache = new TileCache(dir, `${provider.base}/{z}/{x}/{y}.png`, 10, "https://cars.example.com", log, 2);
+			// Not cached, no download: the provider isn't asked
+			assert.equal(await cache.get(1, 0, 0, false), null);
+			assert.equal(provider.requests.length, 0);
+			assert.deepEqual((await cache.get(1, 0, 0))!.data, PNG);
+			assert.deepEqual((await cache.get(1, 0, 0, false))!.data, PNG);
+			assert.ok(await cache.get(1, 1, 0));
+			// Third download of the minute: refused, logged once
+			assert.equal(await cache.get(1, 1, 1), null);
+			assert.equal(await cache.get(1, 0, 1), null);
+			assert.equal(provider.requests.length, 2);
+			assert.deepEqual(warnings, ["Tile downloads from the provider limited"]);
+			// Expired and above the limit: the old tile
+			fs.utimesSync(path.join(dir, "1", "0", "0"), new Date(), new Date(Date.now() - 1000));
+			assert.deepEqual((await cache.get(1, 0, 0))!.data, PNG);
+			assert.equal(provider.requests.length, 2);
+		} finally {
+			provider.close();
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	describe("through the backend", { skip: SKIP }, () => {
 		let h: Harness;
 		let provider: Upstream;
@@ -114,7 +142,7 @@ describe("map tiles", () => {
 		before(async () => {
 			provider = await upstream();
 			dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-tiles-"));
-			h = await Harness.start({ MAP_TILE_URL: `${provider.base}/{z}/{x}/{y}.png`, MAP_TILE_CACHE_DIR: dir, MAP_TILE_RATE_LIMIT: "5" });
+			h = await Harness.start({ MAP_TILE_URL: `${provider.base}/{z}/{x}/{y}.png`, MAP_TILE_CACHE_DIR: dir, MAP_TILE_RATE_LIMIT: "11" });
 		});
 		after(async () => {
 			await h?.close();
@@ -122,21 +150,44 @@ describe("map tiles", () => {
 			fs.rmSync(dir, { recursive: true, force: true });
 		});
 
-		test("config, tiles without login, limits", async () => {
+		test("config, downloads only for a session or a public link, limits", async () => {
 			const config = (await h.api("GET", "/api/config")).body;
 			assert.equal(config.mapTileUrl, `${PUBLIC_URL}/api/tiles/{z}/{x}/{y}`);
-			const tile = await fetch(`${h.base}/api/tiles/2/1/3`);
-			assert.equal(tile.status, 200);
-			assert.equal(tile.headers.get("content-type"), "image/png");
-			assert.match(tile.headers.get("cache-control")!, /^public, max-age=\d+$/);
-			assert.deepEqual(Buffer.from(await tile.arrayBuffer()), PNG);
-			assert.equal((await fetch(`${h.base}/api/tiles/2/4/0`)).status, 404);
-			assert.equal((await fetch(`${h.base}/api/tiles/20/0/0`)).status, 400);
+			const anna = await h.onboard("tiles@example.com", "Anna");
+			const tile = (path: string, token?: string) => fetch(`${h.base}/api/tiles/${path}`, token ? { headers: { authorization: `Bearer ${token}` } } : {});
+
+			// Without login: not downloaded from the provider
+			assert.equal((await tile("2/1/3")).status, 401);
+			assert.equal(provider.requests.length, 0);
+			// With a session: downloaded, then cached for everyone
+			const own = await tile("2/1/3", anna.token);
+			assert.equal(own.status, 200);
+			assert.equal(own.headers.get("content-type"), "image/png");
+			assert.match(own.headers.get("cache-control")!, /^public, max-age=\d+$/);
+			assert.deepEqual(Buffer.from(await own.arrayBuffer()), PNG);
+			assert.deepEqual(Buffer.from(await (await tile("2/1/3")).arrayBuffer()), PNG);
+			assert.equal(provider.requests.length, 1);
+
+			// A public link: its page downloads too, until it ends
+			const device = await h.claim(anna, "356938035643811");
+			const link = await h.api("POST", `/api/devices/${device}/links`, { token: anna.token, body: { hours: 1, label: "" } });
+			assert.equal(link.status, 200, JSON.stringify(link.body));
+			const token = String(link.body.url).split("/").at(-1)!;
+			assert.equal((await tile(`3/1/1?link=${token}`)).status, 200);
+			await h.sql`UPDATE live_links SET revoked_at = now()`;
+			// Validity kept a minute: a link ended now still counts, another one never did
+			assert.equal((await tile(`3/1/2?link=${token}`)).status, 200);
+			assert.equal((await tile(`3/1/3?link=${"x".repeat(43)}`)).status, 401);
+			assert.equal((await tile("3/1/3?link=short")).status, 400);
+			assert.equal(provider.requests.length, 3);
+
+			assert.equal((await tile("2/4/0")).status, 404);
+			assert.equal((await tile("20/0/0")).status, 400);
 			provider.reply = () => ({ status: 404 });
-			assert.equal((await fetch(`${h.base}/api/tiles/3/0/0`)).status, 404);
-			// Own limit per address: 5 a minute here; the other routes still answer
-			assert.equal((await fetch(`${h.base}/api/tiles/3/0/1`)).status, 404);
-			assert.equal((await fetch(`${h.base}/api/tiles/3/0/2`)).status, 429);
+			assert.equal((await tile("3/0/0", anna.token)).status, 404);
+			// Own limit per address: 11 a minute here; the other routes still answer
+			assert.equal((await tile("3/0/1", anna.token)).status, 404);
+			assert.equal((await tile("3/0/2", anna.token)).status, 429);
 			assert.equal((await h.api("GET", "/api/config")).status, 200);
 		});
 	});

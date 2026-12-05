@@ -27,7 +27,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `GITHUB_REPO` | Firmware e versioni dell'app dalle release del repository (`proprietario/nome`); se il repository cambia nome si aggiorna solo questa variabile. Token facoltativo in `secrets/github_token` |
 | `FUEL_PRICES_URL` | Prezzi medi settimanali dei carburanti del MASE; vuoto per disattivarli |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Tasselli della mappa (OpenStreetMap di default, vedi sotto) |
-| `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT` | [Cache dei tasselli](#mappe) sul server (predefinita nel volume `tiles`, 2048 MB, 600 tasselli al minuto per indirizzo); `MAP_TILE_CACHE_DIR` vuota per spegnerla |
+| `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache dei tasselli](#mappe) sul server (predefinita nel volume `tiles`, 2048 MB, 600 tasselli al minuto per indirizzo, 300 scaricati al minuto dal fornitore per tutto il server); `MAP_TILE_CACHE_DIR` vuota per spegnerla |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Posizione stimata dalla cella](opencellid.md) senza fix GNSS: paesi di OpenCelliD scaricati sempre (predefinito `222`, Italia), giorni per cui si tengono quelli dove sono stati i tracker (90) e API per le celle mancanti, es. `https://api.beacondb.net/v1/geolocate` |
 | `BACKEND_IMAGE` | Immagine delle release al posto della compilazione locale (vedi [Aggiornamenti](updates.md)) |
 
@@ -47,9 +47,14 @@ vecchio. Così i telefoni non contattano il fornitore (che non vede indirizzi e 
 utenti) e i server di OpenStreetMap, pensati per un uso leggero
 ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)), ricevono una
 richiesta per tassello invece di una per utente. Sopra `MAP_TILE_CACHE_MB` si cancellano i
-tasselli che scadono prima. I tasselli non chiedono l'accesso (li usano anche le pagine dei
-[link pubblici](../app/features.md)), con un limite di `MAP_TILE_RATE_LIMIT` al minuto per
-indirizzo. Con molti utenti imposta in `MAP_TILE_URL` un fornitore compatibile o un proprio
+tasselli che scadono prima. Quelli già nella cache li riceve chiunque; quelli mancanti si
+scaricano dal fornitore solo per un utente con l'accesso o per la pagina di un
+[link pubblico](../app/features.md) ancora valido (il suo token accompagna la richiesta): uno
+scanner senza accesso non può far scaricare la mappa intera al server, cosa che la policy di
+OpenStreetMap vieta e che porterebbe al blocco del server per tutti gli utenti. Limiti:
+`MAP_TILE_RATE_LIMIT` tasselli al minuto per indirizzo e `MAP_TILE_DOWNLOAD_LIMIT` scaricati al
+minuto dal fornitore per tutto il server (oltre, solo quelli in cache; il superamento finisce
+nel [log della piattaforma](logs.md)). Con molti utenti imposta in `MAP_TILE_URL` un fornitore compatibile o un proprio
 server di tasselli; con `MAP_TILE_CACHE_DIR` vuota l'app li chiede direttamente a
 `MAP_TILE_URL`.
 

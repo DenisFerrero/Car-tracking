@@ -295,4 +295,51 @@ void main() {
     await settle(tester);
     expect(find.text(it.publicLinkNoPosition), findsOneWidget);
   });
+
+  group('tiles of the cache of the server', () {
+    const own = 'https://tracking.test/api/tiles/{z}/{x}/{y}';
+    Map<String, dynamic> config(String tiles) => {'appName': 'Tracker', 'simBudgetMb': 200, 'mapTileUrl': tiles};
+
+    testWidgets('page of a temporary link: its token for the missing tiles', (tester) async {
+      final token = 'c' * 43;
+      final backend = fullBackend(stage: 'none')
+        ..on('GET', '/api/config', (_) => config(own))
+        ..on('GET', '/api/public/links/$token', (_) => {
+              'name': 'Panda',
+              'color': '#FF5722',
+              'kind': 'vehicle',
+              'expiresAt': iso(DateTime.now().add(const Duration(hours: 2))),
+              'position': {'lat': 45.1, 'lon': 7.7, 'time': iso(ago(const Duration(minutes: 1))), 'speed': null},
+            });
+      final app = TestApp(backend);
+      await app.start(tester);
+      TestTiles.requests.clear();
+      app.go(tester, '/l/$token');
+      await settle(tester);
+      expect(TestTiles.requests, isNotEmpty);
+      for (final request in TestTiles.requests) {
+        expect(request.url, startsWith('https://tracking.test/api/tiles/15/'));
+        expect(request.url, endsWith('?link=$token'));
+      }
+    });
+
+    Future<void> openMap(WidgetTester tester, String tiles) async {
+      final app = TestApp(fullBackend()..on('GET', '/api/config', (_) => config(tiles)), web: false, token: 'secret');
+      TestTiles.requests.clear();
+      await app.start(tester);
+      app.go(tester, '/devices/1');
+      await settle(tester);
+      expect(TestTiles.requests, isNotEmpty);
+    }
+
+    testWidgets('Android: the session for the tiles of the server', (tester) async {
+      await openMap(tester, own);
+      expect(TestTiles.requests.every((request) => request.headers['authorization'] == 'Bearer secret' && !request.url.contains('link=')), isTrue);
+    });
+
+    testWidgets('Android: never the session to another provider', (tester) async {
+      await openMap(tester, 'https://tile.example.org/{z}/{x}/{y}.png');
+      expect(TestTiles.requests.every((request) => !request.headers.containsKey('authorization')), isTrue);
+    });
+  });
 }

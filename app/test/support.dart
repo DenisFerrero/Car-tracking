@@ -318,11 +318,19 @@ class FakePhoneService implements PhoneService {
 
 /// Tiles without network
 class TestTiles extends TileProvider {
+  TestTiles(Map<String, String> headers) : super(headers: headers);
+
   static final _png = Uint8List.fromList(base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
 
+  /// Tiles asked by the maps: address and headers
+  static final requests = <({String url, Map<String, String> headers})>[];
+
   @override
-  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => MemoryImage(_png);
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    requests.add((url: getTileUrl(coordinates, options), headers: {...headers}));
+    return MemoryImage(_png);
+  }
 }
 
 class MemoryTokenStore extends TokenStore {
@@ -418,6 +426,7 @@ Future<void> initFormats() async {
     await initializeDateFormatting(language);
   }
   BaseMap.tileProvider = TestTiles.new;
+  TestTiles.requests.clear();
 }
 
 /// Phone or browser receiving push notifications: the test taps them and changes the token

@@ -104,6 +104,7 @@ class _PublicLinkScreenState extends ConsumerState<PublicLinkScreen> {
           controller: _map,
           center: point,
           zoom: 15,
+          linkToken: widget.token,
           onReady: () => _mapReady = true,
           layers: [
             if (point != null)

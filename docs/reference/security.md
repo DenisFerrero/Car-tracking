@@ -95,7 +95,8 @@
   utente non root, senza capacità di Linux, senza privilegi da acquisire e con il file system in
   sola lettura.
 - **Privacy verso terzi**: i tasselli della mappa passano dalla cache del server (il fornitore
-  non vede indirizzi né zone guardate dagli utenti) e la posizione dalle celle si cerca in una
+  non vede indirizzi né zone guardate dagli utenti; quelli mancanti si scaricano solo per una
+  sessione o un link pubblico valido, con un tetto al minuto per tutto il server) e la posizione dalle celle si cerca in una
   copia di OpenCelliD sul server; solo le celle che non conosce vanno, se configurata, a un'API
   esterna ([Mappe](../server/install.md#mappe), [Posizione dalla cella](../server/opencellid.md)).
 - **Database**: il backend con un account dedicato, proprietario del solo database

@@ -7,7 +7,8 @@ import type { FastifyBaseLogger } from "fastify";
 // provider allows (Cache-Control / Expires, as the OpenStreetMap tile policy asks), then
 // asks again. With the provider unreachable the old tile is still served. The file of a
 // tile has as modification time its expiry; above the size limit the tiles that expire
-// first go.
+// first go. Downloads from the provider are capped per minute for the whole server (no
+// bulk downloading, as the policy asks); above the cap the old tile or nothing.
 
 export interface Tile {
 	data: Buffer;
@@ -58,18 +59,26 @@ export class TileCache {
 	/** Bytes in the cache, counted at the first write */
 	#size: number | null = null;
 	#pruning: Promise<void> | null = null;
+	readonly #perMinute: number;
+	/** Times of the downloads of the last minute */
+	readonly #downloads: number[] = [];
+	#limitedAt = 0;
 
-	constructor (dir: string, upstream: string, maxMb: number, publicUrl: string, log: FastifyBaseLogger) {
+	constructor (dir: string, upstream: string, maxMb: number, publicUrl: string, log: FastifyBaseLogger, downloadsPerMinute = Infinity) {
 		this.#dir = dir;
 		this.#upstream = upstream;
 		this.#maxBytes = maxMb * 1024 * 1024;
+		this.#perMinute = downloadsPerMinute;
 		// The tile policy asks for an identifying User-Agent
 		this.#headers = { "user-agent": `car-tracking-backend (+${publicUrl})`, referer: `${publicUrl}/` };
 		this.#log = log;
 	}
 
-	/** The tile, null when the provider has none and none is cached */
-	async get (z: number, x: number, y: number): Promise<Tile | null> {
+	/**
+	 * The tile, null when the provider has none and none is cached. Without `download` only
+	 * the cached tiles (also expired ones): the provider is not asked
+	 */
+	async get (z: number, x: number, y: number, download = true): Promise<Tile | null> {
 		const key = `${z}/${x}/${y}`;
 		const file = path.join(this.#dir, String(z), String(x), String(y));
 		const stat = await fs.stat(file).catch(() => null);
@@ -79,15 +88,30 @@ export class TileCache {
 			return { data, type: typeOf(data), maxAge: Math.min(CLIENT_MAX_AGE, Math.round((stat.mtimeMs - now) / 1000)) };
 		}
 		let pending = this.#inflight.get(key);
-		if (!pending) {
+		if (!pending && download && this.#allowDownload(now)) {
 			pending = this.#download(z, x, y, file).finally(() => this.#inflight.delete(key));
 			this.#inflight.set(key, pending);
 		}
-		const tile = await pending;
+		const tile = pending ? await pending : null;
 		if (tile || !stat) return tile;
 		// Provider unreachable: the expired tile is better than none
 		const data = await fs.readFile(file);
 		return { data, type: typeOf(data), maxAge: MIN_MAX_AGE };
+	}
+
+	/** Below the downloads per minute of the server */
+	#allowDownload (now: number): boolean {
+		while (this.#downloads.length > 0 && now - this.#downloads[0]! >= 60e3) this.#downloads.shift();
+		if (this.#downloads.length >= this.#perMinute) {
+			// Once a minute in the log: many users, or someone scanning the map
+			if (now - this.#limitedAt >= 60e3) {
+				this.#log.warn({ perMinute: this.#perMinute }, "Tile downloads from the provider limited");
+				this.#limitedAt = now;
+			}
+			return false;
+		}
+		this.#downloads.push(now);
+		return true;
 	}
 
 	/** Waits for the cleanup started by the last write (tests) */
