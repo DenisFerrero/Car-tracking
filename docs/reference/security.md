@@ -93,7 +93,12 @@
   richieste al secondo e richieste contemporanee per IP (40; non i tasselli della mappa, chiesti
   a decine insieme, né i WebSocket di `/api/live`, che restano aperti), e a parte le connessioni a
   `/tracker` (10/min per IP); il gateway accetta 30 connessioni al minuto per IP e banna
-  per 30 minuti chi manda 10 HELLO non validi.
+  per 30 minuti chi manda 10 HELLO non validi. Nei limiti del backend un indirizzo IPv6 conta
+  per il suo /64 (il blocco di un abbonato). Le connessioni che aspettano l'HELLO hanno posti
+  propri (200 in tutto, 10 per indirizzo, al più 10 secondi ciascuna): non tolgono posto ai
+  1000 tracker autenticati, e un tracker oltre il limite è respinto con 1013 (riprova più
+  tardi) senza contare come tentativo fallito. Messaggi WebSocket di al più 8 KB; su
+  `/tracker` uno oltre 2 KB chiude la connessione (i frame del firmware arrivano a 480 byte).
 - **Segreti e container**: chiave principale, password del database e token in file montati in
   sola lettura, mai nel `.env` né nelle variabili d'ambiente (che i container con accesso all'API
   di Docker possono leggere) ([Segreti](../server/install.md#segreti)). Il backend gira come
