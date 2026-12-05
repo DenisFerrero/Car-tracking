@@ -41,7 +41,7 @@
 
 // Server (backend), reached with a WebSocket on the /tracker path
 #define SERVER_HOST "car-tracking.local"
-// TLS (wss): about 2 MB a month more (handshake ~5 KB per connection, ~29 B per frame).
+// TLS (wss): about 2-5 MB a month more (handshake ~5 KB per connection, ~29 B per frame).
 // The certificate is verified with the root CAs of certificates.h (npm run ca-bundle):
 // with the self-signed certificate of the debug stack set SERVER_TLS_VERIFY 0.
 // Without TLS: SERVER_TLS 0 and SERVER_PORT 80.
@@ -50,15 +50,16 @@
 #define SERVER_PORT 443
 // Keep alive below 100s: Cloudflare closes the idle WebSockets after 100 seconds
 #define KEEP_ALIVE_SEC 60
-// Reconnection back-off, every attempt costs about 1 KB on the SIM
+// Reconnection back-off: a connection costs about 7 KB on the SIM (TLS), an attempt that
+// fails before TLS a few hundred bytes
 #define RECONNECT_MIN_DELAY_MS 5000
 #define RECONNECT_MAX_DELAY_MS 120000
 
 // --- Data usage ---
 // GPS sampling interval while driving, in milliseconds
 #define SAMPLE_INTERVAL_MS 5000
-// Points sent in a single frame: the overhead of a frame (WebSocket + TLS + TCP/IP) is
-// about 90 bytes, a point about 10 bytes
+// Points sent in a single frame: the overhead of a frame (WebSocket + TLS + TCP/IP and its
+// TCP ACK) is about 115 bytes, a point 10-15 bytes (docs/reference/data-usage.md)
 #define BATCH_SIZE 3
 // A batch not full yet is sent anyway after this time (seconds), keeps the position fresh
 // on the straight roads where the adaptive sampling records few points
