@@ -28,7 +28,7 @@ versions of TimescaleDB. For alerts on known vulnerabilities: Settings → Advan
 ## Publishing a release
 
 1. Update the version where needed (release notes, migrations if any).
-2. On GitHub: **Releases → Draft a new release**, tag `vX.Y.Z` (e.g. `v2.5.0`), title and
+2. On GitHub: **Releases → Draft a new release**, tag `vX.Y.Z` (e.g. `v3.1.0`), title and
    notes, **Publish release**.
 3. `.github/workflows/release.yml` repeats the CI checks, then in parallel:
     - builds the firmware images (`firmware-lilygo-sim.bin`, `firmware-lilygo-wifi-sim.bin`)

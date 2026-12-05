@@ -5,13 +5,13 @@ l'immagine del backend, con l'app web inclusa, per **amd64 e arm64** e la pubbli
 Container Registry:
 
 ```text
-ghcr.io/<proprietario>/<repository>:2.5.0   versione esatta
-ghcr.io/<proprietario>/<repository>:2.5     ultima patch della 2.5
-ghcr.io/<proprietario>/<repository>:2       ultima versione della 2.x
+ghcr.io/<proprietario>/<repository>:3.1.2   versione esatta
+ghcr.io/<proprietario>/<repository>:3.1     ultima patch della 3.1
+ghcr.io/<proprietario>/<repository>:3       ultima versione della 3.x
 ghcr.io/<proprietario>/<repository>:latest  ultima release
 ```
 
-Una pre-release riceve solo il tag della sua versione esatta: chi segue `:2` o `:latest` non la
+Una pre-release riceve solo il tag della sua versione esatta: chi segue `:3` o `:latest` non la
 installa.
 
 ## Usare l'immagine delle release
@@ -19,7 +19,7 @@ installa.
 Nel `.env` del server:
 
 ```sh
-BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:2
+BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:3
 ```
 
 ```sh
@@ -27,9 +27,12 @@ docker compose pull backend
 docker compose up -d                        # senza --build
 ```
 
-Fissa la **versione maggiore** (`:2`), non `latest`: le versioni minori e le patch restano
+Fissa la **versione maggiore** (`:3`), non `latest`: le versioni minori e le patch restano
 compatibili, un cambio di versione maggiore (es. un passaggio di TimescaleDB o un cambio di
-configurazione) va letto nelle note di rilascio e applicato a mano.
+configurazione) va letto nelle note di rilascio e applicato a mano. La versione maggiore è
+quella dell'ultima release (pagina *Releases* del repository; la versione in sviluppo è in
+`backend/package.json`): un tag che non esiste ancora fa fallire `docker compose pull` con
+*manifest unknown*.
 
 !!! warning "Visibilità del pacchetto"
     Al primo push GitHub crea il pacchetto `ghcr.io/<proprietario>/<repository>` come privato.
@@ -66,7 +69,7 @@ aggiornerebbe lo stesso container una seconda volta. Basta `BACKEND_IMAGE` nel `
 ### Tornare alla versione precedente
 
 ```sh
-# .env: BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:2.4.1
+# .env: BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:3.1.1
 docker compose up -d backend
 ```
 
