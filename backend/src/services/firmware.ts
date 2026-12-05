@@ -20,6 +20,8 @@ export const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
 const ESP_IMAGE_MAGIC = 0xe9;
 export const VERSION_PATTERN = /^\d{1,4}(\.\d{1,4}){0,3}$/;
 export const VARIANT_PATTERN = /^[a-z0-9_-]{1,30}$/;
+/** Images kept per variant by the hourly cleanup, the newest versions */
+export const IMAGES_KEPT = 3;
 
 const STATUS_NAMES: Record<number, string> = {
 	[FW_STATUS.INSTALLED]: "installed",
@@ -133,6 +135,30 @@ export class Firmware {
 				i.created_at AS "createdAt",
 				(SELECT count(*)::int FROM firmware_updates u WHERE u.firmware_id = i.id AND u.finished_at IS NULL) AS pending
 			FROM firmware_images i ORDER BY i.created_at DESC`;
+	}
+
+	/**
+	 * Old images (about 1.5 MB each, in every dump of the database) removed by the hourly job:
+	 * the newest IMAGES_KEPT of each variant stay, and every image with an update in progress.
+	 * A tracker only installs newer versions, so the older ones are never offered again.
+	 */
+	async prune (): Promise<number> {
+		type Image = { id: number; version: string; variant: string };
+		const byVariant = new Map<string, Image[]>();
+		for (const image of await this.#sql<Image[]>`SELECT id, version, variant FROM firmware_images`) {
+			byVariant.set(image.variant, [...byVariant.get(image.variant) ?? [], image]);
+		}
+		const old = [...byVariant.values()].flatMap(list => list.sort((a, b) => compareVersions(b.version, a.version)).slice(IMAGES_KEPT).map(image => image.id));
+		if (old.length === 0) return 0;
+		const deleted = await this.#sql<Image[]>`
+			DELETE FROM firmware_images i WHERE id = ANY (${old})
+				AND NOT EXISTS (SELECT 1 FROM firmware_updates u WHERE u.firmware_id = i.id AND u.finished_at IS NULL)
+			RETURNING id, version, variant`;
+		for (const image of deleted) {
+			if (this.#cached?.id === image.id) this.#cached = null;
+			this.#log.info({ version: image.version, variant: image.variant }, "Old firmware image removed");
+		}
+		return deleted.length;
 	}
 
 	async remove (id: number): Promise<boolean> {

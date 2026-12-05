@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { buildApp, createLogger } from "./app.ts";
 import type { Config } from "./config.ts";
 import type { Context } from "./context.ts";
-import { allowDecompression, allowLongStatements, connect, MAINTENANCE_TIMEOUT_MS, migrate } from "./db.ts";
+import { allowDecompression, allowLongStatements, connect, MAINTENANCE_TIMEOUT_MS, migrate, waitForDatabase } from "./db.ts";
 import type { Sql } from "./db.ts";
 import { oidcSettings, OidcClient } from "./auth/oidc.ts";
 import { DeviceSecrets } from "./crypto/device.ts";
@@ -76,34 +76,72 @@ export function resetDailyJobs (): void {
 	lastDailyRun = 0;
 }
 
-export async function runJobs (ctx: Context): Promise<void> {
-	const offline = await ctx.sql<{ id: number; last_seen_at: Date }[]>`
-		UPDATE devices SET offline_notified = true
-		WHERE NOT offline_notified AND registered_at IS NOT NULL AND kind = 'tracker'
-			AND last_seen_at < now() - ${`${ctx.config.OFFLINE_AFTER_HOURS} hours`}::interval
-			AND EXISTS (SELECT 1 FROM device_users WHERE device_id = devices.id)
-		RETURNING id, last_seen_at`;
-	for (const device of offline) await ctx.notifier.notifyDevice(device.id, "offline", device.last_seen_at);
-	await notifyLongStops(ctx);
+/**
+ * A periodic job that never runs twice at the same time: a run still going when the timer
+ * fires again (e.g. the first summary of 400 days) makes that tick skip
+ */
+export function exclusive (work: () => Promise<unknown>): () => Promise<boolean> {
+	let running = false;
+	return async () => {
+		if (running) return false;
+		running = true;
+		try {
+			await work();
+		} finally {
+			running = false;
+		}
+		return true;
+	};
+}
+
+/**
+ * Periodic maintenance, every 10 minutes (the summaries and the checks every hour). Each step
+ * on its own: a failing one is logged and the next ones run anyway. Resolves with the names of
+ * the steps that failed.
+ */
+export async function runJobs (ctx: Context): Promise<string[]> {
+	const log = ctx.log.child({ component: "jobs" });
+	const failed: string[] = [];
+	const step = async (name: string, work: () => Promise<unknown>) => {
+		try {
+			await work();
+		} catch (error) {
+			failed.push(name);
+			log.error({ err: error, step: name }, "Job step failed");
+		}
+	};
+
+	await step("offline", async () => {
+		const offline = await ctx.sql<{ id: number; last_seen_at: Date }[]>`
+			UPDATE devices SET offline_notified = true
+			WHERE NOT offline_notified AND registered_at IS NOT NULL AND kind = 'tracker'
+				AND last_seen_at < now() - ${`${ctx.config.OFFLINE_AFTER_HOURS} hours`}::interval
+				AND EXISTS (SELECT 1 FROM device_users WHERE device_id = devices.id)
+			RETURNING id, last_seen_at`;
+		for (const device of offline) await ctx.notifier.notifyDevice(device.id, "offline", device.last_seen_at);
+	});
+	await step("longStops", () => notifyLongStops(ctx));
 	// Summaries of the days and checks of the cars: every hour is enough
 	if (Date.now() - lastDailyRun >= 3600e3) {
 		lastDailyRun = Date.now();
-		await updateDailyStats(ctx);
-		await checkVehicles(ctx);
-		await sendMonthlySummaries(ctx);
+		await step("dailyStats", () => updateDailyStats(ctx));
+		await step("vehicles", () => checkVehicles(ctx));
+		await step("monthlySummaries", () => sendMonthlySummaries(ctx));
 		// Public data: each at most every 6 hours, failures only logged
-		await ctx.fuel.refreshIfStale();
-		await ctx.releases.checkIfDue();
+		await step("fuel", () => ctx.fuel.refreshIfStale());
+		await step("releases", () => ctx.releases.checkIfDue());
+		await step("firmwareImages", () => ctx.firmware.prune());
 		// Minutes for a country: in the background, one download at a time
 		void ctx.cells.refreshIfStale().catch(error => ctx.log.warn({ err: error }, "OpenCelliD cells not checked"));
-		await ctx.platformLog.snapshotQueries(ctx.sql);
-		await purgeLinks(ctx);
+		await step("slowQueries", () => ctx.platformLog.snapshotQueries(ctx.sql));
+		await step("links", () => purgeLinks(ctx));
 	}
 
 	// Positions of the phones: shorter retention than the trackers. The ids as constants: with
 	// a subquery TimescaleDB decompresses every compressed chunk to look for them
-	const phones = (await ctx.sql<{ id: number }[]>`SELECT id FROM devices WHERE kind = 'phone'`).map(row => row.id);
-	if (phones.length > 0) {
+	await step("phonePositions", async () => {
+		const phones = (await ctx.sql<{ id: number }[]>`SELECT id FROM devices WHERE kind = 'phone'`).map(row => row.id);
+		if (phones.length === 0) return;
 		await ctx.sql.begin(async tx => {
 			await allowDecompression(tx);
 			await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
@@ -111,12 +149,13 @@ export async function runJobs (ctx: Context): Promise<void> {
 				DELETE FROM positions WHERE device_id = ANY(${phones}::int[])
 					AND time < now() - ${`${ctx.config.PHONE_RETENTION_DAYS} days`}::interval`;
 		});
-	}
-	await ctx.sql`UPDATE devices SET paused_until = NULL WHERE paused_until < now()`;
-	await ctx.sql`DELETE FROM sessions WHERE expires_at < now()`;
-	await ctx.sql`DELETE FROM oidc_logins WHERE expires_at < now() - interval '1 day'`;
-	await ctx.sql`DELETE FROM auth_events WHERE created_at < now() - interval '1 year'`;
-	await ctx.sql`DELETE FROM notifications WHERE created_at < now() - interval '1 year'`;
+	});
+	await step("pauses", () => ctx.sql`UPDATE devices SET paused_until = NULL WHERE paused_until < now()`);
+	await step("sessions", () => ctx.sql`DELETE FROM sessions WHERE expires_at < now()`);
+	await step("logins", () => ctx.sql`DELETE FROM oidc_logins WHERE expires_at < now() - interval '1 day'`);
+	await step("authEvents", () => ctx.sql`DELETE FROM auth_events WHERE created_at < now() - interval '1 year'`);
+	await step("notifications", () => ctx.sql`DELETE FROM notifications WHERE created_at < now() - interval '1 year'`);
+	return failed;
 }
 
 export async function startServer (config: Config, output: FastifyBaseLogger = pino(createLogger(config.LOG_LEVEL)) as FastifyBaseLogger,
@@ -131,6 +170,8 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		lockMs: config.DATABASE_LOCK_TIMEOUT_MS,
 		idleInTransactionMs: config.DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS
 	});
+	// After a restart of the whole server the shared PostgreSQL may still be starting
+	await waitForDatabase(sql, (error, delayMs) => log.warn({ err: error, delayMs }, "Database not reachable yet, trying again"));
 	await migrate(sql, message => log.info(message));
 	await applyRetention(sql, config.RETENTION_DAYS, config.LOG_RETENTION_DAYS);
 	// Statistics of the queries: used only when the database loads the library
@@ -190,11 +231,16 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 	log.info({ publicUrl: config.PUBLIC_URL, androidPush: android !== null }, "Car tracking backend ready");
 
 	const jobsLog = of("jobs");
+	// A run still going when the timer fires again: that tick is skipped
+	const every = (work: () => Promise<unknown>, ms: number, failure: string) => {
+		const run = exclusive(work);
+		return setInterval(() => void run().catch(error => jobsLog.error({ err: error }, failure)), ms);
+	};
 	const jobs = [
-		setInterval(() => void runJobs(ctx).catch(error => jobsLog.error({ err: error }, "Jobs failed")), JOB_INTERVAL),
-		setInterval(() => void expireShares(ctx).catch(error => jobsLog.error({ err: error }, "Share expiry failed")), SHARE_JOB_INTERVAL),
+		every(() => runJobs(ctx), JOB_INTERVAL, "Jobs failed"),
+		every(() => expireShares(ctx), SHARE_JOB_INTERVAL, "Share expiry failed"),
 		// Parking reminders: the minute matters
-		setInterval(() => void runParkings(ctx).catch(error => jobsLog.error({ err: error }, "Parking job failed")), SHARE_JOB_INTERVAL)
+		every(() => runParkings(ctx), SHARE_JOB_INTERVAL, "Parking job failed")
 	];
 
 	return {

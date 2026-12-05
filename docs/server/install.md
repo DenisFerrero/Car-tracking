@@ -225,7 +225,14 @@ entro 3 secondi, altrimenti `503`: lo usano l'healthcheck del container e un eve
 monitoraggio esterno (es. Uptime Kuma). Finché il database non è raggiungibile (fermo, in
 riavvio o in avvio) anche le chiamate alle API rispondono `503` con `Retry-After: 10` e la app
 mostra *Servizio momentaneamente non disponibile*; il backend si ricollega da solo appena il
-database torna, senza riavvii.
+database torna, senza riavvii. All'avvio, se il database non risponde ancora (server appena
+riavviato, PostgreSQL di homelab-edge in partenza), il backend riprova per 2 minuti con attese
+crescenti prima di uscire; l'healthcheck del container concede 3 minuti all'avvio.
+
+I job periodici (ogni 10 minuti, la parte oraria ogni ora) fanno un passo alla volta: un passo
+che fallisce finisce nel [log della piattaforma](logs.md) e i successivi girano comunque; un
+giro ancora in corso quando scatta il successivo (per esempio il primo riepilogo di 400 giorni)
+fa saltare quel turno invece di sovrapporsi.
 
 ## 4. Utenti e accesso
 

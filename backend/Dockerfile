@@ -33,6 +33,7 @@ RUN node scripts/compress-web.ts web
 RUN mkdir -p /cache/tiles && chown node:node /cache/tiles
 USER node
 EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+# Start: up to 2 minutes waiting for the database (server restarted), then the migrations
+HEALTHCHECK --interval=30s --timeout=5s --start-period=3m \
 	CMD ["node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "src/main.ts"]
