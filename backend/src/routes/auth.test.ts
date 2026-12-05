@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { hashToken, pkceChallenge, randomToken } from "../auth/secrets.ts";
 import { OidcClient, OidcError } from "../auth/oidc.ts";
-import { Harness, OIDC_SECRET, PUBLIC_URL, SKIP } from "../test/harness.ts";
-import type { User } from "../test/harness.ts";
+import { Harness, OIDC_SECRET, PUBLIC_URL, SKIP, waitFor } from "../test/harness.ts";
+import type { Live, User } from "../test/harness.ts";
 import { FakeOidcProvider } from "../test/oidc-provider.ts";
 import type { FakeUser } from "../test/oidc-provider.ts";
 
@@ -11,6 +11,7 @@ const anna: FakeUser = { sub: "anna", email: "Anna@Example.com", name: "Anna Ros
 const root: FakeUser = { sub: "root", email: "root@example.com", name: "Root", groups: ["car-tracking", "car-tracking-admin"] };
 const guest: FakeUser = { sub: "guest", email: "guest@example.com", groups: ["immich"] };
 const nina: FakeUser = { sub: "nina", email: "nina@example.com", name: "Nina", groups: ["car-tracking"] };
+const zoe: FakeUser = { sub: "zoe", email: "zoe@example.com", name: "Zoe", groups: ["car-tracking"] };
 
 describe("login with OpenID Connect", { skip: SKIP }, () => {
 	let h: Harness;
@@ -249,6 +250,65 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		await assert.rejects(client.redeem("unknown", "v", "n"), (error: OidcError) => /answered 400/.test(error.message));
 	});
 
+	test("recent login only from a real authentication at the provider, not from a silent login", async () => {
+		const sensitive = (token: string) => h.api("POST", "/api/account/sessions/revoke-others", { token });
+		const authenticatedAt = async (token: string) =>
+			(await h.sql<{ at: Date }[]>`SELECT authenticated_at AS at FROM sessions WHERE token_hash = ${hashToken(token)}`)[0]!.at.getTime();
+
+		// The provider remembered the user (no password asked): authenticated an hour ago
+		provider.authTimeOffset = -3600;
+		const silent = await h.oidcSession(provider, zoe);
+		assert.ok(Math.abs(await authenticatedAt(silent) - (Date.now() - 3600e3)) < 5000);
+		assert.equal((await sensitive(silent)).body.error, "step_up_required");
+		// No auth_time from the provider: never recent
+		provider.authTimeOffset = 0;
+		provider.noAuthTime = true;
+		const unknown = await h.oidcSession(provider, zoe);
+		assert.equal(await authenticatedAt(unknown), 0);
+		assert.equal((await sensitive(unknown)).body.error, "step_up_required");
+		provider.noAuthTime = false;
+		// A clock of the provider ahead: never later than now
+		provider.authTimeOffset = 600;
+		const ahead = await h.oidcSession(provider, zoe);
+		assert.ok(await authenticatedAt(ahead) <= Date.now());
+		// Authenticated now (password, passkey or the confirmation with fresh=1)
+		provider.authTimeOffset = 0;
+		const fresh = await h.oidcSession(provider, zoe);
+		assert.equal((await sensitive(fresh)).status, 200);
+	});
+
+	test("the realtime channel ends with its session", async () => {
+		const user: User = await h.onboard("live@example.com", "Live");
+		const [other, closed, expired] = [await h.session(user.id), await h.session(user.id), await h.session(user.id)];
+		const [mine, logout, account, expiry] = [await h.live(user.token), await h.live(other), await h.live(closed), await h.live(expired)];
+		const ended = (live: Live) => waitFor(() => live.closed?.code === 4001);
+
+		// Logout, closed from the account, expired (found at the next ping)
+		await h.api("POST", "/api/auth/logout", { token: other });
+		await ended(logout);
+		assert.equal((await h.api("DELETE", `/api/account/sessions/${hashToken(closed).toString("hex")}`, { token: user.token })).status, 200);
+		await ended(account);
+		await h.sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = ${hashToken(expired)}`;
+		await h.server.ctx.hub.checkSessions();
+		await ended(expiry);
+		assert.equal(mine.closed, null);
+
+		// The other sessions closed: only the one that asked stays
+		const [left, right] = [await h.session(user.id), await h.session(user.id)];
+		const [stays, goes] = [await h.live(left), await h.live(right)];
+		assert.equal((await h.api("POST", "/api/auth/logout", { token: user.token })).status, 200);
+		assert.equal((await h.api("POST", "/api/account/sessions/revoke-others", { token: left })).status, 200);
+		await ended(goes);
+		assert.equal(stays.closed, null);
+
+		// No login at the provider for OIDC_REAUTH_DAYS (out of the group in lldap)
+		await h.sql`UPDATE users SET identity_checked_at = now() - interval '31 days' WHERE id = ${user.id}`;
+		await h.server.ctx.hub.checkSessions();
+		await ended(stays);
+		assert.equal(h.server.ctx.hub.connections, 0);
+		await h.server.ctx.hub.checkSessions();
+	});
+
 	test("sessions end after OIDC_REAUTH_DAYS and without a login at the provider", async () => {
 		const token = await h.oidcSession(provider, anna);
 		await h.sql`UPDATE users SET identity_checked_at = now() - interval '29 days' WHERE oidc_subject = 'anna'`;
@@ -351,6 +411,9 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		const events = await h.api("GET", `/api/admin/users/${user.id}/events`, { token: admin.token });
 		assert.ok(events.body.some((event: { event: string }) => event.event === "login_disabled"));
 		assert.equal((await h.api("DELETE", `/api/admin/users/${admin.id}`, { token: admin.token })).body.error, "self");
+		// Deleting an account and its history: a recent login, as for the own account
+		const oldAdmin = await h.session(admin.id, "app", 16 * 60e3);
+		assert.equal((await h.api("DELETE", `/api/admin/users/${user.id}`, { token: oldAdmin })).body.error, "step_up_required");
 		assert.equal((await h.api("DELETE", `/api/admin/users/${user.id}`, { token: admin.token })).status, 200);
 		assert.equal((await h.api("DELETE", `/api/admin/users/${user.id}`, { token: admin.token })).status, 404);
 	});

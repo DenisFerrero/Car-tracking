@@ -192,7 +192,10 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 			socket.close(4003, "bad origin");
 			return;
 		}
-		void ctx.hub.attach(socket, request.auth!.user);
+		void ctx.hub.attach(socket, request.auth!).catch(error => {
+			request.log.warn({ err: error }, "Realtime connection failed");
+			socket.close(1011, "unavailable");
+		});
 	});
 
 	registerAuthRoutes(app, ctx);

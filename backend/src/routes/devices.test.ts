@@ -335,8 +335,16 @@ describe("devices, sharing, arrival areas", { skip: !process.env.TEST_DATABASE_U
 		await stepUp("POST", `/api/devices/${deviceId}/commands`, { type: "antitheft", seconds: 3600 });
 		await stepUp("POST", `/api/devices/${deviceId}/shares`, { userId: viewer.id, expiresAt: null });
 		await stepUp("POST", `/api/devices/${deviceId}/links`, { label: "Officina", hours: 2 });
+		await stepUp("PATCH", `/api/devices/${deviceId}/shares/${viewer.id}`, { expiresAt: null });
+		await stepUp("PUT", `/api/devices/${deviceId}/notification-settings`, { kinds: ["offline"] });
 		await stepUp("DELETE", `/api/devices/${deviceId}/tracker`);
 		await stepUp("DELETE", `/api/devices/${deviceId}`);
+		// Closing sessions: the one of the phone of the owner would take its push target away
+		await stepUp("POST", "/api/account/sessions/revoke-others");
+		await stepUp("DELETE", `/api/account/sessions/${"0".repeat(64)}`);
+		// Turning the alarms on again (or keeping them) works with any session
+		const { available } = (await h.api("GET", `/api/devices/${deviceId}/notification-settings`, { token: old })).body;
+		assert.equal((await h.api("PUT", `/api/devices/${deviceId}/notification-settings`, { token: old, body: { kinds: available } })).status, 200);
 		// The rest works with any session: resuming the antitheft, locating the car
 		assert.equal((await h.api("POST", `/api/devices/${deviceId}/commands`, { token: old, body: { type: "antitheft", seconds: 0 } })).status, 200);
 		assert.equal((await h.api("POST", `/api/devices/${deviceId}/commands`, { token: old, body: { type: "locate" } })).status, 200);

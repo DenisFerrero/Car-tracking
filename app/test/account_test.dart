@@ -110,6 +110,60 @@ void main() {
     });
   });
 
+  group('recent login', () {
+    testWidgets('closing sessions: a new login first when the server asks (Android)', (tester) async {
+      var fresh = false;
+      final backend = accountBackend()
+        ..on('POST', '/api/account/sessions/revoke-others', (_) => fresh ? {'ok': true} : Reply.error(401, 'step_up_required'))
+        ..on('DELETE', '/api/account/sessions/2', (_) => Reply.error(401, 'step_up_required'))
+        ..on('POST', '/api/auth/oidc/exchange', (_) {
+          fresh = true;
+          return {'stage': 'full', 'token': 'new'};
+        });
+      final app = await openAccount(tester, backend, web: false);
+
+      // Not confirmed: nothing closed, no error
+      await reveal(tester, find.text(it.activeSessions));
+      await tapAndSettle(tester, find.byTooltip(it.disconnect).first);
+      expect(find.text(it.reloginBody), findsOneWidget);
+      await tapAndSettle(tester, find.text(it.cancel));
+      expect(backend.calls('/api/account/sessions/2', 'DELETE'), hasLength(1));
+      expect(find.text(it.operationCancelled), findsNothing);
+
+      // Logged in again: closed
+      app.browser.answer = (_) => Uri.parse('cartracking://auth?login_code=c1');
+      await tapAndSettle(tester, find.text(it.disconnectOthers));
+      await tapAndSettle(tester, find.byKey(const Key('relogin')));
+      expect(app.browser.opened.last.queryParameters['fresh'], '1');
+      expect(backend.calls('/api/account/sessions/revoke-others', 'POST'), hasLength(2));
+      expect(find.text(it.sessionsClosed), findsOneWidget);
+    });
+
+    testWidgets('administration: a deletion after a new login, confirmed once', (tester) async {
+      var fresh = false;
+      final backend = accountBackend()
+        ..on('GET', '/api/admin/users', (_) => [
+              {'id': 1, 'name': 'Anna', 'email': 'anna@example.com', 'isAdmin': true, 'devices': 1},
+              {'id': 2, 'name': 'Mario', 'email': 'mario@example.com', 'isAdmin': false, 'devices': 2, 'disabled': false},
+            ])
+        ..on('GET', '/api/admin/access', (_) => {'usersUrl': null, 'accessGroup': 'a', 'adminGroup': 'b', 'reauthDays': 30})
+        ..on('DELETE', '/api/admin/users/2', (_) => fresh ? {'ok': true} : Reply.error(401, 'step_up_required'))
+        ..on('POST', '/api/auth/oidc/exchange', (_) {
+          fresh = true;
+          return {'stage': 'full', 'token': 'new'};
+        });
+      final app = await openAccount(tester, backend, web: false);
+      app.browser.answer = (_) => Uri.parse('cartracking://auth?login_code=c1');
+      await tapAndSettle(tester, find.text(it.administration));
+      await tapAndSettle(tester, find.byType(PopupMenuButton<String>).first);
+      await tapAndSettle(tester, find.text(it.delete).last);
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, it.delete));
+      await tapAndSettle(tester, find.byKey(const Key('relogin')));
+      expect(backend.calls('/api/admin/users/2', 'DELETE'), hasLength(2));
+      expect(find.text(it.deleteUserTitle('Mario')), findsNothing);
+    });
+  });
+
   group('administration', () {
     FakeBackend adminBackend() => accountBackend()
       ..on('GET', '/api/admin/users', (_) => [

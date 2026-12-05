@@ -154,8 +154,11 @@ management deletes it, or removes it from the group.
 
 ## Recent login and new logins
 
-Sensitive operations need a login of the last 15 minutes: pausing the anti-theft, removing a
-tracker, phone or vehicle, a new share, a new temporary link, deleting the account. With an
+Sensitive operations need a login of the last 15 minutes: pausing the anti-theft, turning
+alarms off, removing a tracker, phone or vehicle, a new share or a changed end of one, a new
+temporary link, closing other sessions, deleting the account (and, for the administrators, a
+user or a firmware). What counts is the last time you entered password and second factor at
+Authelia: a login where Authelia recognized you without asking anything isn't enough. With an
 older login the app asks to log in again at Authelia: in the Android app the operation goes on
 by itself when back; on the web the page goes through Authelia and the operation has to be
 repeated when back.

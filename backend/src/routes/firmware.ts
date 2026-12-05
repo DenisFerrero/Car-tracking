@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
+import { requireRecentLogin } from "../http/session.ts";
 import { requireTracker } from "../services/access.ts";
 import { FirmwareError } from "../services/firmware.ts";
 import { idParams } from "./devices.ts";
@@ -66,6 +67,7 @@ export function registerFirmwareRoutes (app: FastifyInstance, ctx: Context): voi
 
 	app.delete("/api/admin/firmware/:id", async (request) => {
 		const { id } = parse(idParams, request.params);
+		requireRecentLogin(request);
 		if (!(await firmware.remove(id))) throw notFound();
 		return { ok: true };
 	});

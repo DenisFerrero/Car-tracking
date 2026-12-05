@@ -45,9 +45,13 @@ next login. Users are created in lldap (`https://USERS_HOST`), there is no publi
 ## Session lifetime
 
 A session lasts until logout, at most `OIDC_REAUTH_DAYS` days (30) after the last login at
-Authelia: then the app asks to log in again. **Deleting your own account** needs a login of the
-last 15 minutes: otherwise the app asks for a new login at Authelia (with the password even if
-the Authelia session is open), then for the confirmation again.
+Authelia: then the app asks to log in again. **Deleting your own account** (like the other
+[sensitive operations](../app/features.md#recent-login-and-new-logins)) needs an authentication
+at Authelia of the last 15 minutes, taken from the `auth_time` of the id_token: a silent login
+with the Authelia session still open doesn't count. Otherwise the app asks for a new login at
+Authelia (with the password even if the Authelia session is open), then for the confirmation
+again. When a session ends (logout, closed, expired, user removed from the group) its realtime
+channel and its push notifications end too.
 
 ## Account linking
 

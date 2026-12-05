@@ -137,7 +137,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   Future<Map<String, dynamic>> _loadKinds() async =>
       await api.get('/api/devices/${device.id}/notification-settings') as Map<String, dynamic>;
 
-  /// Removal and shares need a recent login (withRecentLogin), the other changes don't
+  /// Removal, shares and alarms turned off need a recent login (withRecentLogin), the other changes don't
   Future<void> _guard(Future<void> Function() action, [String? done]) async {
     try {
       if (!await withRecentLogin(context, ref, action)) return;

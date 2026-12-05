@@ -3,6 +3,7 @@ import { z } from "zod";
 import { logAuthEvent } from "../context.ts";
 import type { Context } from "../context.ts";
 import { forbidden, notFound, parse } from "../http/errors.ts";
+import { requireRecentLogin } from "../http/session.ts";
 import { deleteUser } from "../services/accounts.ts";
 import { backupState } from "../services/backups.ts";
 import { LOG_KINDS } from "../services/platform-log.ts";
@@ -85,6 +86,7 @@ export function registerAdminRoutes (app: FastifyInstance, ctx: Context): void {
 		if (id === request.auth!.user.id) throw forbidden("You can't delete your own account", "self");
 		const [user] = await sql`SELECT 1 FROM users WHERE id = ${id}`;
 		if (!user) throw notFound();
+		requireRecentLogin(request);
 		await deleteUser(ctx, id);
 		return { ok: true };
 	});

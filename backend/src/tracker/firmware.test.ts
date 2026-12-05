@@ -157,6 +157,8 @@ describe("firmware updates over the air", { skip: SKIP }, () => {
 		const list = (await h.api("GET", "/api/admin/firmware", { token: admin.token })).body;
 		assert.deepEqual(list.map((item: { version: string }) => item.version).sort(), ["2.1.0", "2.3.0", "2.4.0", "2.4.0"]);
 		assert.match(list[0].sha256, /^[0-9a-f]{64}$/);
+		const old = await h.session(admin.id, "app", 16 * 60e3);
+		assert.equal((await h.api("DELETE", `/api/admin/firmware/${ids.newer}`, { token: old })).body.error, "step_up_required");
 		assert.equal((await h.api("DELETE", `/api/admin/firmware/${ids.newer}`, { token: admin.token })).status, 200);
 		assert.equal((await h.api("DELETE", `/api/admin/firmware/${ids.newer}`, { token: admin.token })).status, 404);
 	});

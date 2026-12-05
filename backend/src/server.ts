@@ -7,7 +7,7 @@ import { allowDecompression, allowLongStatements, connect, MAINTENANCE_TIMEOUT_M
 import type { Sql } from "./db.ts";
 import { oidcSettings, OidcClient } from "./auth/oidc.ts";
 import { DeviceSecrets } from "./crypto/device.ts";
-import { Sessions } from "./http/session.ts";
+import { Sessions, validSessions } from "./http/session.ts";
 import { Cells } from "./services/cells.ts";
 import { Commands } from "./services/commands.ts";
 import { Firmware } from "./services/firmware.ts";
@@ -140,7 +140,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 
 	const secrets = new DeviceSecrets(config.CRYPTO_MASTER_KEY);
 	const commands = new Commands(sql, secrets, of("commands"));
-	const hub = new Hub(sql, of("realtime"), commands);
+	const hub = new Hub(sql, of("realtime"), commands, hashes => validSessions(sql, hashes, config.OIDC_REAUTH_DAYS));
 	const firmware = new Firmware(sql, secrets, commands, hub, of("firmware"));
 	// Android only with both files of Firebase; Web Push always
 	const android = config.FCM_SERVICE_ACCOUNT && config.FCM_APP ? {
@@ -148,7 +148,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		app: parseFirebaseApp(config.FCM_APP, config.ANDROID_PACKAGE)
 	} : null;
 	if (!android && (config.FCM_SERVICE_ACCOUNT || config.FCM_APP)) log.warn("Push on Android off: both FCM_SERVICE_ACCOUNT and FCM_APP are needed");
-	const push = new Push(sql, of("push"), android, new WebPush(config.CRYPTO_MASTER_KEY, config.PUBLIC_URL), config.TIMEZONE);
+	const push = new Push(sql, of("push"), android, new WebPush(config.CRYPTO_MASTER_KEY, config.PUBLIC_URL), config.TIMEZONE, config.OIDC_REAUTH_DAYS);
 	const notifier = new Notifier(sql, hub, push);
 	// Entries recorded so far wait in memory until here
 	const alerts: number[] = [];
@@ -165,7 +165,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		log,
 		secrets,
 		oidc,
-		sessions: new Sessions(sql, config),
+		sessions: new Sessions(sql, config, hub),
 		hub,
 		commands,
 		firmware,
