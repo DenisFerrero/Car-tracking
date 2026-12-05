@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { connect, migrate } from "../src/db.ts";
 import type { Sql } from "../src/db.ts";
+import { resetSchema } from "../src/test/reset.ts";
 
 // Upgrade of a database full of data, as the backend does at startup on a server: the
 // schema of a previous version with its data (the load test seed of that version, when it
@@ -11,8 +12,9 @@ import type { Sql } from "../src/db.ts";
 // was there must still be there, unchanged (except DROPPED); a second start applies nothing.
 //   npm run check-upgrade                 previous version: the latest release (tag v*), else the parent commit
 //   npm run check-upgrade -- v2.4.0       a given version
-// The database: a TimescaleDB container started for the check, or UPGRADE_DATABASE_URL (a
-// dedicated database whose name ends with _upgrade: it is emptied).
+// The database: a TimescaleDB container started for the check, used as in production with the
+// account of the backend (owner of the database, not a superuser: scripts/owner-database.sql),
+// or UPGRADE_DATABASE_URL (a dedicated database whose name ends with _upgrade: it is emptied).
 
 const MASTER_KEY = "upgrade-check-master-key-0123456789abcdef";
 const IMAGE = "timescale/timescaledb:2.32.2-pg17";
@@ -98,25 +100,27 @@ try {
 		if (!/_upgrade$/.test(new URL(url).pathname)) throw new Error("UPGRADE_DATABASE_URL: the name of the database must end with _upgrade (it is emptied)");
 	} else {
 		execFileSync("docker", ["rm", "-f", CONTAINER], { stdio: "ignore" });
-		execFileSync("docker", ["run", "-d", "--name", CONTAINER, "-p", "55434:5432", "-e", "POSTGRES_PASSWORD=upgrade", "-e", "POSTGRES_DB=ct_upgrade",
+		execFileSync("docker", ["run", "-d", "--name", CONTAINER, "-p", "55434:5432", "-e", "POSTGRES_PASSWORD=upgrade",
 			IMAGE, "postgres", "-c", "shared_preload_libraries=timescaledb,pg_stat_statements"], { stdio: "ignore" });
 		started = true;
-		url = "postgres://postgres:upgrade@127.0.0.1:55434/ct_upgrade";
+		// On TCP: the temporary server of the first initialization listens only on the socket
+		const psql = (args: string[], input?: Buffer) => execFileSync("docker", ["exec", "-i", CONTAINER, "psql", "-h", "127.0.0.1", "-U", "postgres", ...args],
+			{ stdio: [input ? "pipe" : "ignore", "ignore", "pipe"], ...(input ? { input } : {}) });
+		for (let attempt = 0; ; attempt++) {
+			try {
+				psql(["-c", "SELECT 1"]);
+				break;
+			} catch (error) {
+				if (attempt >= 60) throw error;
+				await new Promise(resolve => setTimeout(resolve, 1000));
+			}
+		}
+		psql(["-v", "owner=car_tracking", "-v", "password=upgrade", "-v", "database=ct_upgrade", "-f", "-"],
+			fs.readFileSync(path.join(BACKEND, "scripts", "owner-database.sql")));
+		url = "postgres://car_tracking:upgrade@127.0.0.1:55434/ct_upgrade";
 	}
 	const sql = connect(url);
-	for (let attempt = 0; ; attempt++) {
-		try {
-			await sql`SELECT 1`;
-			// The first initialization restarts the server once
-			if (started && attempt === 0) await new Promise(resolve => setTimeout(resolve, 3000));
-			await sql`SELECT 1`;
-			break;
-		} catch (error) {
-			if (attempt >= 60) throw error;
-			await new Promise(resolve => setTimeout(resolve, 1000));
-		}
-	}
-	await sql.unsafe("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;");
+	await resetSchema(sql);
 
 	// The previous version: its migrations and its data
 	previous("migrate.ts");

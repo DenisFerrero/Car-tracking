@@ -157,11 +157,17 @@ describe("platform log", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABAS
 			await platform.snapshotQueries(h.sql);
 			assert.equal((await rows("slow_query")).filter(row => row.message.includes("pg_sleep")).length, 1);
 		}
-		// Not loaded: only the other entries
-		await h.sql`DROP EXTENSION IF EXISTS pg_stat_statements`;
-		await platform.snapshotQueries(h.sql);
-		assert.equal(platform.slowQueriesAvailable, false);
-		await h.sql`CREATE EXTENSION IF NOT EXISTS pg_stat_statements`;
+		// Not loaded: only the other entries. The account of the backend can't drop the
+		// extension (created by the superuser): a connection that doesn't see it
+		const hidden = await h.sql.reserve();
+		try {
+			await hidden`SET search_path TO pg_catalog`;
+			await platform.snapshotQueries(hidden as unknown as typeof h.sql);
+			assert.equal(platform.slowQueriesAvailable, false);
+		} finally {
+			await hidden`RESET search_path`;
+			hidden.release();
+		}
 	});
 
 	test("read by the administrators, grouped", async () => {
