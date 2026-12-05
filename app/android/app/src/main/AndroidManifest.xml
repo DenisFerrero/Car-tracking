@@ -12,10 +12,16 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Optional lock of the app: biometrics or the screen lock of the phone (local_auth) -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- No backup nor transfer to another phone (Android 12+: dataExtractionRules): the upload
+         token of the phone sharing, the queue of its positions and the session would leave the
+         phone, and the encrypted storage can't be read without its key in the Keystore -->
     <application
         android:label="Car Tracking"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

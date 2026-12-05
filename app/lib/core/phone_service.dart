@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -18,7 +19,43 @@ import 'phone_uploader.dart';
 
 const _configKey = 'phone.config';
 const _labelsKey = 'phone.labels';
+const _tokenKey = 'phone.token';
 const _serviceId = 4100;
+
+// The upload token stays in the encrypted storage of the system (key in the Android Keystore,
+// as the session of the app), the rest of the configuration in the preferences of
+// flutter_foreground_task; the service isolate reads both. The app is excluded from the
+// Android backups (AndroidManifest.xml, data_extraction_rules.xml).
+const _secure = FlutterSecureStorage();
+
+Future<void> _saveConfig(PhoneConfig config) async {
+  await _secure.write(key: _tokenKey, value: config.token);
+  await FlutterForegroundTask.saveData(key: _configKey, value: jsonEncode(config.toJson()..remove('token')));
+}
+
+/// The configuration saved by the app, null when there is none or the token can't be read
+Future<PhoneConfig?> _readConfig() async {
+  final stored = await FlutterForegroundTask.getData<String>(key: _configKey);
+  if (stored == null) return null;
+  String? token;
+  try {
+    token = await _secure.read(key: _tokenKey);
+  } on Exception {
+    return null;
+  }
+  final json = jsonDecode(stored);
+  if (token == null || json is! Map) return null;
+  return PhoneConfig.fromJson({...json, 'token': token});
+}
+
+Future<void> _forgetConfig() async {
+  await FlutterForegroundTask.removeData(key: _configKey);
+  try {
+    await _secure.delete(key: _tokenKey);
+  } on Exception {
+    // Storage not readable: the token is useless without the configuration
+  }
+}
 
 /// File of the fixes not sent yet, in the private folder of the app
 Future<FilePhoneQueueStore> _queueStore() async => FilePhoneQueueStore('${(await getApplicationSupportDirectory()).path}/phone_queue.json');
@@ -55,8 +92,7 @@ class _PhoneTaskHandler extends TaskHandler {
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    final stored = await FlutterForegroundTask.getData<String>(key: _configKey);
-    final config = stored == null ? null : PhoneConfig.fromJson(jsonDecode(stored));
+    final config = await _readConfig();
     if (config == null) {
       await FlutterForegroundTask.stopService();
       return;
@@ -74,7 +110,7 @@ class _PhoneTaskHandler extends TaskHandler {
       FlutterForegroundTask.sendDataToMain(status.toJson());
       if (status.pausedUntil != _shownPause) _showPause(status.pausedUntil);
       if (status.gone) {
-        FlutterForegroundTask.removeData(key: _configKey);
+        _forgetConfig();
         FlutterForegroundTask.stopService();
       }
     })
@@ -115,7 +151,7 @@ class _PhoneTaskHandler extends TaskHandler {
     if (data is Map && data.containsKey('vehicle')) {
       final id = data['vehicle'];
       uploader.drive(id is int ? id : null);
-      FlutterForegroundTask.saveData(key: _configKey, value: jsonEncode(uploader.config.withVehicle(uploader.vehicleId).toJson()));
+      _saveConfig(uploader.config.withVehicle(uploader.vehicleId));
     }
   }
 
@@ -181,7 +217,7 @@ class ForegroundPhoneService implements PhoneService {
 
   @override
   Future<bool> start(PhoneConfig config, {required Map<String, String> labels}) async {
-    await FlutterForegroundTask.saveData(key: _configKey, value: jsonEncode(config.toJson()));
+    await _saveConfig(config);
     await FlutterForegroundTask.saveData(key: _labelsKey, value: jsonEncode(labels));
     if (await FlutterForegroundTask.isRunningService) await FlutterForegroundTask.stopService();
     final result = await FlutterForegroundTask.startService(
@@ -198,7 +234,7 @@ class ForegroundPhoneService implements PhoneService {
   /// Stopped by the user or at the logout: the upload token is forgotten as well
   @override
   Future<void> stop() async {
-    await FlutterForegroundTask.removeData(key: _configKey);
+    await _forgetConfig();
     await FlutterForegroundTask.stopService();
     // The fixes not sent go with the sharing
     if (supported) await (await _queueStore()).delete();
@@ -210,8 +246,7 @@ class ForegroundPhoneService implements PhoneService {
   @override
   Future<PhoneConfig?> config() async {
     if (!supported) return null;
-    final stored = await FlutterForegroundTask.getData<String>(key: _configKey);
-    return stored == null ? null : PhoneConfig.fromJson(jsonDecode(stored));
+    return _readConfig();
   }
 
   @override
