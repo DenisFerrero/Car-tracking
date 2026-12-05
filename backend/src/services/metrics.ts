@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { limiter } from "../db.ts";
 import type { Sql } from "../db.ts";
 import { visibleDevices } from "./access.ts";
 import type { DeviceKind } from "./access.ts";
@@ -282,10 +283,12 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 	const devices = new Map<number, DeviceInfo>(rows.map(row => [row.id, { ...row, name: deviceName(row) }]));
 	const todayIso = await today(sql, timeZone);
 
-	// The same data of a device in more widgets is read once
+	// The same data of a device in more widgets is read once. Every read goes through run: at
+	// most QUERY_CONCURRENCY connections of the pool for the whole dashboard
+	const run = limiter();
 	const cache = new Map<string, Promise<unknown>>();
 	const once = <T>(key: string, load: () => Promise<T>): Promise<T> => {
-		if (!cache.has(key)) cache.set(key, load());
+		if (!cache.has(key)) cache.set(key, run(load));
 		return cache.get(key) as Promise<T>;
 	};
 	const daysOfDevice = (device: DeviceInfo, from: string, to: string) =>
@@ -357,18 +360,18 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 		const where = sql`device_id = ANY (${list}) AND time >= ${start} AND time < ${end}`;
 
 		if (group === "total") {
-			const [row] = await sql<{ value: number | null }[]>`SELECT ${result} AS value FROM ${table} WHERE ${where}`;
+			const [row] = await run(() => sql<{ value: number | null }[]>`SELECT ${result} AS value FROM ${table} WHERE ${where}`);
 			return { value: row!.value };
 		}
 		if (group === "vehicle") {
-			const rows = await sql<{ device_id: number; value: number | null }[]>`
-				SELECT device_id, ${result} AS value FROM ${table} WHERE ${where} GROUP BY 1`;
+			const rows = await run(() => sql<{ device_id: number; value: number | null }[]>`
+				SELECT device_id, ${result} AS value FROM ${table} WHERE ${where} GROUP BY 1`);
 			const byDevice = new Map(rows.map(row => [row.device_id, row.value]));
 			return { values: list.map(id => ({ deviceId: id, value: byDevice.get(id) ?? null })) };
 		}
-		const rows = await sql<{ device_id: number; time: Date; value: number | null }[]>`
+		const rows = await run(() => sql<{ device_id: number; time: Date; value: number | null }[]>`
 			SELECT device_id, time_bucket(${bucket}::interval, time, ${timeZone}) AS time, ${result} AS value
-			FROM ${table} WHERE ${where} GROUP BY 1, 2 ORDER BY 1, 2`;
+			FROM ${table} WHERE ${where} GROUP BY 1, 2 ORDER BY 1, 2`);
 		return {
 			bucket,
 			series: list.map(id => ({ deviceId: id, points: rows.filter(row => row.device_id === id).map(row => [row.time, row.value]) }))
@@ -383,10 +386,10 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 		}
 		// Deadlines of the vehicles, the closest first
 		const items = [];
-		const deadlines = ids.length === 0 ? [] : await sql<{ device_id: number; kind: string; title: string; due_date: string | null;
+		const deadlines = ids.length === 0 ? [] : await run(() => sql<{ device_id: number; kind: string; title: string; due_date: string | null;
 			due_km: number | null; remind_days: number; remind_km: number }[]>`
 			SELECT device_id, kind, title, to_char(due_date, 'YYYY-MM-DD') AS due_date, due_km, remind_days, remind_km
-			FROM maintenance WHERE device_id = ANY (${ids.map(device => device.id)})`;
+			FROM maintenance WHERE device_id = ANY (${ids.map(device => device.id)})`);
 		for (const row of deadlines) {
 			const km = await odometerOf(devices.get(row.device_id)!);
 			items.push({ deviceId: row.device_id, kind: row.kind, title: row.title, dueDate: row.due_date, dueKm: row.due_km,

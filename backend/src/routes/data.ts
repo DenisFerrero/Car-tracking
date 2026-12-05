@@ -7,6 +7,7 @@ import type { PositionRow } from "../services/access.ts";
 import { CONNECTION_COST, CsvWriter, FRAME_OVERHEAD, GpxWriter, bucketFor, toLogbook, tripsOfKind } from "../services/analytics.ts";
 import { hasCosts, sumCosts, tripCost, vehicleProfile } from "../services/costs.ts";
 import { refreshDay } from "../services/daily.ts";
+import { limiter } from "../db.ts";
 import { positionPages, textStream } from "../services/export.ts";
 import type { ExportPoint, TrackPoint } from "../services/analytics.ts";
 import { deviceName } from "../services/notifier.ts";
@@ -184,17 +185,19 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 	app.get("/api/devices/:id/distribution", async (request) => {
 		const { id, from, to } = await load(request);
 		const where = sql`device_id = ${id} AND time BETWEEN ${from} AND ${to}`;
+		// At most QUERY_CONCURRENCY connections of the pool for one request
+		const run = limiter();
 		const [signal, satellites, speed, quality] = await Promise.all([
-			sql`SELECT (floor(signal / 5.0) * 5)::int AS value, count(*)::int AS count FROM positions
-				WHERE ${where} AND signal IS NOT NULL GROUP BY 1 ORDER BY 1`,
-			sql`SELECT satellites AS value, count(*)::int AS count FROM positions
-				WHERE ${where} AND satellites IS NOT NULL GROUP BY 1 ORDER BY 1`,
-			sql`SELECT (floor(speed / 10.0) * 10)::int AS value, count(*)::int AS count FROM positions
-				WHERE ${where} AND speed IS NOT NULL AND status = 0 GROUP BY 1 ORDER BY 1`,
-			sql`SELECT count(*)::int AS total, (count(*) FILTER (WHERE stale))::int AS stale,
+			run(() => sql`SELECT (floor(signal / 5.0) * 5)::int AS value, count(*)::int AS count FROM positions
+				WHERE ${where} AND signal IS NOT NULL GROUP BY 1 ORDER BY 1`),
+			run(() => sql`SELECT satellites AS value, count(*)::int AS count FROM positions
+				WHERE ${where} AND satellites IS NOT NULL GROUP BY 1 ORDER BY 1`),
+			run(() => sql`SELECT (floor(speed / 10.0) * 10)::int AS value, count(*)::int AS count FROM positions
+				WHERE ${where} AND speed IS NOT NULL AND status = 0 GROUP BY 1 ORDER BY 1`),
+			run(() => sql`SELECT count(*)::int AS total, (count(*) FILTER (WHERE stale))::int AS stale,
 				(count(*) FILTER (WHERE NOT stale AND satellites < 6))::int AS weak_fix,
 				(count(*) FILTER (WHERE signal < -105))::int AS weak_signal
-				FROM positions WHERE ${where}`
+				FROM positions WHERE ${where}`)
 		]);
 		return { signal, satellites, speed, quality: quality[0] };
 	});

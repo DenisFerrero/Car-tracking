@@ -58,13 +58,43 @@ export async function withLongStatements<T> (sql: Sql, statementMs: number, work
 	}
 }
 
+/** Connections of the pool */
+export const POOL_SIZE = 10;
+
+/**
+ * Queries of one request at the same time at most (dashboards, summaries, distributions): a big
+ * request leaves connections of the pool to the inserts of the trackers and to /healthz
+ */
+export const QUERY_CONCURRENCY = 3;
+
+/**
+ * Runs the works given to it at most `limit` at a time, the others wait in order. Only for
+ * works that don't call it again (they would wait for themselves).
+ */
+export function limiter (limit: number = QUERY_CONCURRENCY): <T>(work: () => Promise<T>) => Promise<T> {
+	let active = 0;
+	const waiting: (() => void)[] = [];
+	return async <T>(work: () => Promise<T>): Promise<T> => {
+		// A place handed over by a work that ended keeps the count as it is
+		if (active >= limit) await new Promise<void>(resolve => waiting.push(resolve));
+		else active += 1;
+		try {
+			return await work();
+		} finally {
+			const next = waiting.shift();
+			if (next) next();
+			else active -= 1;
+		}
+	};
+}
+
 /**
  * Pool of connections. With timeouts (the backend) every session starts with those limits;
  * without them (scripts, tests) only the settings of the server apply.
  */
 export function connect (url: string, timeouts: SessionTimeouts | null = null): Sql {
 	return postgres(url, {
-		max: 10,
+		max: POOL_SIZE,
 		idle_timeout: 30,
 		// BIGINT (cell ids, counters) as JS numbers: they stay below 2^53
 		types: { bigint: { to: 20, from: [20], parse: (value: string) => Number(value), serialize: (value: number) => String(value) } },
