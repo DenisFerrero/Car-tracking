@@ -106,7 +106,7 @@
   sola lettura.
 - **Privacy verso terzi**: i tasselli della mappa passano dalla cache del server (il fornitore
   non vede indirizzi né zone guardate dagli utenti; quelli mancanti si scaricano solo per una
-  sessione o un link pubblico valido, con un tetto al minuto per tutto il server) e la posizione dalle celle si cerca in una
+  sessione o un link pubblico valido, con un tetto al minuto per tutto il server e uno di 5000 al giorno per indirizzo, 429 oltre; i tasselli già in cache si servono sempre) e la posizione dalle celle si cerca in una
   copia di OpenCelliD sul server; solo le celle che non conosce vanno, se configurata, a un'API
   esterna ([Mappe](../server/install.md#mappe), [Posizione dalla cella](../server/opencellid.md)).
 - **Database**: il backend con un account dedicato, proprietario del solo database

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyBaseLogger } from "fastify";
+import { Throttle } from "./throttle.ts";
 
 // Cache of the map tiles on the server: the app (and the pages of the public links) ask the
 // backend, which downloads each tile from MAP_TILE_URL once and keeps it as long as the
@@ -8,7 +9,8 @@ import type { FastifyBaseLogger } from "fastify";
 // asks again. With the provider unreachable the old tile is still served. The file of a
 // tile has as modification time its expiry; above the size limit the tiles that expire
 // first go. Downloads from the provider are capped per minute for the whole server (no
-// bulk downloading, as the policy asks); above the cap the old tile or nothing.
+// bulk downloading, as the policy asks) and per day for each client; above the caps the old
+// tile or nothing. The tiles already cached never count.
 
 export interface Tile {
 	data: Buffer;
@@ -27,6 +29,8 @@ const CLIENT_MAX_AGE = 86400;
 const MAX_TILE_BYTES = 1024 * 1024;
 
 export const MAX_ZOOM = 19;
+/** Tiles downloaded from the provider for one client address a day (a map with an empty cache asks 50-100 a view) */
+export const CLIENT_DOWNLOADS_PER_DAY = 5000;
 
 function typeOf (data: Buffer): string {
 	if (data.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "image/png";
@@ -65,12 +69,17 @@ export class TileCache {
 	/** Times of the downloads of the last minute */
 	readonly #downloads: number[] = [];
 	#limitedAt = 0;
+	/** Downloads of each client in the day: above the budget no more until the day ends */
+	readonly #clients: Throttle;
+	#sweptAt = Date.now();
 
-	constructor (dir: string, upstream: string, maxMb: number, publicUrl: string, log: FastifyBaseLogger, downloadsPerMinute = Infinity) {
+	constructor (dir: string, upstream: string, maxMb: number, publicUrl: string, log: FastifyBaseLogger, downloadsPerMinute = Infinity,
+		clientDownloadsPerDay = CLIENT_DOWNLOADS_PER_DAY) {
 		this.#dir = dir;
 		this.#upstream = upstream;
 		this.#maxBytes = maxMb * 1024 * 1024;
 		this.#perMinute = downloadsPerMinute;
+		this.#clients = new Throttle(clientDownloadsPerDay, 86400e3, 3600e3);
 		// The tile policy asks for an identifying User-Agent
 		this.#headers = { "user-agent": `car-tracking-backend (+${publicUrl})`, referer: `${publicUrl}/` };
 		this.#log = log;
@@ -78,9 +87,10 @@ export class TileCache {
 
 	/**
 	 * The tile, null when the provider has none and none is cached. Without `download` only
-	 * the cached tiles (also expired ones): the provider is not asked
+	 * the cached tiles (also expired ones): the provider is not asked. With the key of a client
+	 * (addressKey) a download counts in its budget of the day.
 	 */
-	async get (z: number, x: number, y: number, download = true): Promise<Tile | null> {
+	async get (z: number, x: number, y: number, download: boolean | string = true): Promise<Tile | null> {
 		const key = `${z}/${x}/${y}`;
 		const file = path.join(this.#dir, String(z), String(x), String(y));
 		const stat = await fs.stat(file).catch(() => null);
@@ -90,7 +100,7 @@ export class TileCache {
 			return { data, type: typeOf(data), maxAge: Math.min(CLIENT_MAX_AGE, Math.round((stat.mtimeMs - now) / 1000)) };
 		}
 		let pending = this.#inflight.get(key);
-		if (!pending && download && this.#allowDownload(now)) {
+		if (!pending && download !== false && this.#allowDownload(now, download)) {
 			pending = this.#download(z, x, y, file).finally(() => this.#inflight.delete(key));
 			this.#inflight.set(key, pending);
 		}
@@ -101,8 +111,8 @@ export class TileCache {
 		return { data, type: typeOf(data), maxAge: MIN_MAX_AGE };
 	}
 
-	/** Below the downloads per minute of the server */
-	#allowDownload (now: number): boolean {
+	/** Below the downloads per minute of the server and, for a client, its downloads of the day */
+	#allowDownload (now: number, client: true | string): boolean {
 		while (this.#downloads.length > 0 && now - this.#downloads[0]! >= 60e3) this.#downloads.shift();
 		if (this.#downloads.length >= this.#perMinute) {
 			// Once a minute in the log: many users, or someone scanning the map
@@ -112,8 +122,25 @@ export class TileCache {
 			}
 			return false;
 		}
+		if (client !== true) {
+			if (now - this.#sweptAt >= 3600e3) {
+				this.#clients.sweep(now);
+				this.#sweptAt = now;
+			}
+			const before = this.#clients.isBanned(client, now);
+			if (!this.#clients.hit(client, now)) {
+				// Once per client and day: someone downloading the map through a session or a link
+				if (!before) this.#log.warn({}, "Tile downloads of a client limited for the day");
+				return false;
+			}
+		}
 		this.#downloads.push(now);
 		return true;
+	}
+
+	/** The client used its downloads of the day */
+	limited (client: string, now = Date.now()): boolean {
+		return this.#clients.isBanned(client, now);
 	}
 
 	/** Waits for the cleanup started by the last write (tests) */

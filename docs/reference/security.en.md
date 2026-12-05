@@ -106,7 +106,7 @@
 - **Privacy towards third parties**: the map tiles go through the cache of the server (the
   provider doesn't see the addresses of the users nor the areas they look at; the missing ones
   are downloaded only for a session or a valid public link, with a cap a minute for the whole
-  server) and the position
+  server and one of 5000 a day per address, 429 above it; cached tiles always served) and the position
   from the cells is looked up in a copy of OpenCelliD on the server; only the cells it doesn't
   know go, if configured, to an external API ([Maps](../server/install.md#maps),
   [Position from the cell](../server/opencellid.md)).

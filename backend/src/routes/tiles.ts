@@ -2,7 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
 import { hashToken } from "../auth/secrets.ts";
-import { notFound, parse, unauthorized } from "../http/errors.ts";
+import { ApiError, notFound, parse, unauthorized } from "../http/errors.ts";
+import { addressKey } from "../services/throttle.ts";
 import { MAX_ZOOM, TileCache } from "../services/tiles.ts";
 
 // Map tiles through the cache of the server (src/services/tiles.ts), only with
@@ -10,7 +11,9 @@ import { MAX_ZOOM, TileCache } from "../services/tiles.ts";
 // downloaded from the provider only for a session or a valid public link (?link=<token>, its
 // page shows the map too): a scanner without them can't make the server download the whole
 // map and get it banned by OpenStreetMap. Limits: MAP_TILE_RATE_LIMIT per client address
-// (app.ts), MAP_TILE_DOWNLOAD_LIMIT downloads a minute from the provider for the server.
+// (app.ts), MAP_TILE_DOWNLOAD_LIMIT downloads a minute from the provider for the server,
+// CLIENT_DOWNLOADS_PER_DAY downloads a day per client address (429 above it, cached tiles
+// still served).
 
 /** Address of the tiles for the app: the cache of the server, or the provider directly */
 export function tileUrl (config: Context["config"]): string {
@@ -52,7 +55,9 @@ export function registerTileRoutes (app: FastifyInstance, ctx: Context): void {
 		const query = parse(tileQuery, request.query);
 		if (params.x >= 2 ** params.z || params.y >= 2 ** params.z) throw notFound("No such tile");
 		const download = request.auth !== null || (query.link !== undefined && await validLink(query.link));
-		const tile = await cache.get(params.z, params.x, params.y, download);
+		const client = addressKey(request.ip);
+		const tile = await cache.get(params.z, params.x, params.y, download && client);
+		if (!tile && download && cache.limited(client)) throw new ApiError(429, "rate_limited", "Too many tiles downloaded today");
 		if (!tile) throw download ? notFound("Tile not available") : unauthorized();
 		reply.header("cache-control", `public, max-age=${tile.maxAge}`).type(tile.type);
 		return tile.data;
