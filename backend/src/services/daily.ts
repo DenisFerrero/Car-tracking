@@ -6,10 +6,11 @@ import { CONNECTION_COST, FRAME_OVERHEAD, tripsOfKind } from "./analytics.ts";
 import type { TrackPoint } from "./analytics.ts";
 
 // Summary of a device per local day (TIMEZONE): km, driving time, trips with the business /
-// personal km of the trip log, resting voltage of the car battery, bytes on the SIM, alarm
-// points. The job stores the past days (the last ones again: the offline spool of a tracker
-// sends late points; older ones are marked in daily_pending), today is computed when asked. It
-// feeds the statistics over months, the health of the car battery and the odometer.
+// personal km of the trip log (each trip whole in the day it starts in, as in the trip log),
+// resting voltage of the car battery, bytes on the SIM, alarm points. The job stores the past
+// days (the last ones again: the offline spool of a tracker sends late points; older ones are
+// marked in daily_pending), today is computed when asked. It feeds the statistics over months,
+// the health of the car battery and the odometer.
 
 /** Days recomputed at every run, for the late points (older ones: daily_pending, 2 days) */
 const RECOMPUTE_DAYS = 3;
@@ -17,6 +18,12 @@ const RECOMPUTE_DAYS = 3;
 const BACKFILL_DAYS = 400;
 /** Kept for years (small rows); phones (people) for a bit more than a year */
 const KEEP_DAYS = { tracker: 3 * 366, vehicle: 3 * 366, phone: 400 };
+/**
+ * A trip belongs to the day it starts in, whole, as in the trip log: the points are read this
+ * far around the day, so a trip across midnight keeps its start (and its tag in the trip log)
+ * and its km after midnight. Longer trips across midnight are cut at the edge.
+ */
+const TRIP_EDGE = "12 hours";
 /** Voltage of a battery at rest: parked for at least this long */
 const REST_AFTER_MS = 2 * 3600e3;
 
@@ -70,21 +77,25 @@ export async function computeDay (sql: Sql, timeZone: string, device: Device, da
 	const [bounds] = await sql<{ start: Date; end: Date }[]>`
 		SELECT (${day}::date::timestamp AT TIME ZONE ${timeZone}) AS start, ((${day}::date + 1)::timestamp AT TIME ZONE ${timeZone}) AS end`;
 	const { start, end } = bounds!;
-	const [points, tags, [traffic], [before]] = await Promise.all([
-		sql<(TrackPoint & { voltage: number | null; events: number })[]>`
-			SELECT time, lat, lon, speed, status, stale, voltage, events FROM positions
-			WHERE device_id = ${device.id} AND time >= ${start} AND time < ${end} ORDER BY time`,
-		sql<{ start: Date; purpose: string | null }[]>`
-			SELECT start, purpose FROM trip_tags WHERE device_id = ${device.id} AND start >= ${start} AND start < ${end}`,
-		sql<{ frames: number; bytes: number; connections: number }[]>`
-			SELECT (count(*) FILTER (WHERE frame_type <> 0))::int AS frames, COALESCE(sum(bytes), 0)::int AS bytes,
-				(count(*) FILTER (WHERE frame_type = 0))::int AS connections
-			FROM traffic WHERE device_id = ${device.id} AND time >= ${start} AND time < ${end}`,
-		sql<{ time: Date | null }[]>`
-			SELECT max(time) AS time FROM positions
-			WHERE device_id = ${device.id} AND status = 0 AND time < ${start} AND time > ${start}::timestamptz - interval '3 days'`
-	]);
-	const trips = tripsOfKind(device.kind, points);
+	// One query after the other: a summary of many devices and days must leave connections of
+	// the pool to the trackers (see QUERY_CONCURRENCY in db.ts)
+	const around = await sql<(TrackPoint & { voltage: number | null; events: number })[]>`
+		SELECT time, lat, lon, speed, status, stale, voltage, events FROM positions
+		WHERE device_id = ${device.id} AND time >= ${start}::timestamptz - ${TRIP_EDGE}::interval
+			AND time < ${end}::timestamptz + ${TRIP_EDGE}::interval
+		ORDER BY time`;
+	const tags = await sql<{ start: Date; purpose: string | null }[]>`
+		SELECT start, purpose FROM trip_tags WHERE device_id = ${device.id} AND start >= ${start} AND start < ${end}`;
+	const [traffic] = await sql<{ frames: number; bytes: number; connections: number }[]>`
+		SELECT (count(*) FILTER (WHERE frame_type <> 0))::int AS frames, COALESCE(sum(bytes), 0)::int AS bytes,
+			(count(*) FILTER (WHERE frame_type = 0))::int AS connections
+		FROM traffic WHERE device_id = ${device.id} AND time >= ${start} AND time < ${end}`;
+	const [before] = await sql<{ time: Date | null }[]>`
+		SELECT max(time) AS time FROM positions
+		WHERE device_id = ${device.id} AND status = 0 AND time < ${start} AND time > ${start}::timestamptz - interval '3 days'`;
+	const inDay = (time: Date) => time >= start && time < end;
+	const points = around.filter(point => inDay(point.time));
+	const trips = tripsOfKind(device.kind, around).filter(trip => inDay(trip.start));
 	const purposes = new Map(tags.map(tag => [tag.start.getTime(), tag.purpose]));
 	const km = (purpose: string) => round(trips.filter(trip => purposes.get(trip.start.getTime()) === purpose).reduce((sum, trip) => sum + trip.distanceKm, 0), 3);
 	const voltages = points.map(point => point.voltage).filter((value): value is number => value !== null);
@@ -160,11 +171,12 @@ export async function updateDailyStats (ctx: Context): Promise<void> {
 		const since = pending.get(device.id) ?? null;
 		try {
 			// From the earliest of: the last stored days again, the day of the oldest late point
+			// (or the day before, when the point can belong to a trip started then)
 			const days = await sql<{ day: string }[]>`
 				SELECT to_char(day, 'YYYY-MM-DD') AS day FROM generate_series(
 					GREATEST(${device.first}::date, LEAST(
 						COALESCE(${device.last}::date - ${RECOMPUTE_DAYS - 1}::int, ${device.first}::date),
-						(${since}::timestamptz AT TIME ZONE ${config.TIMEZONE})::date)),
+						((${since}::timestamptz - ${TRIP_EDGE}::interval) AT TIME ZONE ${config.TIMEZONE})::date)),
 					${current}::date - 1, interval '1 day') day`;
 			for (const { day } of days) await storeDay(sql, device.id, await computeDay(sql, config.TIMEZONE, device, day));
 		} catch (error) {
