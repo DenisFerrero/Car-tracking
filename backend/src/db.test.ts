@@ -6,7 +6,7 @@ import zlib from "node:zlib";
 import pino from "pino";
 import type { ISql } from "postgres";
 import type { FastifyBaseLogger } from "fastify";
-import { allowLongStatements, connect, MAINTENANCE_TIMEOUT_MS, migrate, withLongStatements } from "./db.ts";
+import { allowLongStatements, connect, limiter, MAINTENANCE_TIMEOUT_MS, migrate, POOL_SIZE, QUERY_CONCURRENCY, withLongStatements } from "./db.ts";
 import type { Sql } from "./db.ts";
 import { runJobs } from "./server.ts";
 import { releaseDevice } from "./services/accounts.ts";
@@ -14,6 +14,31 @@ import { Cells } from "./services/cells.ts";
 import { updateDailyStats } from "./services/daily.ts";
 import { DATABASE_URL, Harness, SKIP, sleep } from "./test/harness.ts";
 import type { User } from "./test/harness.ts";
+
+test("limiter: at most the limit of works at a time, in order, a failure frees its place", async () => {
+	// The heavy requests leave connections of the pool to the trackers and the health check
+	assert.ok(QUERY_CONCURRENCY <= POOL_SIZE - 5);
+	const run = limiter(2);
+	let active = 0;
+	let most = 0;
+	const started: number[] = [];
+	const work = (index: number) => run(async () => {
+		started.push(index);
+		active += 1;
+		most = Math.max(most, active);
+		await sleep(10);
+		active -= 1;
+		if (index === 1) throw new Error("failed");
+		return index;
+	});
+	const results = await Promise.allSettled(Array.from({ length: 6 }, (_, index) => work(index)));
+	assert.equal(most, 2);
+	assert.deepEqual(started, [0, 1, 2, 3, 4, 5]);
+	assert.deepEqual(results.map(item => item.status === "fulfilled" ? item.value : "failed"), [0, "failed", 2, 3, 4, 5]);
+	// All the places free again
+	assert.equal(await limiter()(async () => "default"), "default");
+	assert.deepEqual(await Promise.all([run(async () => 7), run(async () => 8), run(async () => 9)]), [7, 8, 9]);
+});
 
 // Limits of the sessions of the pool (statement_timeout, lock_timeout,
 // idle_in_transaction_session_timeout): applied to every connection, lifted only by the long
