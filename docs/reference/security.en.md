@@ -114,5 +114,6 @@
   data up when a device is removed.
 - **Dependencies**: exact versions published at least 14 days earlier, transitive ones too
   (`overrides` in `backend/package.json`, `dependency_overrides` in `app/pubspec.yaml`), with
-  no known vulnerabilities (`npm audit`, OSV). The `.dockerignore` keeps secrets, `.env` and
+  no known vulnerabilities (`npm audit` of every severity in CI, but dated exceptions waiting
+  for the 14 days of a fix; OSV). The `.dockerignore` keeps secrets, `.env` and
   database data out of the build context.

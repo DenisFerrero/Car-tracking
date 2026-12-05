@@ -8,6 +8,13 @@ con soglia di copertura, `npm audit` delle dipendenze di produzione), app (testi
 predefinita e completa, test unitari e test incrociato del protocollo con g++). Le action sono
 fissate per commit.
 
+Il controllo delle dipendenze (`node scripts/audit.ts` in `backend/`) fallisce per ogni
+vulnerabilità nota, anche di gravità bassa. Unica eccezione, in `EXCEPTIONS` dello script con
+motivo e data di scadenza: una correzione che esiste ma è pubblicata da meno di 14 giorni.
+L'eccezione scade il giorno prima di quello in cui la correzione si può adottare; da lì il
+controllo torna a fallire finché la dipendenza non è aggiornata, e lo script segnala le eccezioni
+non più necessarie.
+
 `.github/workflows/docs.yml` pubblica questa documentazione su GitHub Pages a ogni push su
 `main` che la modifica (e la controlla nelle pull request).
 

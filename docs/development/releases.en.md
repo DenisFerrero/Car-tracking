@@ -8,6 +8,12 @@ TimescaleDB with a coverage threshold, `npm audit` of the production dependencie
 (build of the default and full variants, unit tests and cross test of the protocol with g++).
 Actions are pinned by commit.
 
+The check of the dependencies (`node scripts/audit.ts` in `backend/`) fails for every known
+vulnerability, low severity included. The only exception, in `EXCEPTIONS` of the script with a
+reason and an expiry date: a fix that exists but was published less than 14 days ago. The
+exception expires the day before the fix can be adopted; from then on the check fails again
+until the dependency is updated, and the script points out the exceptions no longer needed.
+
 `.github/workflows/docs.yml` publishes this documentation on GitHub Pages at every push to
 `main` that changes it (and checks it in pull requests).
 

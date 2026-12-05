@@ -114,5 +114,6 @@
   alla rimozione di un dispositivo è fatta dal backend.
 - **Dipendenze**: versioni esatte pubblicate da almeno 14 giorni, anche le transitive
   (`overrides` in `backend/package.json`, `dependency_overrides` in `app/pubspec.yaml`),
-  senza vulnerabilità note (`npm audit`, OSV). Il `.dockerignore` tiene fuori dal
+  senza vulnerabilità note (`npm audit` di ogni gravità nella CI, salvo eccezioni datate in
+  attesa dei 14 giorni di una correzione; OSV). Il `.dockerignore` tiene fuori dal
   contesto di build segreti, `.env` e dati del database.
