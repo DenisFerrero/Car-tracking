@@ -86,16 +86,55 @@ services:
       # State of the backups of homelab-edge on the administration page
       BACKUP_DIR: /backups
     volumes:
-      # Secrets, one file each (a missing file would become an empty folder)
-      - ./secrets/crypto_master_key:/run/secrets/crypto_master_key:ro
-      - ./secrets/github_token:/run/secrets/github_token:ro
-      - ./secrets/opencellid_token:/run/secrets/opencellid_token:ro
-      - ./secrets/fcm_service_account.json:/run/secrets/fcm_service_account.json:ro
-      - ./secrets/google-services.json:/run/secrets/google-services.json:ro
+      # Secrets, one file each. Never created by Docker when missing (create_host_path: false):
+      # it would make an empty folder as root, also inside the secrets of homelab-edge (before
+      # kit/setup.sh or database.py setup, or with a wrong path), and the backend, database.py
+      # and kit/setup.sh would fail on it. A missing file stops "docker compose up" with its path.
+      - type: bind
+        source: ./secrets/crypto_master_key
+        target: /run/secrets/crypto_master_key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/github_token
+        target: /run/secrets/github_token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/opencellid_token
+        target: /run/secrets/opencellid_token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/fcm_service_account.json
+        target: /run/secrets/fcm_service_account.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/google-services.json
+        target: /run/secrets/google-services.json
+        read_only: true
+        bind:
+          create_host_path: false
       # Of homelab-edge (HOMELAB_EDGE_DIR relative to this folder): password of the database,
       # secret of the OpenID Connect client (kit/setup.sh), state of the backups of the database
-      - ${HOMELAB_EDGE_DIR:-../../../homelab-edge}/database/data/secrets/db_${POSTGRES_USER:-car_tracking}:/run/secrets/db_password:ro
-      - ${OIDC_CLIENT_SECRET_FILE:-${HOMELAB_EDGE_DIR:-../../../homelab-edge}/kit/data/prod/secrets/oidc_client_car_tracking}:/run/oidc/client_secret:ro
+      - type: bind
+        source: ${HOMELAB_EDGE_DIR:-../../../homelab-edge}/database/data/secrets/db_${POSTGRES_USER:-car_tracking}
+        target: /run/secrets/db_password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OIDC_CLIENT_SECRET_FILE:-${HOMELAB_EDGE_DIR:-../../../homelab-edge}/kit/data/prod/secrets/oidc_client_car_tracking}
+        target: /run/oidc/client_secret
+        read_only: true
+        bind:
+          create_host_path: false
+      # Folder of the nightly dumps: written by the first backup, until then an empty folder
       - ${HOMELAB_EDGE_DIR:-../../../homelab-edge}/database/backups/${POSTGRES_DB:-car_tracking}:/backups:ro
       - tiles:/cache/tiles
     # Hardened: no privileges to gain, no capabilities (port 4000 > 1024), read-only file system
