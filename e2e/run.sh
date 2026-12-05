@@ -36,13 +36,17 @@ cleanup
 [ -n "${E2E_IMAGE:-}" ] || docker build -f backend/Dockerfile -t "$IMAGE" .
 
 docker network create "$NET" > /dev/null
-docker run -d --name "$DB" --network "$NET" -e POSTGRES_PASSWORD=e2e -e POSTGRES_DB=car_tracking \
-	timescale/timescaledb:2.32.2-pg17 > /dev/null
+# As the shared database of homelab-edge: pg_stat_statements loaded, the backend with its own
+# account (owner of the database, not a superuser), extensions created by the superuser
+docker run -d --name "$DB" --network "$NET" -e POSTGRES_PASSWORD=e2e \
+	timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements > /dev/null
 # On TCP: the temporary server of the first initialization listens only on the socket
 i=0
-until docker exec "$DB" psql -h 127.0.0.1 -U postgres -d car_tracking -c "SELECT 1" > /dev/null 2>&1; do
+until docker exec "$DB" psql -h 127.0.0.1 -U postgres -c "SELECT 1" > /dev/null 2>&1; do
 	i=$((i + 1)); [ "$i" -lt 60 ] || { echo "TimescaleDB not ready" >&2; exit 1; }; sleep 2
 done
+docker exec -i "$DB" psql -q -h 127.0.0.1 -U postgres -v owner=car_tracking -v password=e2e -v database=car_tracking \
+	-f - < backend/scripts/owner-database.sql > /dev/null
 
 MOUNT=$ROOT
 command -v cygpath > /dev/null && MOUNT=$(cygpath -w "$ROOT")
@@ -56,7 +60,7 @@ MSYS_NO_PATHCONV=1 docker run -d --name "$OIDC" --network "$NET" \
 # Development mode: production wants https for the platform and the provider.
 # shellcheck disable=SC2086
 MSYS_NO_PATHCONV=1 docker run -d --name "$APP" --network "$NET" $WEB -e NODE_ENV=development \
-	-e DATABASE_URL="postgres://postgres:e2e@$DB:5432/car_tracking" \
+	-e DATABASE_URL="postgres://car_tracking:e2e@$DB:5432/car_tracking" \
 	-e OIDC_ISSUER="$ISSUER" -e OIDC_CLIENT_SECRET="$SECRET" \
 	-e CRYPTO_MASTER_KEY=e2e-master-key-0123456789abcdef0123456789 \
 	-e PUBLIC_URL="$URL" -e TIMEZONE=Europe/Rome -e LOG_LEVEL=warn \

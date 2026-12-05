@@ -51,7 +51,8 @@ codice legge più, con la nota `-- additive:` e il loro nome in `DROPPED` di
   precedente (ultimo tag `v*`, o il ref indicato) con i suoi dati di prova, applica le
   migrazioni nuove (due volte: la seconda non deve fare nulla) e confronta ogni riga e
   colonna di prima. Usa `UPGRADE_DATABASE_URL` (nome che finisce per `_upgrade`) o avvia da
-  solo un container TimescaleDB sulla porta 55434.
+  solo un container TimescaleDB sulla porta 55434, usato con l'account del backend (non
+  superutente) come in produzione.
 
 ## Simulare un tracker
 
@@ -66,14 +67,23 @@ aggiungilo con il codice stampato da `npm run provision -- 356938035643809`.
 ## Test
 
 ```bash
-# Backend: test end-to-end su un database vuoto dedicato (lo schema viene ricreato)
-docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
-cd backend && npm run typecheck
-TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/ct_test npm run test:coverage   # soglia 98% delle righe
+# Backend: test end-to-end su un database vuoto dedicato (lo schema viene svuotato), con
+# l'account del backend come in produzione: proprietario del database, non superutente
+docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
+cd backend
+docker exec -i ct-test-db psql -h 127.0.0.1 -U postgres -v owner=car_tracking -v password=test -v database=ct_test -f - < scripts/owner-database.sql
+npm run typecheck
+TEST_DATABASE_URL=postgres://car_tracking:test@localhost:55432/ct_test npm run test:coverage   # soglia 98% delle righe
 
 # App: analisi statica, test dei widget sull'app completa (backend e WebSocket simulati)
 cd app && flutter analyze && flutter test --coverage && python tool/coverage.py 98
 ```
+`scripts/owner-database.sql` ripete i passi di `database.py setup` di homelab-edge (account
+`NOSUPERUSER` proprietario del solo database, estensioni create dal superutente): test, CI,
+test end-to-end e verifica dell'aggiornamento girano con quell'account, così una migrazione che
+chiede più privilegi fallisce lì e non sul server. Le estensioni restano uguali a
+`[databases.car_tracking]` di `databases.toml`.
+
 I test del backend avviano il server vero (HTTP, WebSocket di app e tracker) con un tracker
 simulato, un provider OpenID Connect finto (`src/test/oidc-provider.ts`: firma, rotazione
 delle chiavi, userinfo, errori) e un server finto per le celle. I test dell'app girano sul

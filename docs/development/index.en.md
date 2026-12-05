@@ -51,7 +51,8 @@ the CI too:
   (latest `v*` tag, or the ref given) with its test data, applies the new migrations (twice:
   the second must do nothing) and compares every row and column from before. It uses
   `UPGRADE_DATABASE_URL` (a name ending in `_upgrade`) or starts a TimescaleDB container on
-  port 55434 by itself.
+  port 55434 by itself, used with the account of the backend (not a superuser) as in
+  production.
 
 ## Simulating a tracker
 
@@ -68,14 +69,23 @@ by `npm run provision -- 356938035643809`.
 ## Tests
 
 ```bash
-# Backend: end-to-end tests on a dedicated empty database (the schema is recreated)
-docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
-cd backend && npm run typecheck
-TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/ct_test npm run test:coverage   # 98% line threshold
+# Backend: end-to-end tests on a dedicated empty database (the schema is emptied), with the
+# account of the backend as in production: owner of the database, not a superuser
+docker run -d --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test timescale/timescaledb:2.32.2-pg17 postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
+cd backend
+docker exec -i ct-test-db psql -h 127.0.0.1 -U postgres -v owner=car_tracking -v password=test -v database=ct_test -f - < scripts/owner-database.sql
+npm run typecheck
+TEST_DATABASE_URL=postgres://car_tracking:test@localhost:55432/ct_test npm run test:coverage   # 98% line threshold
 
 # App: static analysis, widget tests on the whole app (simulated backend and WebSocket)
 cd app && flutter analyze && flutter test --coverage && python tool/coverage.py 98
 ```
+
+`scripts/owner-database.sql` repeats the steps of `database.py setup` of homelab-edge (a
+`NOSUPERUSER` account owning only the database, extensions created by the superuser): tests,
+CI, end-to-end tests and upgrade check run with that account, so a migration that needs more
+privileges fails there and not on the server. The extensions stay the same as
+`[databases.car_tracking]` of `databases.toml`.
 
 The backend tests start the real server (HTTP, app and tracker WebSockets) with a simulated
 tracker, a fake OpenID Connect provider (`src/test/oidc-provider.ts`: signature, key

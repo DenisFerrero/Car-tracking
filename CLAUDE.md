@@ -39,8 +39,10 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
   `environment` of the compose nor in `.env` — the Docker API proxies of homelab-edge can read
   the environment of every container. New secrets: a file in `secrets/` (documented in
   `docs/server/install.md#segreti`). The backend container stays read-only, `cap_drop: ALL`.
-- Sensitive actions (antitheft pause, removals, shares, public links, account deletion) call
-  `requireRecentLogin` (`src/http/session.ts`): the app logs in again on `step_up_required`.
+- Sensitive actions (antitheft pause, alarms turned off, removals, shares, public links, closing
+  sessions, account deletion) call `requireRecentLogin` (`src/http/session.ts`): the app logs in
+  again on `step_up_required`. "Recent" is the `auth_time` of the provider, never the start of
+  the session (a silent login doesn't count).
 - **Migrations are additive**: they must upgrade a populated production database without
   losing data or breaking its integrity. Add tables, indexes, policies and columns that are
   nullable or have a default; never drop or rename tables or columns holding data, never
@@ -50,6 +52,9 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
   (`-- additive:` note and `DROPPED` of `scripts/check-upgrade.ts`). The schema started again from
   `001_init.sql` on 2026-12-03, with no database to upgrade.
 - Tests end-to-end on a real TimescaleDB (`TEST_DATABASE_URL`), coverage **≥ 98%** of lines.
+  Tests, CI, e2e and `check-upgrade` connect as an owner-only, non-superuser account like
+  production (`scripts/owner-database.sql`, the steps of `database.py setup`): never as the
+  superuser.
 - **Platform log** (`src/services/platform-log.ts`, `docs/server/logs.md`): every `warn` /
   `error` of `ctx.log` and of its children (`component` = source) is also saved for 30 days,
   with slow requests and slow queries. Report failures through the logger, never with

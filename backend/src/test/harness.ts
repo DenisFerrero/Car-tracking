@@ -5,6 +5,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { loadConfig } from "../config.ts";
 import { connect } from "../db.ts";
 import { hashToken, pkceChallenge, randomToken } from "../auth/secrets.ts";
+import { resetSchema } from "./reset.ts";
 import { DIRECTION_DOWNLINK, RESULT, STATUS, TYPE, decodeAck, decodeCommand, decodeFirmwareOffer, decryptFrame, encodeCommandResult,
 	encodeHello, encodeTelemetry, parseFrame } from "../protocol/protocol.ts";
 import type { Command, FirmwareOffer, Point } from "../protocol/protocol.ts";
@@ -13,9 +14,11 @@ import type { Server } from "../server.ts";
 import type { GatewayOptions } from "../tracker/gateway.ts";
 import type { FakeOidcProvider, FakeUser } from "./oidc-provider.ts";
 
-// Shared helpers of the end to end tests: a backend on a clean TimescaleDB, e.g.
-//   docker run -d --rm --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=ct_test timescale/timescaledb:2.32.2-pg17
-//   TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/ct_test npm test
+// Shared helpers of the end to end tests: a backend on a clean TimescaleDB, with the account of
+// the backend as in production (owner of the database, not a superuser), e.g.
+//   docker run -d --rm --name ct-test-db -p 55432:5432 -e POSTGRES_PASSWORD=test timescale/timescaledb:2.32.2-pg17 //     postgres -c shared_preload_libraries=timescaledb,pg_stat_statements
+//   docker exec -i ct-test-db psql -h 127.0.0.1 -U postgres -v owner=car_tracking -v password=test -v database=ct_test -f - < scripts/owner-database.sql
+//   TEST_DATABASE_URL=postgres://car_tracking:test@localhost:55432/ct_test npm test
 // Every test file empties the database at the start (the files run one at a time).
 
 export const DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -51,7 +54,7 @@ export interface LoginResult {
 
 export async function resetDatabase (): Promise<void> {
 	const sql = connect(DATABASE_URL!);
-	await sql.unsafe("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;");
+	await resetSchema(sql);
 	await sql.end();
 }
 
