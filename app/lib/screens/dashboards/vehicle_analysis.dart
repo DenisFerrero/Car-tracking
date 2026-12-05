@@ -66,7 +66,11 @@ class _VehicleAnalysisState extends ConsumerState<VehicleAnalysis> {
       for (final w in current.widgets)
         if (w.info.kinds.contains(widget.device.kind)) w.copyWith(devices: [widget.device.id]),
     ];
-    final period = {'from': _day(widget.period.from), 'to': _day(widget.period.to)};
+    // The period of the screen ends a minute after now: in the last minute of the day that
+    // would already be tomorrow
+    final now = DateTime.now();
+    final to = widget.period.to.isAfter(now) ? now : widget.period.to;
+    final period = {'from': _day(widget.period.from), 'to': _day(to)};
     return Column(children: [
       bar,
       Expanded(

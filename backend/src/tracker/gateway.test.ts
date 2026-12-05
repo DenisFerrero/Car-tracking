@@ -129,6 +129,9 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 	test("HELLO, telemetry, replay, realtime and commands", async () => {
 		const live = await h.live(user.token);
 		live.send({ type: "watch", deviceId });
+		// The live command saved before the HELLO: created meanwhile, it could also be sent by
+		// its own flush (a harmless duplicate, the tracker applies a counter once)
+		await waitFor(async () => (await h.sql`SELECT 1 FROM commands WHERE device_id = ${deviceId}`).length > 0);
 		const tracker = await Tracker.connect(h, IMEI);
 		assert.equal(await tracker.hello(), deviceId);
 		await waitFor(() => live.of("registered").length === 1);
