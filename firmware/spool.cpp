@@ -45,24 +45,48 @@ static void clearSpool() {
   head = 0;
 }
 
-// Keeps the newest half of the queue when it's full
+// Keeps the newest half of the queue when it's full. A power loss at any step leaves a whole
+// queue: the newest half goes to a copy, the index is set to its start (0), then the copy
+// replaces the queue in one step (rename over the file, atomic on LittleFS). Lost between the
+// index and the rename, the old queue restarts from its first point: points already confirmed
+// are sent again, and the server discards the duplicates.
 static void dropOldest() {
   size_t size = fileSize();
   size_t pending = (size - head) / RECORD;
   uint32_t from = head + (pending / 2) * RECORD;
+  size_t expected = size - from;
 
+  size_t copied = 0;
   File source = LittleFS.open(SPOOL_FILE, FILE_READ);
   File target = LittleFS.open(SPOOL_TMP_FILE, FILE_WRITE);
   if (source && target && source.seek(from)) {
     uint8_t buffer[RECORD * 16];
     size_t read;
-    while ((read = source.read(buffer, sizeof(buffer))) > 0) target.write(buffer, read);
+    while ((read = source.read(buffer, sizeof(buffer))) > 0) {
+      size_t written = target.write(buffer, read);
+      copied += written;
+      if (written != read) break;
+    }
   }
   if (source) source.close();
   if (target) target.close();
 
-  clearSpool();
-  LittleFS.rename(SPOOL_TMP_FILE, SPOOL_FILE);
+  head = 0;
+  if (copied != expected) {
+    // Copy failed (flash full or not readable): the whole queue goes, as before, so that the
+    // new points still find room
+    LittleFS.remove(SPOOL_TMP_FILE);
+    clearSpool();
+    Serial.printf("[SPOOL] Full and not copied, dropped %u points\n", (unsigned)pending);
+    return;
+  }
+  saveHead();
+  if (!LittleFS.rename(SPOOL_TMP_FILE, SPOOL_FILE)) {
+    LittleFS.remove(SPOOL_TMP_FILE);
+    clearSpool();
+    Serial.printf("[SPOOL] Full and not replaced, dropped %u points\n", (unsigned)pending);
+    return;
+  }
   Serial.printf("[SPOOL] Full, dropped the %u oldest points\n", (unsigned)(pending / 2));
 }
 
@@ -89,6 +113,9 @@ bool spoolInit() {
     // Queue without index: written by an older firmware, or the index was lost
     valid = false;
   }
+
+  // Copy of a dropOldest() cut by a power loss: the queue is still whole
+  LittleFS.remove(SPOOL_TMP_FILE);
 
   // A head beyond the data or not aligned means a corrupted index
   size_t size = fileSize();
