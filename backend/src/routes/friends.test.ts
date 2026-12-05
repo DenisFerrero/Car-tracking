@@ -149,9 +149,13 @@ describe("friends and phones", { skip: !process.env.TEST_DATABASE_URL && "TEST_D
 
 		// The positions come with the upload token of the phone, not with a session
 		const path = "/api/phones/positions";
-		for (const body of [{}, { positions: [] }, { positions: [fix(0, HOME, { accuracy: -1 })] }, { positions: [fix(0, { lat: 91, lon: 0 })] }, { positions: [{ ...fix(0, HOME), heading: 3 }] }]) {
+		for (const body of [{}, { positions: [] }, { positions: [{ ...fix(0, HOME), heading: 3 }] }, { positions: [{ ...fix(0, HOME), lat: "45" }] },
+			{ positions: [fix(0, HOME, { vehicleId: 2 ** 31 })] }]) {
 			assert.equal((await h.api("POST", path, { token: upload, body })).status, 400, JSON.stringify(body));
 		}
+		// Values out of range: only those fixes are dropped
+		assert.deepEqual((await h.api("POST", path, { token: upload, body: { positions: [fix(0, HOME, { accuracy: -1 }), fix(0, { lat: 91, lon: 0 })] } })).body,
+			{ accepted: 0, invalid: 2 });
 		for (const token of [undefined, anna.token, "x".repeat(10), "x".repeat(43)]) {
 			assert.equal((await h.api("POST", path, { token, body: { positions: [fix(0, HOME)] } })).body.error, "invalid_token");
 		}
@@ -210,6 +214,12 @@ describe("friends and phones", { skip: !process.env.TEST_DATABASE_URL && "TEST_D
 		assert.equal(shared[0].ownerName, "Anna");
 		const history = await h.api("GET", `/api/devices/${phoneId}/positions?from=${encodeURIComponent(new Date(Date.now() - 3600e3).toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`, { token: anna.token });
 		assert.equal(history.body.positions.length, 4);
+		// On a plane: the speed clamped (still moving), the altitude unknown, the fix out of range dropped alone
+		const flight = await h.api("POST", path, { token: upload, body: { positions: [fix(3, AWAY, { speed: 900.4, altitude: 11000 }), fix(2, { lat: 95, lon: 9 })] } });
+		assert.deepEqual(flight.body, { accepted: 1, invalid: 1 });
+		const [flown] = await h.sql<{ speed: number; altitude: number | null; status: number }[]>`
+			SELECT speed, altitude, status FROM positions WHERE device_id = ${phoneId} ORDER BY time DESC LIMIT 1`;
+		assert.deepEqual([flown!.speed, flown!.altitude, flown!.status], [400, null, 0]);
 
 		for (let i = 1; i < MAX_PHONES; i++) assert.equal((await h.api("POST", "/api/phones", { token: anna.token, body: { name: `Phone ${i}` } })).status, 200);
 		assert.equal((await h.api("POST", "/api/phones", { token: anna.token, body: { name: "Too many" } })).body.error, "too_many_phones");
