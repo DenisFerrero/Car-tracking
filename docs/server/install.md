@@ -84,8 +84,12 @@ Il backend li legge da file montati in sola lettura (`*_FILE`), uno per uno:
 | Segreto del client di Authelia | Lo genera `kit/setup.sh` di homelab-edge in `kit/data/prod/secrets/oidc_client_car_tracking`; il backend lo legge da lì |
 
 Da creare una volta, nella cartella di car-tracking (cartella 700, file 644: il backend non
-gira come root). Ogni file deve esistere, anche vuoto: un file mancante diventerebbe una
-cartella vuota e il backend non partirebbe.
+gira come root). Ogni file deve esistere, anche vuoto, come quelli di homelab-edge (password del
+database e segreto del client): Docker non crea i file mancanti (`create_host_path: false` nel
+compose) e `docker compose up` si ferma con `bind source path does not exist` e il percorso.
+Altrimenti al loro posto creerebbe una cartella vuota di root, anche fra i segreti di
+homelab-edge, da cancellare a mano prima di `kit/setup.sh` o `database.py setup`. Docker Desktop
+su Windows crea comunque le cartelle condivise: lì vale solo per le prove.
 
 ```sh
 install -d -m 700 secrets
