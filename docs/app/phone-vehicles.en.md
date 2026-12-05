@@ -11,11 +11,12 @@ browser can't send the position in the background).
 - A point every 15 s or 20 m; when still the latest position every 5 minutes; battery level of
   the phone visible to friends; *Pause 1 hour* from the app or the notification.
 - Upload with an **upload token** of the phone, not the session: it's valid only for the
-  positions of that phone and changes at every start of the sharing. Points taken without a
-  network stay in a queue (up to 2000, also in a file of the app: they aren't lost when the
-  phone restarts, the app is updated or the system stops the service) and leave in batches; an
-  upload without answer is given up after 30 seconds and the queue is tried again by itself,
-  waiting longer each time up to 5 minutes. Stopping the sharing deletes the queue not sent.
+  positions of that phone, changes at every start of the sharing and stays in the encrypted
+  storage of the system; neither the token nor the queue go into the Android backups. Points
+  taken without a network stay in a queue (up to 2000, also in a file of the app: they aren't
+  lost when the phone restarts, the app is updated or the system stops the service) and leave
+  in batches; an upload without answer is given up after 30 seconds and the queue is tried
+  again by itself, waiting longer each time up to 5 minutes. Stopping the sharing deletes the queue not sent.
 - Values out of range (on a plane the GPS also reads 900 km/h and 11,000 m): the speed stops at
   400 km/h and the altitude becomes unknown; a point with impossible coordinates is dropped
   alone, the rest of the batch arrives anyway.

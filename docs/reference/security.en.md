@@ -71,7 +71,9 @@
   only name, color, kind and latest position (no history, IMEI or account) with a rate limit
   of its own; expired, revoked or unknown links all answer 404.
 - **Phones**: positions are uploaded with an upload token valid only for that phone, renewed
-  at every start of the sharing; a fix can name only a vehicle owned by the owner of the
+  at every start of the sharing and kept in the encrypted storage of the system (as the
+  session); the app is excluded from the Android backups and from the transfer to a new phone,
+  queue of the positions included. A fix can name only a vehicle owned by the owner of the
   phone, others are skipped.
 - **Transport**: REST over HTTPS (HTTP/2 via Traefik, compression) for requests and a single
   WebSocket (`/api/live`) for realtime: positions, state, commands, notifications, shares

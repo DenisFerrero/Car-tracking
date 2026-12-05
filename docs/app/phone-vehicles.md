@@ -11,11 +11,12 @@ storico). Solo nell'app Android (il browser non può inviare la posizione in bac
 - Un punto ogni 15 s o 20 m; da fermo l'ultima posizione ogni 5 minuti; livello della batteria
   del telefono visibile agli amici; *Pausa 1 ora* dall'app o dalla notifica.
 - Invio con un **token di caricamento** del telefono, non con la sessione: vale solo per le
-  posizioni di quel telefono e cambia a ogni avvio della condivisione. I punti senza rete
-  restano in coda (fino a 2000, anche in un file dell'app: non si perdono se il telefono si
+  posizioni di quel telefono, cambia a ogni avvio della condivisione e sta nello storage
+  cifrato del sistema; né il token né la coda finiscono nei backup di Android. I punti senza
+  rete restano in coda (fino a 2000, anche in un file dell'app: non si perdono se il telefono si
   riavvia, l'app si aggiorna o il sistema chiude il servizio) e partono a lotti; un invio senza
-  risposta si abbandona dopo 30 secondi e la coda si ritenta da sola, con attese crescenti fino a
-  5 minuti. Fermare la condivisione cancella la coda non inviata.
+  risposta si abbandona dopo 30 secondi e la coda si ritenta da sola, con attese crescenti fino
+  a 5 minuti. Fermare la condivisione cancella la coda non inviata.
 - Valori fuori scala (in aereo il GPS segna anche 900 km/h e 11.000 m): la velocità si ferma a
   400 km/h e l'altitudine diventa sconosciuta; un punto con coordinate impossibili si scarta da
   solo, il resto del lotto arriva comunque.

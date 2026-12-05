@@ -71,7 +71,9 @@
   solo nome, colore, tipo e ultima posizione (niente storico, IMEI o account) con un rate
   limit dedicato; link scaduti, revocati o inesistenti rispondono tutti 404.
 - **Telefoni**: le posizioni si caricano con un token valido solo per quel telefono,
-  rinnovato a ogni avvio della condivisione; un punto può indicare solo un veicolo del
+  rinnovato a ogni avvio della condivisione e conservato nello storage cifrato del sistema
+  (come la sessione); l'app è esclusa dai backup di Android e dal trasferimento a un nuovo
+  telefono, coda delle posizioni compresa. Un punto può indicare solo un veicolo del
   proprietario del telefono, gli altri vengono scartati.
 - **Trasporto**: REST su HTTPS (HTTP/2 tramite Traefik, compressione) per le richieste e
   un solo WebSocket (`/api/live`) per il realtime: posizioni, stato, comandi, notifiche,
