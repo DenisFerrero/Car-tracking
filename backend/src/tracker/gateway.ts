@@ -51,7 +51,7 @@ const MAX_QUEUED_BYTES = 256 * 1024;
 const SEALED_UPLINK = new Set<number>([TYPE.TELEMETRY, TYPE.COMMAND_RESULT, TYPE.UPDATE_CHECK]);
 // A TELEMETRY_ACK covers this many frames at most (half of the frames the firmware sends
 // without a confirmation, ACK_WINDOW_FRAMES of firmware/ack_window.h)
-const ACK_EVERY_FRAMES = 8;
+export const ACK_EVERY_FRAMES = 8;
 
 export interface GatewayOptions {
 	/** Time for the first frame (HELLO) after the WebSocket handshake */
@@ -64,12 +64,14 @@ export interface GatewayOptions {
 	maxQueued: number;
 	/**
 	 * While the tracker drives, a TELEMETRY_ACK at most this often (it keeps the points in RAM
-	 * meanwhile): less than TELEMETRY_ACK_TIMEOUT_MS of firmware/uplink.cpp
+	 * meanwhile): less than TELEMETRY_ACK_TIMEOUT_MS of firmware/uplink.cpp, and less than
+	 * KEEP_ALIVE_SEC of firmware/configurations.h with a margin for the network delay: the
+	 * confirmation keeps the connection alive, the tracker doesn't add a ping every minute
 	 */
 	ackIntervalMs: number;
 }
 
-const DEFAULT_OPTIONS: GatewayOptions = { helloMs: 10e3, idleMs: 3 * 60e3, drainMs: 5e3, maxQueued: 1024, ackIntervalMs: 60e3 };
+export const DEFAULT_OPTIONS: GatewayOptions = { helloMs: 10e3, idleMs: 3 * 60e3, drainMs: 5e3, maxQueued: 1024, ackIntervalMs: 50e3 };
 
 interface Session {
 	socket: WebSocket;
