@@ -29,7 +29,7 @@ Advanced Security → *Dependabot alerts* e *Dependabot security updates*.
 ## Pubblicare una release
 
 1. Aggiorna la versione dove serve (note di rilascio, eventuali migrazioni).
-2. Su GitHub: **Releases → Draft a new release**, tag `vX.Y.Z` (es. `v2.5.0`), titolo e note,
+2. Su GitHub: **Releases → Draft a new release**, tag `vX.Y.Z` (es. `v3.1.0`), titolo e note,
    **Publish release**.
 3. `.github/workflows/release.yml` ripete i controlli della CI, poi in parallelo:
     - compila le immagini del firmware (`firmware-lilygo-sim.bin`, `firmware-lilygo-wifi-sim.bin`)

@@ -37,7 +37,7 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
       code: ${{ steps.tag.outputs.code }}
     steps:
-      # v2.5.0 -> 2.5.0; Android versionCode 20500 (always growing with the version)
+      # v3.1.0 -> 3.1.0; Android versionCode 30100 (always growing with the version)
       - id: tag
         env:
           TAG: ${{ github.event.release.tag_name }}
