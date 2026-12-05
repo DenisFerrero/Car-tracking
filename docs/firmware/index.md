@@ -61,6 +61,10 @@ disponibili (verificate con lo SHA-256 calcolato da GitHub), con la firma
 tracker di quella variante ricevono la notifica *Nuovo firmware*. Controllo immediato:
 `POST /api/admin/releases/check` (amministratore).
 
+Il server tiene le 3 versioni più recenti di ogni variante e quelle con un aggiornamento in
+corso; le più vecchie (circa 1,5 MB l'una in ogni backup del database) si cancellano da sole
+ogni ora: un tracker installa solo versioni più nuove della sua.
+
 Le immagini ufficiali sono compilate con `SERVER_HOST ""` e senza chiave, WiFi o APN
 (`firmware/release/`): usano le impostazioni salvate in NVS dalla prima installazione. La prima
 installazione resta quindi via USB con una build personale della stessa variante

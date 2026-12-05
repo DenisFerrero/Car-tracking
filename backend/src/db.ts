@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { setTimeout } from "node:timers/promises";
 import postgres from "postgres";
 
 export type Sql = postgres.Sql;
@@ -78,6 +79,25 @@ export function connect (url: string, timeouts: SessionTimeouts | null = null): 
 			}
 		} : {})
 	});
+}
+
+/**
+ * At startup the database may not be there yet (the whole server restarted, the shared
+ * PostgreSQL still starting): tries again with growing pauses (up to 15 s) for waitMs, then
+ * gives up with the last error (the container restarts).
+ */
+export async function waitForDatabase (sql: Sql, onRetry: (error: unknown, delayMs: number) => void, waitMs = 120e3, firstDelayMs = 1000): Promise<void> {
+	const deadline = Date.now() + waitMs;
+	for (let delay = firstDelayMs; ; delay = Math.min(delay * 2, 15e3)) {
+		try {
+			await sql`SELECT 1`;
+			return;
+		} catch (error) {
+			if (Date.now() + delay > deadline) throw error;
+			onRetry(error, delay);
+			await setTimeout(delay);
+		}
+	}
 }
 
 const MIGRATIONS = path.join(import.meta.dirname, "..", "migrations");

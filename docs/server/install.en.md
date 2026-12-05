@@ -221,7 +221,14 @@ within 3 seconds, `503` otherwise: the container healthcheck and any external mo
 (e.g. Uptime Kuma) use it. While the database can't be reached (stopped, restarting or
 starting) the API calls answer `503` with `Retry-After: 10` too and the app shows *Service
 temporarily unavailable*; the backend reconnects by itself as soon as the database is back,
-without restarts.
+without restarts. At startup, if the database doesn't answer yet (server just restarted, the
+PostgreSQL of homelab-edge still starting), the backend tries again for 2 minutes with growing
+pauses before exiting; the healthcheck of the container allows 3 minutes at startup.
+
+The periodic jobs (every 10 minutes, the hourly part every hour) run one step at a time: a step
+that fails goes to the [platform log](logs.md) and the next ones run anyway; a run still going
+when the next one is due (for example the first summary of 400 days) makes that turn skip
+instead of overlapping.
 
 ## 4. Users and access
 

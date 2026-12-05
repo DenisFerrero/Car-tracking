@@ -62,6 +62,10 @@ The `firmware-<variant>.bin` images attached by the pipeline join the available 
 trackers of that variant get the *New firmware* notification. Immediate check:
 `POST /api/admin/releases/check` (administrator).
 
+The server keeps the 3 newest versions of each variant and those with an update in progress;
+the older ones (about 1.5 MB each in every backup of the database) are deleted by themselves
+every hour: a tracker only installs versions newer than its own.
+
 The official images are built with `SERVER_HOST ""` and without key, WiFi or APN
 (`firmware/release/`): they use the settings saved in NVS by the first installation. The first
 installation is therefore over USB with a personal build of the same variant
