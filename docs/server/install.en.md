@@ -29,7 +29,7 @@ are files, see [Secrets](#secrets).
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Map tiles (OpenStreetMap by default, see below) |
 | `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache of the tiles](#maps) on the server (by default in the volume `tiles`, 2048 MB, 600 tiles a minute per address, 300 downloaded a minute from the provider by the whole server); empty `MAP_TILE_CACHE_DIR` to turn it off |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Position estimated from the cell](opencellid.md) without a GNSS fix: countries of OpenCelliD always downloaded (default `222`, Italy), days the countries where the trackers have been are kept (90) and an API for the missing cells, e.g. `https://api.beacondb.net/v1/geolocate` |
-| `BACKEND_IMAGE` | Release image instead of a local build (see [Updates](updates.md)) |
+| `BACKEND_IMAGE` | Release image (`ghcr.io/<owner>/<repository>:3`, see [Start](#3-start) and [Updates](updates.md)); empty = built on the server |
 
 Files with secrets (`.env`, `secrets/`, `firmware/secrets.h`, Android keystore) are excluded
 from git.
@@ -139,16 +139,27 @@ car-tracking: `/srv/homelab-edge` and `/srv/car-tracking/workspace/car-tracking`
    two commands again.
 2. In the `.env` of car-tracking `AUTH_HOST` and `USERS_HOST` as in homelab-edge; the files of
    [Secrets](#secrets).
-3. Start:
+3. Start with the release image, already built for amd64 and arm64: in `.env`
+   `BACKEND_IMAGE=ghcr.io/<owner>/<repository>:3` (the major version of the latest release, see
+   [Updates](updates.md)), then
 
     ```sh
-    docker compose up -d --build
+    docker compose pull backend
+    docker compose up -d
     ```
 
-    The backend joins the external networks `edge` and `homelab-db` and reads from homelab-edge
-    the client secret (`kit/data/prod/secrets/oidc_client_car_tracking`), the database password
+    The Watchtower of homelab-edge updates it by itself every night. The backend joins the
+    external networks `edge` and `homelab-db` and reads from homelab-edge the client secret
+    (`kit/data/prod/secrets/oidc_client_car_tracking`), the database password
     (`database/data/secrets/db_car_tracking`) and the state of the backups
     (`database/backups/car_tracking`).
+
+!!! note "Building on the server"
+    With an empty `BACKEND_IMAGE`, `docker compose up -d --build` builds the image on the server,
+    Flutter web app included: only for a version not released yet or modified, and the updates
+    are then done by hand the same way. The Flutter build asks for a few GB of memory: on a
+    **Raspberry Pi** (2-4 GB, with the database next to it) it risks running out of it. There
+    always use the release image, or build on another machine.
 
 The backend container is hardened: no Linux capabilities (`cap_drop: ALL`), no privileges to
 gain (`no-new-privileges`), read-only file system but the volume of the tiles and an in-memory
@@ -213,11 +224,9 @@ backend stays that of one page.
 
 ### After the start
 
-The image builds the Flutter web app and serves it from the backend itself. Database
+The image contains the Flutter web app and serves it from the backend itself. Database
 migrations are applied at startup. The first administrator enters with **Log in** (Authelia
 page) and registers a passkey from **Account → Password and passkeys**.
-
-To avoid building on the server use the release image: see [Updates](updates.md).
 
 `GET /healthz` answers `200 {"ok": true, "database": true}` only if the database answers
 within 3 seconds, `503` otherwise: the container healthcheck and any external monitoring

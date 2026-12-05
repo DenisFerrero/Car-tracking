@@ -30,7 +30,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Tasselli della mappa (OpenStreetMap di default, vedi sotto) |
 | `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache dei tasselli](#mappe) sul server (predefinita nel volume `tiles`, 2048 MB, 600 tasselli al minuto per indirizzo, 300 scaricati al minuto dal fornitore per tutto il server); `MAP_TILE_CACHE_DIR` vuota per spegnerla |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Posizione stimata dalla cella](opencellid.md) senza fix GNSS: paesi di OpenCelliD scaricati sempre (predefinito `222`, Italia), giorni per cui si tengono quelli dove sono stati i tracker (90) e API per le celle mancanti, es. `https://api.beacondb.net/v1/geolocate` |
-| `BACKEND_IMAGE` | Immagine delle release al posto della compilazione locale (vedi [Aggiornamenti](updates.md)) |
+| `BACKEND_IMAGE` | Immagine delle release (`ghcr.io/<proprietario>/<repository>:3`, vedi [Avvio](#3-avvio) e [Aggiornamenti](updates.md)); vuota = compilata sul server |
 
 I file con segreti (`.env`, `secrets/`, `firmware/secrets.h`, keystore Android) sono esclusi
 da git.
@@ -142,16 +142,27 @@ il suo `services.toml` legge con `optional_include`; homelab-edge altrove: `HOME
    due comandi.
 2. Nel `.env` di car-tracking `AUTH_HOST` e `USERS_HOST` come in homelab-edge; i file di
    [Segreti](#segreti).
-3. Avvio:
+3. Avvio con l'immagine delle release, già compilata per amd64 e arm64: nel `.env`
+   `BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:3` (la versione maggiore dell'ultima
+   release, vedi [Aggiornamenti](updates.md)), poi
 
     ```sh
-    docker compose up -d --build
+    docker compose pull backend
+    docker compose up -d
     ```
 
-    Il backend si aggancia alle reti esterne `edge` e `homelab-db` e legge da homelab-edge il
-    segreto del client (`kit/data/prod/secrets/oidc_client_car_tracking`), la password del
-    database (`database/data/secrets/db_car_tracking`) e lo stato dei backup
+    Il Watchtower di homelab-edge la aggiorna da solo ogni notte. Il backend si aggancia alle
+    reti esterne `edge` e `homelab-db` e legge da homelab-edge il segreto del client
+    (`kit/data/prod/secrets/oidc_client_car_tracking`), la password del database
+    (`database/data/secrets/db_car_tracking`) e lo stato dei backup
     (`database/backups/car_tracking`).
+
+!!! note "Compilare sul server"
+    Con `BACKEND_IMAGE` vuota `docker compose up -d --build` compila l'immagine sul server, app
+    web Flutter compresa: serve solo per una versione non ancora rilasciata o modificata, e gli
+    aggiornamenti si rifanno a mano allo stesso modo. La compilazione di Flutter chiede alcuni GB
+    di memoria: su un **Raspberry Pi** (2-4 GB, con il database accanto) rischia di esaurirla.
+    Lì usa sempre l'immagine delle release, oppure compila su un'altra macchina.
 
 Il container del backend è irrobustito: nessuna capacità di Linux (`cap_drop: ALL`), niente
 privilegi da acquisire (`no-new-privileges`), file system in sola lettura tranne il volume dei
@@ -217,11 +228,9 @@ backend resta quella di una pagina.
 
 ### Dopo l'avvio
 
-L'immagine compila l'app web Flutter e la serve dallo stesso backend. Le migrazioni del
+L'immagine contiene l'app web Flutter e la serve dallo stesso backend. Le migrazioni del
 database vengono applicate all'avvio. Il primo amministratore entra con **Accedi** (pagina di
 Authelia) e registra una passkey da **Account → Password e passkey**.
-
-Per non compilare sul server usa l'immagine delle release: vedi [Aggiornamenti](updates.md).
 
 `GET /healthz` risponde `200 {"ok": true, "database": true}` solo se il database risponde
 entro 3 secondi, altrimenti `503`: lo usano l'healthcheck del container e un eventuale
