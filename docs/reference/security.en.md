@@ -89,7 +89,8 @@
   login and friend codes (`AUTH_RATE_LIMIT`; codes have 50 random bits); Authelia has its
   own limits on failed attempts. Body of at most 64 KB, request and connection timeouts, a limit of realtime
   connections per user, `__proto__`/`constructor` rejected in JSON. In front, Traefik limits
-  requests per second and concurrent requests per IP, and separately connections to
+  requests per second and concurrent requests per IP (40; not the map tiles, asked by the dozen
+  at once, nor the WebSockets of `/api/live`, which stay open), and separately connections to
   `/tracker` (10/min per IP); the gateway accepts 30 connections a minute per IP and bans for
   30 minutes whoever sends 10 invalid HELLOs.
 - **Secrets and container**: master key, database password and tokens in files mounted

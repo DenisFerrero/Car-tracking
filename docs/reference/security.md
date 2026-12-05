@@ -90,7 +90,8 @@
   casuali); Authelia ha i suoi limiti sui tentativi falliti.
   Body massimo 64 KB, timeout di richiesta e connessione, limite di connessioni realtime
   per utente, rifiuto di `__proto__`/`constructor` nel JSON. Davanti, Traefik limita
-  richieste al secondo e richieste contemporanee per IP, e a parte le connessioni a
+  richieste al secondo e richieste contemporanee per IP (40; non i tasselli della mappa, chiesti
+  a decine insieme, né i WebSocket di `/api/live`, che restano aperti), e a parte le connessioni a
   `/tracker` (10/min per IP); il gateway accetta 30 connessioni al minuto per IP e banna
   per 30 minuti chi manda 10 HELLO non validi.
 - **Segreti e container**: chiave principale, password del database e token in file montati in
