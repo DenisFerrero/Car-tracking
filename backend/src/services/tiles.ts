@@ -58,6 +58,8 @@ export class TileCache {
 	readonly #inflight = new Map<string, Promise<Tile | null>>();
 	/** Bytes in the cache, counted at the first write */
 	#size: number | null = null;
+	/** The count, once for all the writes that wait for it (a cold cache gets many at once) */
+	#measuring: Promise<number> | null = null;
 	#pruning: Promise<void> | null = null;
 	readonly #perMinute: number;
 	/** Times of the downloads of the last minute */
@@ -150,7 +152,10 @@ export class TileCache {
 			const expiry = new Date(Date.now() + maxAge * 1000);
 			await fs.utimes(temporary, new Date(), expiry);
 			await fs.rename(temporary, file);
-			this.#size ??= await this.#measure();
+			if (this.#size === null) {
+				const measured = await (this.#measuring ??= this.#measure());
+				this.#size ??= measured;
+			}
 			this.#size += data.length - previous;
 			if (this.#size > this.#maxBytes && !this.#pruning) {
 				this.#pruning = this.#prune().finally(() => this.#pruning = null);

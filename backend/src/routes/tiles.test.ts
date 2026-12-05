@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, mock, test } from "node:test";
 import pino from "pino";
 import type { FastifyBaseLogger } from "fastify";
 import { TileCache, maxAgeOf } from "../services/tiles.ts";
@@ -129,6 +130,25 @@ describe("map tiles", () => {
 			assert.deepEqual((await cache.get(1, 0, 0))!.data, PNG);
 			assert.equal(provider.requests.length, 2);
 		} finally {
+			provider.close();
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("cache: the size is measured once, also with many tiles downloaded at once", async () => {
+		const provider = await upstream();
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ct-tiles-"));
+		fs.mkdirSync(path.join(dir, "9", "1"), { recursive: true });
+		fs.writeFileSync(path.join(dir, "9", "1", "1"), PNG);
+		const readdir = mock.method(fsPromises, "readdir");
+		try {
+			const cache = new TileCache(dir, `${provider.base}/{z}/{x}/{y}.png`, 10, "https://cars.example.com", silent);
+			const tiles = await Promise.all(Array.from({ length: 20 }, (_, x) => cache.get(5, x, 0)));
+			assert.ok(tiles.every(tile => tile !== null));
+			await cache.get(5, 20, 0);
+			assert.equal(readdir.mock.callCount(), 1);
+		} finally {
+			readdir.mock.restore();
 			provider.close();
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
