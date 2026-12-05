@@ -20,7 +20,8 @@ name: car-tracking
 
 services:
   backend:
-    # Built here by default; from the registry with BACKEND_IMAGE (release images)
+    # Release image with BACKEND_IMAGE (the default way, docs/server/install.md); without it
+    # built here with "docker compose up -d --build"
     build:
       context: .
       dockerfile: backend/Dockerfile

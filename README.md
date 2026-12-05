@@ -43,8 +43,9 @@ Con homelab-edge già installato accanto a questa cartella (Traefik, Authelia, l
 vedi [Installazione del server](docs/server/install.md#3-avvio)):
 
 ```sh
-cp .env.example .env        # e sostituisci tutti i valori
-docker compose up -d --build
+cp .env.example .env        # sostituisci tutti i valori; BACKEND_IMAGE = immagine delle release
+docker compose pull backend
+docker compose up -d
 ```
 
 ## Repository
