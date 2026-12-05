@@ -133,7 +133,7 @@ void writePoint(Writer &writer, const Point &point, DeltaState &state) {
   }
 }
 
-// Authenticates and decrypts a downlink frame without device reference (ACK, COMMAND)
+// Authenticates and decrypts a downlink frame without device reference (ACK, TELEMETRY_ACK, COMMAND)
 bool openDownlink(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], FrameType type,
                   uint8_t *plain, size_t capacity, size_t *plainLength, uint32_t *counter, uint32_t *timestamp) {
   const size_t headerLength = 1 + 4 + 4;
@@ -256,7 +256,7 @@ size_t buildTelemetry(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZE]
 }
 
 bool parseAck(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], uint32_t *deviceId,
-              uint32_t *timestamp) {
+              uint32_t *timestamp, uint32_t *helloCounter) {
   uint8_t plain[16];
   size_t plainLength = 0;
   uint32_t counter = 0, time = 0;
@@ -264,10 +264,30 @@ bool parseAck(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], 
 
   Reader reader(plain, plainLength);
   uint32_t value = reader.varint();
+  uint32_t hello = reader.varint();
   if (reader.error || value == 0) return false;
 
   *deviceId = value;
-  if (timestamp) *timestamp = time;
+  *timestamp = time;
+  *helloCounter = hello;
+  return true;
+}
+
+bool parseTelemetryAck(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZE], uint32_t *telemetryCounter,
+                       uint32_t *timestamp) {
+  uint8_t plain[16];
+  size_t plainLength = 0;
+  uint32_t counter = 0, time = 0;
+  if (!openDownlink(frame, length, key, TELEMETRY_ACK, plain, sizeof(plain), &plainLength, &counter, &time)) {
+    return false;
+  }
+
+  Reader reader(plain, plainLength);
+  uint32_t value = reader.varint();
+  if (reader.error) return false;
+
+  *telemetryCounter = value;
+  *timestamp = time;
   return true;
 }
 

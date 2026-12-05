@@ -6,6 +6,7 @@
 #include "gnss.h"
 #include "modem.h"
 #include "ota.h"
+#include "outbox.h"
 #include "power.h"
 #include "spool.h"
 #include "track_filter.h"
@@ -40,6 +41,9 @@ RTC_DATA_ATTR uint16_t rtcCellMcc = 0;
 // Wait for the ACK and the retained commands of the server in the short wake ups
 #define REGISTRATION_TIMEOUT_MS 15000
 #define COMMANDS_WAIT_MS 1500
+// Before the deep sleep: longest wait for the queue to be sent and confirmed (engine off,
+// heartbeat, alarm); what isn't confirmed stays in the flash for the next connection
+#define SLEEP_FLUSH_MS 30000
 // A LOCATE older than this is not executed anymore
 #define LOCATE_MAX_AGE_SEC 3600
 
@@ -270,31 +274,15 @@ static bool ensureConnected() {
   return false;
 }
 
-// Sends the offline queue, a frame at a time. False when it couldn't send everything.
-static bool drainSpool(unsigned long budgetMs) {
-  Point buffer[40];
-  unsigned long start = millis();
-
-  while (spoolCount() > 0 && millis() - start < budgetMs) {
-    size_t count = spoolPeek(buffer, 40);
-    size_t sent = uplinkSend(buffer, count);
-    if (sent == 0) return false;
-    spoolConsume(sent);
-    uplinkLoop();
-  }
-  return spoolCount() == 0;
-}
-
-// Sends the points keeping the chronological order with the offline queue
+// Queues the points after the ones waiting (chronological order) and sends what it can: they
+// leave the queue when the server confirms them (outbox.h)
 static void deliver(const Point *points, size_t count) {
   if (count == 0) return;
 
-  if (spoolCount() == 0 && ensureConnected()) {
-    size_t sent = uplinkSend(points, count);
-    points += sent;
-    count -= sent;
-  }
-  if (count > 0) spoolAppend(points, count);
+  // With points already waiting the loops retry the connection with their back-off
+  if (outboxCount() == 0) ensureConnected();
+  outboxAdd(points, count);
+  outboxPump();
 }
 
 // Connection with the ACK of the HELLO: device id at the first boot and server time.
@@ -385,6 +373,14 @@ static void goToSleep() {
 }
 
 static void sleepNow() {
+  if (hardwareReady) {
+    // The last points (parking position, heartbeat, alarm) confirmed before closing, within a
+    // limit; the RAM is lost in deep sleep: the rest goes to the flash
+    if (!outboxFlush(SLEEP_FLUSH_MS)) Serial.printf("[OUTBOX] %u points wait for the next connection\n", (unsigned)outboxCount());
+    outboxPersist();
+    // A late confirmation would be lost in deep sleep anyway: the update doesn't wait for it
+    uplinkForgetInFlight();
+  }
   // Firmware update offered by the server: installed before sleeping (reboots on success)
   if (otaPending()) otaRun(OTA_MAX_SEC * 1000UL, ensureConnected);
   if (hardwareReady) prepareForSleep();
@@ -457,10 +453,8 @@ static void runDriving() {
     if (hadPower && !hasPower && !antitheftPaused()) pendingEvents |= EVENT_POWER_LOST;
     hadPower = hasPower;
 
-    if (ensureConnected()) {
-      uplinkLoop();
-      drainSpool(2000);
-    }
+    // Offline queue, confirmations, commands
+    if (ensureConnected()) outboxPump();
     if (rtcLocateRequested) {
       // LOCATE: the next sample is recorded and sent right away
       rtcLocateRequested = false;
@@ -528,7 +522,7 @@ static void runDriving() {
     record(parking);
   }
   deliver(batch, batchSize);
-  if (uplinkReady()) drainSpool(30000);
+  // sleepNow() waits for the confirmation of these points before closing the connection
 
   time_t now = clockNow();
   rtcHeartbeatDue = now + HEARTBEAT_PERIOD_SEC;
@@ -556,7 +550,7 @@ static void runHeartbeat() {
 #endif
     deliver(&point, 1);
   }
-  if (uplinkReady()) drainSpool(30000);
+  // The offline queue is sent and confirmed by sleepNow()
 }
 
 static void runAlarm(uint8_t events) {
@@ -589,7 +583,7 @@ static void runAlarm(uint8_t events) {
     if (isIgnitionOn()) return;
 
     gnssPoll();
-    if (ensureConnected()) uplinkLoop();
+    if (ensureConnected()) outboxPump();
 
     unsigned long interval = liveActive() ? SAMPLE_INTERVAL_MS : ALARM_SAMPLE_INTERVAL_MS;
     if (millis() - lastSample >= interval) {

@@ -36,12 +36,13 @@ A questi valori si aggiungono:
 | Heartbeat ogni 4 ore (connessione + 1 punto) | ~0,3 MB |
 | Cella nei punti con fix (10 B, ogni 30 minuti di guida, in ogni heartbeat e al cambio di paese) | ~6 KB |
 | TLS (handshake ~5 KB a connessione, ~29 B per frame) | ~2 MB |
-| Allarmi: caso peggiore, un falso allarme ogni 10 minuti per tutto il mese | ~11 MB |
+| Conferme della telemetria (`TELEMETRY_ACK` 19 B, ~90-130 B in rete con WebSocket, TLS, TCP/IP e l'ACK TCP del tracker): una al minuto in guida, una a ogni spegnimento e heartbeat | ~0,3 MB (A) – 1,6 MB (C) |
+| Allarmi: caso peggiore, un falso allarme ogni 10 minuti per tutto il mese (conferme comprese, ~1 KB ad allarme) | ~15 MB |
 | Richiesta giornaliera di aggiornamento (`AUTO_UPDATE 1`) | ~3 KB |
 | Un aggiornamento del firmware (quando esce una versione) | ~1,3 MB |
 
 **Caso peggiore realistico** (profilo C, posizione ogni 5 secondi, falsi allarmi
-continui, TLS): **~35 MB/mese**, ben sotto una SIM da **200 MB/mese**. Una sessione
+continui, TLS): **~41 MB/mese**, ben sotto una SIM da **200 MB/mese**. Una sessione
 `LIVE` costa come `BATCH_SIZE 1`, ~90 KB per ora.
 
 ## Ottimizzazioni

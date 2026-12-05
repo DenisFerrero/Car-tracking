@@ -20,7 +20,7 @@ static const size_t RECORD = sizeof(Point);
 static const uint32_t SPOOL_MAGIC = 0x53500000UL | (uint32_t)RECORD;
 static bool ready = false;
 static size_t maxBytes = SPOOL_MAX_BYTES;
-// Byte offset of the oldest point not sent yet
+// Byte offset of the oldest point not confirmed yet
 static uint32_t head = 0;
 
 static size_t fileSize() {
@@ -122,13 +122,13 @@ size_t spoolCount() {
   return size > head ? (size - head) / RECORD : 0;
 }
 
-size_t spoolPeek(Point *points, size_t max) {
+size_t spoolPeek(Point *points, size_t max, size_t skip) {
   if (!ready || max == 0) return 0;
 
   File file = LittleFS.open(SPOOL_FILE, FILE_READ);
   if (!file) return 0;
   size_t read = 0;
-  if (file.seek(head)) read = file.read((uint8_t *)points, max * RECORD) / RECORD;
+  if (file.seek(head + skip * RECORD)) read = file.read((uint8_t *)points, max * RECORD) / RECORD;
   file.close();
   return read;
 }
@@ -138,7 +138,7 @@ void spoolConsume(size_t count) {
 
   head += count * RECORD;
   if (head >= fileSize()) {
-    // Everything sent: removing the files limits the flash writes
+    // Everything confirmed: removing the files limits the flash writes
     clearSpool();
   } else {
     saveHead();

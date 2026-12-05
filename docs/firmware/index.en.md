@@ -107,7 +107,7 @@ per cycle and resumes from where it got to.
 | Event | Behavior |
 | :--- | :--- |
 | Ignition on | Sampling every 5 s, batched upload, offline queue without network |
-| Ignition off (after 5 s) | Parking position and queue, then deep sleep |
+| Ignition off (after 5 s) | Parking position and queue, confirmed by the server (at most 30 s), then deep sleep |
 | Every 4 hours | Wake-up, standby position (heartbeat), back to deep sleep |
 | Movement (LIS3DH) | Alarm: tracking for 60 s, extended while the car moves (max 15 min) |
 | Car lifted | Tilt beyond 4° from the parked one (tow truck, jack) |

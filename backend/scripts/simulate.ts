@@ -60,7 +60,7 @@ socket.on("message", (payload: Buffer) => {
 		return;
 	}
 	if (frame.type === TYPE.ACK && deviceId === 0) {
-		deviceId = decodeAck(plaintext);
+		deviceId = decodeAck(plaintext).deviceId;
 		console.log(`ACK received, device id ${deviceId}`);
 		drive();
 	} else if (frame.type === TYPE.COMMAND) {

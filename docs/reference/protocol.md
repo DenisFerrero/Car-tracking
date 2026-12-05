@@ -6,10 +6,10 @@ completa è in `backend/src/protocol/protocol.ts`, l'implementazione del firmwar
 
 | Campo | Dimensione | Note |
 | :--- | :--- | :--- |
-| Header | 1 B | versione (4 bit) + tipo: HELLO, TELEMETRY, ACK, COMMAND, COMMAND_RESULT, FW_*, UPDATE_CHECK |
-| Dispositivo | 8 B / 1-2 B / 0 | HELLO: IMEI; TELEMETRY, COMMAND_RESULT e UPDATE_CHECK: id (varint); ACK, COMMAND e FW_OFFER: nessuno (lo identifica la connessione) |
+| Header | 1 B | versione (4 bit) + tipo: HELLO, TELEMETRY, ACK, TELEMETRY_ACK, COMMAND, COMMAND_RESULT, FW_*, UPDATE_CHECK |
+| Dispositivo | 8 B / 1-2 B / 0 | HELLO: IMEI; TELEMETRY, COMMAND_RESULT e UPDATE_CHECK: id (varint); ACK, TELEMETRY_ACK, COMMAND e FW_OFFER: nessuno (lo identifica la connessione) |
 | Contatore | 4 B | mai ripetuto con la stessa chiave (riservato a blocchi in NVS) |
-| Timestamp | 4 B | secondi UNIX del primo punto |
+| Timestamp | 4 B | secondi UNIX: del primo punto nella telemetria, l'ora del server nei frame del server |
 | Payload | variabile | cifrato, header usato come AAD (autenticato) |
 | Tag | 8 B | Poly1305 troncato (probabilità di falsificazione 2⁻⁶⁴) |
 
@@ -31,6 +31,30 @@ minuti. Il tracker può chiudere (1000) subito dopo l'ultimo frame: il server sa
 i frame già ricevuti. All'arresto il server chiude con 1001 e salva quelli ricevuti fino ad
 allora; quando la coda è piena smette di leggere (contropressione TCP) invece di perdere
 frame.
+
+## Conferma della telemetria
+
+Il server conferma i frame TELEMETRY con un `TELEMETRY_ACK` (tipo 13, cifrato come l'ACK, 19
+byte) che porta il contatore dell'ultimo frame gestito: quel frame e i precedenti della stessa
+connessione sono nel database, o scartati per sempre perché non validi (punti fuori dalla
+finestra di tempo, formato sconosciuto). Il tracker tiene i punti nella coda (in RAM finché è
+collegato, nella flash senza rete e prima del deep sleep) fino alla conferma, e alla connessione
+successiva manda di nuovo quelli non confermati: un punto ripetuto colpisce la chiave primaria
+`(device_id, time)`, non è salvato due volte ed è confermato di nuovo, senza contare come
+tentativo fallito.
+
+- **Quando**: dopo la scrittura nel database e quando non ci sono altri frame in coda. Subito
+  per il primo frame della connessione e per i punti di parcheggio, heartbeat e allarme (il
+  tracker la aspetta prima di dormire); mentre l'auto si muove al più una volta al minuto (i
+  punti restano in RAM); in ogni caso ogni 8 frame (svuotamento della coda offline).
+- **Finestra**: il tracker manda al più 16 frame senza conferma. Un frame non confermato entro
+  90 s chiude la connessione (rete morta che sembra ancora aperta) e i punti ripartono sulla
+  successiva.
+- **Motore spento**: il tracker aspetta la conferma dell'ultimo lotto, con la posizione di
+  parcheggio, al più 30 s, poi chiude; quello che resta senza conferma va nella flash.
+- **Errori**: se il server non riesce a salvare un frame (database, autenticazione) non manda
+  altre conferme su quella connessione e la chiude (1011): il tracker si ricollega e rimanda i
+  punti.
 
 ## Campi facoltativi
 
@@ -82,13 +106,19 @@ frame.
 
 Con l'auto parcheggiata il tracker dorme: un comando arriva al risveglio successivo.
 
-**Orologio**: l'ora UTC arriva dal GNSS o, senza fix, dal timestamp autenticato degli ACK e dei
-comandi (solo in avanti).
+**Orologio**: l'ora UTC arriva dal GNSS o, senza fix, dal timestamp autenticato dei frame del
+server. Un frame qualsiasi la sposta solo in avanti (un vecchio frame ripetuto non può
+riportarla indietro); le risposte a un frame della connessione in corso sono fresche e la
+riportano anche indietro quando è avanti di più di 30 s: l'ACK porta il contatore dell'HELLO a
+cui risponde, il `TELEMETRY_ACK` quello di un frame in attesa di conferma. Così un orologio che
+corre in deep sleep senza GNSS (garage interrato) è corretto a ogni connessione, prima che i
+punti finiscano oltre i 10 minuti nel futuro e il server li scarti.
 
 ## Flusso
 
 1. **Registrazione**: a ogni accensione il tracker invia un HELLO cifrato con la propria chiave;
-   il server deriva la chiave dall'IMEI, verifica il tag e risponde con un ACK con l'id.
+   il server deriva la chiave dall'IMEI, verifica il tag e risponde con un ACK con l'id e il
+   contatore dell'HELLO (un ACK di un'altra connessione è ignorato).
    L'id è quello del veicolo in cui il tracker è installato: quando viene spostato o rimosso
    il server chiude la connessione (codice 4000) e il firmware adotta il nuovo id dall'ACK
    successivo.
@@ -96,7 +126,8 @@ comandi (solo in avanti).
    ogni campione nelle curve, uno ogni 30 secondi in rettilineo; invio a lotti (`BATCH_SIZE` 3,
    o dopo 30 secondi).
 3. **Coda offline**: senza rete i punti vanno nella flash (LittleFS, 192 KB ≈ 4900 punti) e al
-   ritorno della rete partono in pochi frame grandi.
+   ritorno della rete partono in pochi frame grandi; escono dalla coda solo con la conferma del
+   server.
 4. **Senza fix**: i punti portano l'ultima posizione nota marcata *stale* e la cella servente,
    (`AT+CPSI?`), da cui il server può stimare la posizione. In guida uno ogni
    `CELL_FALLBACK_INTERVAL_SEC` (60 s) senza fix. Con il fix la cella viaggia in un punto ogni

@@ -15,10 +15,39 @@ time_t clockNow();
 uint32_t utcNow();
 bool utcKnown();
 
-// GNSS time is trusted in both directions; server frames only move the clock forward
-// (an old frame replayed can't move it back)
+// Where a UTC time comes from
+enum UtcSource : uint8_t {
+  // GNSS fix: trusted in both directions
+  UTC_GNSS,
+  // Any authenticated frame of the server (COMMAND): only forward, an old frame replayed
+  // can't move the clock back
+  UTC_SERVER,
+  // Answer of the server to a frame of this connection (ACK of the HELLO, TELEMETRY_ACK of a
+  // frame in flight): it can't be a replay, so it moves the clock back too when it runs ahead
+  // (RTC fast in deep sleep and no GNSS, e.g. in an underground car park)
+  UTC_SERVER_REPLY
+};
+
+// Tolerated difference before correcting: the RTC drifts a few seconds a day
+#define CLOCK_TOLERANCE_SEC 2
+// The time of a reply is behind by the network delay: the clock goes back only when it's ahead
+// by more than any delay (the server refuses points more than 10 minutes in the future)
+#define CLOCK_AHEAD_TOLERANCE_SEC 30
+
+// Whether the offset (utc - RTC) proposed by a source replaces the current one. Plain C++,
+// tested on the PC (firmware/test).
+inline bool utcCorrects(bool known, int64_t current, int64_t proposed, UtcSource source) {
+  if (!known) return true;
+  int64_t behind = proposed - current;  // > 0: the clock is behind, < 0: ahead
+  if (behind > CLOCK_TOLERANCE_SEC) return true;
+  if (source == UTC_GNSS) return -behind > CLOCK_TOLERANCE_SEC;
+  if (source == UTC_SERVER_REPLY) return -behind > CLOCK_AHEAD_TOLERANCE_SEC;
+  return false;
+}
+
 void utcFromGnss(uint32_t utc);
-void utcFromServer(uint32_t utc);
+// Time of an authenticated frame of the server, see UtcSource
+void utcFromServer(uint32_t utc, UtcSource source = UTC_SERVER);
 
 // Clears the UTC at power on (the RTC memory is not initialized after a power loss)
 void clockReset();

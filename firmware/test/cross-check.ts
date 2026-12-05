@@ -13,7 +13,8 @@ import type { Point } from "../../backend/src/protocol/protocol.ts";
 
 const IMEI = "863820040182648";
 const key = new DeviceSecrets("cross-check-master-key-at-least-32-chars").deviceKey(IMEI);
-const ack = protocol.encodeAck(key, 300, 77, 1763625700);
+const ack = protocol.encodeAck(key, 300, 77, 1763625700, 1000);
+const telemetryAck = protocol.encodeTelemetryAck(key, 78, 1763625705, 2003);
 const command = protocol.encodeCommand(key, 1763625750, 1763625750, [
 	{ id: protocol.COMMAND.LIVE, seconds: 300 },
 	{ id: protocol.COMMAND.ANTITHEFT, seconds: 86400 },
@@ -29,7 +30,7 @@ const publicKey = signing.publicKey.export({ type: "spki", format: "der" });
 const signedOffer = protocol.encodeFirmwareOffer(key, 1763625761, 1763625761, { size: 1234567, sha256, version: "2.3.0", signature });
 
 const output = execFileSync(process.argv[2]!, [key.toString("hex"), ack.toString("hex"), command.toString("hex"), offer.toString("hex"),
-	signedOffer.toString("hex"), publicKey.toString("hex")]).toString();
+	signedOffer.toString("hex"), publicKey.toString("hex"), telemetryAck.toString("hex")]).toString();
 const lines = output.trim().split(/\r?\n/).map(text => text.split(" "));
 const line = (name: string) => lines.find(item => item[0] === name)!;
 
@@ -77,9 +78,13 @@ points.forEach((point, i) => {
 		: null);
 });
 
-// ACK
-assert.deepStrictEqual(line("ack"), ["ack", "ok", "300"]);
+// ACK: device id, server time, counter of the HELLO
+assert.deepStrictEqual(line("ack"), ["ack", "ok", "300", "1763625700", "1000"]);
 assert.deepStrictEqual(line("tampered"), ["tampered", "fail"]);
+// TELEMETRY_ACK: counter of the last TELEMETRY frame saved, server time
+assert.deepStrictEqual(line("telemetry-ack"), ["telemetry-ack", "ok", "2003", "1763625705"]);
+assert.deepStrictEqual(line("telemetry-ack-types"), ["telemetry-ack-types", "fail", "fail"]);
+assert.deepStrictEqual(line("telemetry-ack-tampered"), ["telemetry-ack-tampered", "fail"]);
 
 // COMMAND decoded by the firmware, its result decoded by the backend
 assert.deepStrictEqual(line("command"),
@@ -110,4 +115,4 @@ assert.deepStrictEqual([check.type, check.deviceId, check.counter, check.timesta
 assert.strictEqual(protocol.decryptFrame(check, key)!.length, 0);
 
 const bytes = frames.reduce((total, [, hex]) => total + hex!.length / 2, 0);
-console.log(`OK: hello ${lines[0]![1]!.length / 2} B, 40 points in ${frames.length} frames (${bytes} B, ${(bytes / 40).toFixed(1)} B/point), ack, command (${command.length} B), result, firmware offers (signed: ${signedOffer.length} B), update check verified`);
+console.log(`OK: hello ${lines[0]![1]!.length / 2} B, 40 points in ${frames.length} frames (${bytes} B, ${(bytes / 40).toFixed(1)} B/point), ack (${ack.length} B), telemetry ack (${telemetryAck.length} B), command (${command.length} B), result, firmware offers (signed: ${signedOffer.length} B), update check verified`);

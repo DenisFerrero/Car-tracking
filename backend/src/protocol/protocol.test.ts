@@ -191,17 +191,31 @@ describe("protocol", () => {
 		assert.equal(protocol.decryptFrame(frame, KEY, protocol.DIRECTION_DOWNLINK), null);
 	});
 
-	it("round trips an ACK on the downlink direction", () => {
-		const frame = protocol.parseFrame(protocol.encodeAck(KEY, 300, 5, 1763625600));
+	it("round trips an ACK on the downlink direction, with the counter of the HELLO", () => {
+		const frame = protocol.parseFrame(protocol.encodeAck(KEY, 300, 5, 1763625600, 4100));
 		assert.equal(frame.type, protocol.TYPE.ACK);
 		assert.equal(protocol.decryptFrame(frame, KEY), null);
-		assert.equal(protocol.decodeAck(protocol.decryptFrame(frame, KEY, protocol.DIRECTION_DOWNLINK)!), 300);
+		assert.deepEqual(protocol.decodeAck(protocol.decryptFrame(frame, KEY, protocol.DIRECTION_DOWNLINK)!), { deviceId: 300, hello: 4100 });
+	});
+
+	it("round trips a TELEMETRY_ACK: a few bytes on the downlink direction", () => {
+		const encoded = protocol.encodeTelemetryAck(KEY, 1763625601, 1763625601, 4107);
+		// Header 9 B, varint 2 B, tag 8 B
+		assert.equal(encoded.length, 19);
+		const frame = protocol.parseFrame(encoded);
+		assert.equal(frame.type, protocol.TYPE.TELEMETRY_ACK);
+		assert.equal(frame.deviceId, undefined);
+		assert.equal(protocol.decryptFrame(frame, KEY), null);
+		assert.equal(protocol.decodeTelemetryAck(protocol.decryptFrame(frame, KEY, protocol.DIRECTION_DOWNLINK)!), 4107);
 	});
 
 	it("rejects malformed frames", () => {
 		assert.throws(() => protocol.parseFrame(Buffer.alloc(5)), protocol.ProtocolError);
 		assert.throws(() => protocol.parseFrame(Buffer.from("{\"x\":1,\"y\":2,\"d\":1,\"pad\":\"....\"}")), protocol.ProtocolError);
 		assert.throws(() => protocol.parseFrame(Buffer.alloc(2048)), protocol.ProtocolError);
+		// Type 11 (EXTRA, removed) is never reused
+		assert.throws(() => protocol.parseFrame(Buffer.concat([Buffer.from([(protocol.VERSION << 4) | 11]), Buffer.alloc(20)])),
+			/Unknown frame type 11/);
 		assert.throws(() => protocol.decodeTelemetry(Buffer.from([0x05, 0, 0, 0]), 1763625600), protocol.ProtocolError);
 	});
 });

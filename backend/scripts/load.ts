@@ -216,7 +216,7 @@ async function runTracker (tracker: Tracker, index: number, until: number): Prom
 		socket.on("message", (payload: Buffer) => {
 			const frame = parseFrame(payload);
 			const plaintext = decryptFrame(frame, key, DIRECTION_DOWNLINK);
-			if (plaintext && frame.type === TYPE.ACK) resolve(decodeAck(plaintext));
+			if (plaintext && frame.type === TYPE.ACK) resolve(decodeAck(plaintext).deviceId);
 		});
 		socket.once("close", () => reject(new Error("closed before the ACK")));
 	});

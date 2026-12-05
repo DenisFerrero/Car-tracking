@@ -6,7 +6,7 @@
  * Frame:
  *   u8      header       (VERSION << 4) | type
  *   ...     device ref   HELLO: IMEI as u64 LE, TELEMETRY / COMMAND_RESULT / UPDATE_CHECK: device id varint,
- *                        ACK / COMMAND: nothing (the connection identifies the device)
+ *                        ACK / TELEMETRY_ACK / COMMAND / FW_OFFER*: nothing (the connection identifies the device)
  *   u32 LE  counter      never repeated with the same key (persisted by the device)
  *   u32 LE  timestamp    unix seconds (TELEMETRY: timestamp of the first point)
  *   ...     ciphertext   ChaCha20, AAD = all the bytes above
@@ -40,7 +40,15 @@
  * are fixed: an unknown one has no length and stops the decoding of the frame.
  *
  * HELLO plaintext: manufacturer, model, revision, firmware as u8 length + bytes
- * ACK plaintext:   device id varint
+ * ACK plaintext:   device id varint, counter of the HELLO it answers varint. The echo makes the
+ *                  ACK fresh (the counter of a HELLO is never repeated): the tracker takes its
+ *                  timestamp as the server time also when it moves its clock back
+ * TELEMETRY_ACK (server -> tracker) plaintext: counter of the last TELEMETRY frame of the
+ *                  connection handled, varint: that frame and the ones before it on the same
+ *                  connection are saved (or discarded for good: invalid points, not decodable).
+ *                  Sent after the database write, one for several frames when more are queued.
+ *                  The tracker keeps its points until then and sends them again on the next
+ *                  connection: a point sent twice hits the primary key and is acknowledged again
  *
  * COMMAND (server -> tracker): a list of u8 command id + parameters,
  * durations relative to the frame timestamp. The tracker applies a counter only once and
@@ -76,7 +84,10 @@ import { DIRECTION_DOWNLINK, DIRECTION_UPLINK, TAG_LENGTH, buildNonce, open, sea
 
 export const VERSION = 2;
 
-export const TYPE = { HELLO: 1, TELEMETRY: 2, ACK: 3, COMMAND: 4, COMMAND_RESULT: 5, FW_OFFER: 6, FW_REQUEST: 7, FW_CHUNK: 8, FW_RESULT: 9, UPDATE_CHECK: 10, FW_OFFER_SIGNED: 12 } as const;
+export const TYPE = {
+	HELLO: 1, TELEMETRY: 2, ACK: 3, COMMAND: 4, COMMAND_RESULT: 5, FW_OFFER: 6, FW_REQUEST: 7, FW_CHUNK: 8, FW_RESULT: 9, UPDATE_CHECK: 10,
+	FW_OFFER_SIGNED: 12, TELEMETRY_ACK: 13
+} as const;
 
 /** Data of a FW_CHUNK, and largest window of a FW_REQUEST */
 export const FW_CHUNK_SIZE = 1024;
@@ -305,7 +316,8 @@ export function parseFrame (buffer: Buffer): Frame {
 		imei = reader.u64().toString().padStart(15, "0");
 	} else if (type === TYPE.TELEMETRY || type === TYPE.COMMAND_RESULT || type === TYPE.UPDATE_CHECK) {
 		deviceId = reader.varint();
-	} else if (type !== TYPE.ACK && type !== TYPE.COMMAND && type !== TYPE.FW_OFFER && type !== TYPE.FW_OFFER_SIGNED) {
+	} else if (type !== TYPE.ACK && type !== TYPE.TELEMETRY_ACK && type !== TYPE.COMMAND && type !== TYPE.FW_OFFER &&
+		type !== TYPE.FW_OFFER_SIGNED) {
 		throw new ProtocolError(`Unknown frame type ${type}`);
 	}
 
@@ -518,13 +530,29 @@ export function encodeTelemetry (key: Buffer, deviceId: number, counter: number,
 	return sealFrame(key, header, counter, baseTimestamp, body.toBuffer(), DIRECTION_UPLINK);
 }
 
-export function encodeAck (key: Buffer, deviceId: number, counter: number, timestamp: number): Buffer {
+/** Answer to the HELLO with the counter `hello`: device id and server time */
+export function encodeAck (key: Buffer, deviceId: number, counter: number, timestamp: number, hello: number): Buffer {
 	const body = new Writer();
 	body.varint(deviceId);
+	body.varint(hello);
 	return sealFrame(key, headerOf(TYPE.ACK), counter, timestamp, body.toBuffer(), DIRECTION_DOWNLINK);
 }
 
-export function decodeAck (plaintext: Buffer): number {
+/** Used by tests and simulator, the firmware has its own implementation */
+export function decodeAck (plaintext: Buffer): { deviceId: number; hello: number } {
+	const reader = new Reader(plaintext);
+	return { deviceId: reader.varint(), hello: reader.varint() };
+}
+
+/** Confirmation of the TELEMETRY frames up to the counter `telemetry`, after they are saved */
+export function encodeTelemetryAck (key: Buffer, counter: number, timestamp: number, telemetry: number): Buffer {
+	const body = new Writer();
+	body.varint(telemetry);
+	return sealFrame(key, headerOf(TYPE.TELEMETRY_ACK), counter, timestamp, body.toBuffer(), DIRECTION_DOWNLINK);
+}
+
+/** Used by tests and simulator, the firmware has its own implementation */
+export function decodeTelemetryAck (plaintext: Buffer): number {
 	return new Reader(plaintext).varint();
 }
 
