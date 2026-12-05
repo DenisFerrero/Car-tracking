@@ -28,6 +28,7 @@ import { registerFriendRoutes } from "./routes/friends.ts";
 import { registerGeofenceRoutes } from "./routes/geofences.ts";
 import { registerNotificationRoutes } from "./routes/notifications.ts";
 import { registerPhoneRoutes } from "./routes/phones.ts";
+import { addressKey } from "./services/throttle.ts";
 
 // HTTP server: REST API (/api), realtime channel (/api/live), binary WebSocket of the
 // trackers (/tracker) and the Flutter web app. TLS is terminated by the proxy (Traefik).
@@ -36,7 +37,11 @@ import { registerPhoneRoutes } from "./routes/phones.ts";
 // session lookup), body and parameter size limits, timeouts against slow clients,
 // session and stage of every /api route, zod validation of every input.
 
-const MAX_WS_MESSAGE = 64 * 1024;
+/**
+ * Largest WebSocket message buffered: the messages of /api/live are under 200 characters, the
+ * frames of the trackers under MAX_FRAME_SIZE (the gateway closes above twice that)
+ */
+const MAX_WS_MESSAGE = 8 * 1024;
 /** Longest wait of the health check for the database */
 const HEALTH_TIMEOUT = 3000;
 
@@ -143,7 +148,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	// createRateLimit only counts: the stricter route limits still run after it
 	const globalLimit = app.createRateLimit({ max: config.RATE_LIMIT, timeWindow: "1 minute" });
 	// A map asks dozens of tiles at a time: their own limit
-	const tileLimit = app.createRateLimit({ max: config.MAP_TILE_RATE_LIMIT, timeWindow: "1 minute", keyGenerator: request => `tiles:${request.ip}` });
+	// (the address as the default key: IPv6 by its /64)
+	const tileLimit = app.createRateLimit({ max: config.MAP_TILE_RATE_LIMIT, timeWindow: "1 minute", keyGenerator: request => `tiles:${addressKey(request.ip)}` });
 	// Decided on the route found by the router (it decodes the path: /%61pi/... reaches /api/...),
 	// never on the raw address alone; the paths without a route count too (scanners)
 	app.addHook("onRequest", async (request, reply) => {

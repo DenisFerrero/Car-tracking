@@ -1,5 +1,25 @@
+import net from "node:net";
+
 // In memory counters per key (client address) with a temporary ban: cheap protection that
 // runs before any database query or password check.
+
+/**
+ * Key of a client address for the limits: an IPv4 address as it is (also mapped in IPv6), an
+ * IPv6 address by its /64, the block one subscriber gets (a single host can use all of it)
+ */
+export function addressKey (ip: string): string {
+	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+	if (mapped) return mapped[1]!;
+	const address = ip.split("%")[0]!;
+	if (!net.isIPv6(address)) return ip;
+	const [head = "", tail] = address.split("::");
+	const left = head ? head.split(":") : [];
+	const right = tail ? tail.split(":") : [];
+	// An IPv4 address at the end takes two groups
+	const groups = right.at(-1)?.includes(".") ? right.length + 1 : right.length;
+	const all = [...left, ...Array<string>(Math.max(0, 8 - left.length - groups)).fill("0"), ...right];
+	return `${all.slice(0, 4).map(group => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
+}
 
 interface Entry {
 	count: number;

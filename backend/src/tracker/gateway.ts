@@ -9,7 +9,7 @@ import type { Cells } from "../services/cells.ts";
 import type { Downlink } from "../services/commands.ts";
 import { kindsOfEvents } from "../services/notifier.ts";
 import { promptParking } from "../services/parking.ts";
-import { Throttle } from "../services/throttle.ts";
+import { Throttle, addressKey } from "../services/throttle.ts";
 
 // Gateway of the trackers: one WebSocket per tracker on /tracker (TLS terminated by the
 // proxy), every binary message is one frame of the protocol. No broker in between: the
@@ -33,15 +33,17 @@ import { Throttle } from "../services/throttle.ts";
 //   plain FW_REQUEST / FW_RESULT of the tracker, answered with FW_CHUNK
 // - the tracker keeps the connection alive with WebSocket pings (answered by ws), a
 //   connection silent for idleMs is closed
-// - per client address: at most 30 connections a minute and 10 failed HELLO in 10
-//   minutes, then a ban (checked before any work, no cost for floods)
+// - per client address (IPv6: per /64): at most 30 connections a minute and 10 failed HELLO
+//   in 10 minutes, then a ban (checked before any work, no cost for floods)
+// - connections waiting for their HELLO have places of their own, in all and per address:
+//   sockets that never authenticate can't take the places of the trackers (maxClients counts
+//   only the authenticated ones)
 // - every frame received on an authenticated connection is saved, also when the connection
 //   ends before its turn (the tracker may close before the confirmation arrives, then it sends
 //   the points again). Only what is sent to the tracker needs the connection open.
 
 // Points outside this window are rejected (clock errors, replays of old frames)
 const MAX_FUTURE_MS = 10 * 60e3;
-const MAX_CLIENTS = 1000;
 // Frames received and not yet processed. Above PAUSE_* the socket is not read any more (TCP
 // backpressure: the tracker waits, nothing is lost) until the queue drains; a client that goes
 // on anyway (a chunk already read can hold dozens of frames) is closed at maxQueued frames or
@@ -49,6 +51,8 @@ const MAX_CLIENTS = 1000;
 const PAUSE_FRAMES = 32;
 const PAUSE_BYTES = 32 * 1024;
 const MAX_QUEUED_BYTES = 256 * 1024;
+/** A message above this ends the connection (frames of the firmware: 480 bytes at most) */
+const MAX_MESSAGE_BYTES = 2 * MAX_FRAME_SIZE;
 // Authenticated frames of the tracker after the ACK
 const SEALED_UPLINK = new Set<number>([TYPE.TELEMETRY, TYPE.COMMAND_RESULT, TYPE.UPDATE_CHECK]);
 // A TELEMETRY_ACK covers this many frames at most (half of the frames the firmware sends
@@ -71,13 +75,24 @@ export interface GatewayOptions {
 	 * confirmation keeps the connection alive, the tracker doesn't add a ping every minute
 	 */
 	ackIntervalMs: number;
+	/** Authenticated trackers at most; a new one above it is closed with 1013 (try again later) */
+	maxClients: number;
+	/** Connections waiting for their HELLO at most, in all and per address (IPv6: per /64) */
+	maxPending: number;
+	maxPendingPerAddress: number;
 }
 
-export const DEFAULT_OPTIONS: GatewayOptions = { helloMs: 10e3, idleMs: 3 * 60e3, drainMs: 5e3, maxQueued: 1024, ackIntervalMs: 50e3 };
+export const DEFAULT_OPTIONS: GatewayOptions = {
+	helloMs: 10e3, idleMs: 3 * 60e3, drainMs: 5e3, maxQueued: 1024, ackIntervalMs: 50e3, maxClients: 1000, maxPending: 200, maxPendingPerAddress: 10
+};
 
 interface Session {
 	socket: WebSocket;
 	ip: string;
+	/** Address for the limits (addressKey) */
+	key: string;
+	/** Waiting for its HELLO: counted in #pending */
+	pending: boolean;
 	imei: string | null;
 	deviceId: number | null;
 	/** ACK sent: commands can be delivered */
@@ -116,6 +131,9 @@ export class Gateway implements Downlink {
 	readonly #options: GatewayOptions;
 	readonly #sockets = new Set<Session>();
 	readonly #trackers = new Map<string, Session>();
+	/** Connections waiting for their HELLO per address, and in all */
+	readonly #pending = new Map<string, number>();
+	#pendingTotal = 0;
 	/** Sessions with frames still to process, also after the end of their connection */
 	readonly #busy = new Set<Session>();
 	/** Shutting down: new connections refused */
@@ -141,22 +159,27 @@ export class Gateway implements Downlink {
 			socket.close(1001, "shutting down");
 			return;
 		}
-		if (this.#failures.isBanned(ip) || !this.#connections.hit(ip) || this.#sockets.size >= MAX_CLIENTS) {
+		const key = addressKey(ip);
+		if (this.#failures.isBanned(key) || !this.#connections.hit(key) || this.#pendingTotal >= this.#options.maxPending
+			|| (this.#pending.get(key) ?? 0) >= this.#options.maxPendingPerAddress) {
 			socket.close(1008, "rejected");
 			return;
 		}
 		const session: Session = {
-			socket, ip, imei: null, deviceId: null, ready: false, queue: Promise.resolve(), queued: 0, queuedBytes: 0,
+			socket, ip, key, pending: true, imei: null, deviceId: null, ready: false, queue: Promise.resolve(), queued: 0, queuedBytes: 0,
 			rejected: false, discard: false, telemetry: 0, unacked: 0, urgent: false, ackedAt: 0, ackTimer: null, acksStopped: false,
 			timer: setTimeout(() => this.#fail(session, "No HELLO"), this.#options.helloMs)
 		};
+		this.#pendingTotal += 1;
+		this.#pending.set(key, (this.#pending.get(key) ?? 0) + 1);
 		this.#sockets.add(session);
 
 		socket.on("ping", () => this.#alive(session));
 		socket.on("message", (data, isBinary) => {
 			if (session.rejected) return;
 			const payload = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as Buffer);
-			if (!isBinary || session.queued >= this.#options.maxQueued || session.queuedBytes + payload.length > MAX_QUEUED_BYTES) {
+			if (!isBinary || payload.length > MAX_MESSAGE_BYTES || session.queued >= this.#options.maxQueued
+				|| session.queuedBytes + payload.length > MAX_QUEUED_BYTES) {
 				// Ends the connection: the frames received so far are still processed
 				session.rejected = true;
 				socket.close(1003, "unsupported");
@@ -183,14 +206,26 @@ export class Gateway implements Downlink {
 		socket.on("close", () => {
 			clearTimeout(session.timer);
 			if (session.ackTimer) clearTimeout(session.ackTimer);
+			this.#settle(session);
 			this.#sockets.delete(session);
 			if (session.imei && this.#trackers.get(session.imei) === session) this.#trackers.delete(session.imei);
 		});
 	}
 
+	/** No longer waiting for its HELLO (authenticated, refused or closed): its place is free */
+	#settle (session: Session): void {
+		if (!session.pending) return;
+		session.pending = false;
+		this.#pendingTotal -= 1;
+		const left = this.#pending.get(session.key)! - 1;
+		if (left > 0) this.#pending.set(session.key, left);
+		else this.#pending.delete(session.key);
+	}
+
 	/** Bad credentials: counted against the address, the connection is closed */
 	#fail (session: Session, reason: string): void {
-		this.#failures.hit(session.ip);
+		this.#settle(session);
+		this.#failures.hit(session.key);
 		this.#ctx.log.warn({ ip: session.ip, reason, component: "tracker" }, "Tracker authentication failed");
 		session.rejected = true;
 		session.socket.close(4001, "unauthorized");
@@ -377,6 +412,16 @@ export class Gateway implements Downlink {
 		if (!info) {
 			clearTimeout(session.timer);
 			this.#fail(session, "Invalid HELLO");
+			return;
+		}
+		this.#settle(session);
+		// All the places taken: a tracker connecting again replaces its own connection, a new
+		// one comes back later (not a failure)
+		if (this.#trackers.size >= this.#options.maxClients && !this.#trackers.has(imei)) {
+			clearTimeout(session.timer);
+			session.rejected = true;
+			session.socket.close(1013, "try again later");
+			this.#ctx.log.warn({ max: this.#options.maxClients, component: "tracker" }, "Tracker refused: all the places taken");
 			return;
 		}
 

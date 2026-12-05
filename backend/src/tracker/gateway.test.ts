@@ -398,6 +398,48 @@ describe("trackers, analysis, web app", { skip: SKIP }, () => {
 		}
 	});
 
+	test("places: connections without HELLO have their own, the trackers theirs; big messages end the connection", async () => {
+		const small = await Harness.start({}, false, { maxClients: 1, maxPending: 2, maxPendingPerAddress: 10 });
+		try {
+			// Two sockets waiting for their HELLO fill the places of the pending ones
+			const idle = [await Tracker.connect(small, "860000000000060"), await Tracker.connect(small, "860000000000060")];
+			const third = await Tracker.connect(small, IMEI);
+			await waitFor(() => third.closed === 1008);
+			await idle[0]!.close();
+			// A tracker authenticates while the other socket still waits: it doesn't take its place
+			const tracker = await Tracker.connect(small, IMEI);
+			await tracker.hello();
+			// The only place of the trackers is taken: another tracker comes back later (no failure)
+			const other = await Tracker.connect(small, "860000000000078");
+			other.sendHello();
+			await waitFor(() => other.closed === 1013);
+			// The same tracker connecting again replaces its own connection
+			const again = await Tracker.connect(small, IMEI);
+			await again.hello();
+			await waitFor(() => tracker.closed === 4000);
+			// A message far above the size of a frame ends the connection
+			again.raw(Buffer.alloc(3000, 0x21));
+			await waitFor(() => again.closed === 1003);
+			await idle[1]!.close();
+		} finally {
+			await small.close();
+		}
+
+		// Per address (IPv6: per /64)
+		const strict = await Harness.start({}, false, { maxPendingPerAddress: 1 });
+		try {
+			const idle = await Tracker.connect(strict, IMEI);
+			const second = await Tracker.connect(strict, IMEI);
+			await waitFor(() => second.closed === 1008);
+			await idle.close();
+			const tracker = await Tracker.connect(strict, IMEI);
+			await tracker.hello();
+			await tracker.close();
+		} finally {
+			await strict.close();
+		}
+	});
+
 	test("trackers banned after repeated failures", async () => {
 		for (let i = 0; i < 6; i++) {
 			const forged = await Tracker.connect(h, IMEI, Buffer.alloc(32));

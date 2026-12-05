@@ -92,7 +92,13 @@
   requests per second and concurrent requests per IP (40; not the map tiles, asked by the dozen
   at once, nor the WebSockets of `/api/live`, which stay open), and separately connections to
   `/tracker` (10/min per IP); the gateway accepts 30 connections a minute per IP and bans for
-  30 minutes whoever sends 10 invalid HELLOs.
+  30 minutes whoever sends 10 invalid HELLOs. In the limits of the backend an IPv6 address
+  counts by its /64 (the block of one subscriber). Connections waiting for their HELLO have
+  places of their own (200 in all, 10 per address, 10 seconds at most each): they don't take
+  the places of the 1000 authenticated trackers, and a tracker above that limit is refused with
+  1013 (try again later) without counting as a failed attempt. WebSocket messages of 8 KB at
+  most; on `/tracker` one above 2 KB ends the connection (the frames of the firmware reach 480
+  bytes).
 - **Secrets and container**: master key, database password and tokens in files mounted
   read-only, never in `.env` or in environment variables (which the containers with access to the
   Docker API can read) ([Secrets](../server/install.md#secrets)). The backend runs as a non-root
