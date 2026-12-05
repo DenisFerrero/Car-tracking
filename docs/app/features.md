@@ -105,7 +105,9 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
   loro.
 - **Statistiche nel tempo**: per 12 mesi o 26 settimane km (lavoro e personali), ore di guida
   e viaggi; per i tracker anche salute della batteria, MB sulla SIM e allarmi. Riepilogo
-  giornaliero conservato 3 anni per tracker e veicoli, 400 giorni per i telefoni.
+  giornaliero conservato 3 anni per tracker e veicoli, 400 giorni per i telefoni. I punti arrivati
+  in ritardo (coda del tracker rimasto senza rete, server spento per giorni) ricalcolano i loro
+  giorni al giro successivo del job orario, qualunque sia il ritardo.
 
 ## Riepilogo del mese
 
