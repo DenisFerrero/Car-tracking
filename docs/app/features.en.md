@@ -68,7 +68,9 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
 
 - **Trip log**: every trip is marked *work* or *personal* with a note; *Trip log of the month*
   downloads a CSV (Italian format with `;` and decimal comma, for Excel) with date, times,
-  start, arrival, km, duration, kind, notes and costs, and the totals.
+  start, arrival, km, duration, kind, notes and costs, and the totals. A trip across midnight
+  counts whole in the day it starts in, also in the statistics, the summary of the month and the
+  allowance (up to 12 hours after midnight).
 - **Trip costs** (trackers, vehicles and phones): model and **fuel** of the vehicle (petrol,
   diesel, LPG, hybrid, electric), unit of the consumption (*l/100 km* or *km/l*; for electric
   ones *kWh/100 km* or *km/kWh*) and the **histories**: fuel price (or energy price in €/kWh),

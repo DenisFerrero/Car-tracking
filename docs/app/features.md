@@ -73,7 +73,9 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
 
 - **Registro viaggi**: ogni viaggio si segna come *lavoro* o *personale* con una nota;
   *Registro viaggi del mese* scarica un CSV (italiano con `;` e virgola decimale, per Excel)
-  con data, orari, partenza, arrivo, km, durata, tipo, note e costi, e i totali.
+  con data, orari, partenza, arrivo, km, durata, tipo, note e costi, e i totali. Un viaggio a
+  cavallo della mezzanotte conta per intero nel giorno in cui parte, anche nelle statistiche, nel
+  riepilogo del mese e nel rimborso (fino a 12 ore dopo la mezzanotte).
 - **Costi dei viaggi** (tracker, veicoli e telefoni): modello e **carburante** del veicolo
   (benzina, gasolio, GPL, ibrida, elettrica), unità del consumo (*l/100 km* o *km/l*; per le
   elettriche *kWh/100 km* o *km/kWh*) e gli **storici**: prezzo del carburante (o dell'energia
