@@ -21,9 +21,10 @@ const KEEP_DAYS = { tracker: 3 * 366, vehicle: 3 * 366, phone: 400 };
 /**
  * A trip belongs to the day it starts in, whole, as in the trip log: the points are read this
  * far around the day, so a trip across midnight keeps its start (and its tag in the trip log)
- * and its km after midnight. Longer trips across midnight are cut at the edge.
+ * and its km after midnight, even a night and a day at the wheel. Longer trips across midnight
+ * are cut at the edge. Three days of points for a day: still few rows for a vehicle.
  */
-const TRIP_EDGE = "12 hours";
+const TRIP_EDGE = "24 hours";
 /** Voltage of a battery at rest: parked for at least this long */
 const REST_AFTER_MS = 2 * 3600e3;
 
