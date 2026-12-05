@@ -53,7 +53,8 @@ scaricano dal fornitore solo per un utente con l'accesso o per la pagina di un
 [link pubblico](../app/features.md) ancora valido (il suo token accompagna la richiesta): uno
 scanner senza accesso non può far scaricare la mappa intera al server, cosa che la policy di
 OpenStreetMap vieta e che porterebbe al blocco del server per tutti gli utenti. Limiti:
-`MAP_TILE_RATE_LIMIT` tasselli al minuto per indirizzo e `MAP_TILE_DOWNLOAD_LIMIT` scaricati al
+`MAP_TILE_RATE_LIMIT` tasselli al minuto per indirizzo, 5000 scaricati dal fornitore al giorno per
+indirizzo (IPv6 per /64; oltre, quelli mancanti rispondono 429) e `MAP_TILE_DOWNLOAD_LIMIT` scaricati al
 minuto dal fornitore per tutto il server (oltre, solo quelli in cache; il superamento finisce
 nel [log della piattaforma](logs.md)). Con molti utenti imposta in `MAP_TILE_URL` un fornitore compatibile o un proprio
 server di tasselli; con `MAP_TILE_CACHE_DIR` vuota l'app li chiede direttamente a
@@ -194,8 +195,10 @@ La CI e i test usano la stessa versione di TimescaleDB del database di homelab-e
 
 #### Limiti delle connessioni
 
-Il backend apre al più 10 connessioni al database. Perché una query lenta o bloccata non le
-occupi tutte, ogni connessione parte con tre limiti (parametri della sessione):
+Il backend apre al più 10 connessioni al database. Una richiesta pesante (dashboard, riepiloghi,
+statistiche di un giorno) ne usa al più 3 insieme, così i tracker e `/healthz` trovano sempre posto.
+Perché una query lenta o bloccata non le occupi tutte, ogni connessione parte con tre limiti
+(parametri della sessione):
 
 | Variabile | Default | Parametro | Oltre il limite |
 | :--- | :--- | :--- | :--- |
