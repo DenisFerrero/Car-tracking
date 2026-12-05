@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
@@ -77,14 +78,57 @@ class PhoneStatus {
   }
 }
 
+/// Where the queue of the fixes survives a restart of the service, an update of the app or
+/// the process killed by the system (a file in the private folder of the app)
+abstract class PhoneQueueStore {
+  /// The last text written, null when there is none
+  Future<String?> read();
+  Future<void> write(String data);
+}
+
+/// Limits of the server for the values of a fix (km/h, m): the GNSS of a phone also works on a
+/// plane, where speed and altitude go beyond them
+const maxFixSpeed = 400.0;
+const minFixAltitude = -1000.0;
+const maxFixAltitude = 10000.0;
+const maxFixAccuracy = 100000.0;
+
+/// The fix with its values within the limits of the server, null when it can't be sent
+/// (coordinates out of range, accuracy negative or not a number): one wrong value must not
+/// make the server refuse the whole batch
+Fix? sanitizeFix(Fix fix) {
+  final accuracy = fix.accuracy;
+  if (!fix.lat.isFinite || !fix.lon.isFinite || fix.lat.abs() > 90 || fix.lon.abs() > 180 || accuracy.isNaN || accuracy < 0) return null;
+  final speed = fix.speed, altitude = fix.altitude;
+  return (
+    time: fix.time,
+    lat: fix.lat,
+    lon: fix.lon,
+    accuracy: math.min(accuracy, maxFixAccuracy),
+    // Still moving above the limit
+    speed: speed == null || speed.isNaN || speed < 0 ? null : math.min(speed, maxFixSpeed),
+    altitude: altitude == null || !altitude.isFinite || altitude < minFixAltitude || altitude > maxFixAltitude ? null : altitude,
+  );
+}
+
+/// A queued fix with the vehicle chosen when it was taken (null: the person)
+class _Queued {
+  _Queued(this.fix, this.vehicle);
+
+  final Fix fix;
+  final int? vehicle;
+}
+
 /// Sends the fixes of the phone in batches (POST /api/phones/positions with the upload
-/// token), at most every [uploadEvery]; while the network is missing they stay queued.
-/// When the phone stands still the last fix is sent again every [keepAlive]: the
-/// friends see that the position is current. The battery level of the phone goes with the
-/// positions when it changes. During a [pause] the fixes are dropped and the friends see
-/// the end of the pause. From the vehicle ([drive]) the fixes become positions of that car:
-/// each queued fix keeps the choice made when it was taken. Runs in the background
-/// service, without the app.
+/// token), at most every [uploadEvery]; while the network is missing they stay queued, also
+/// on file ([store]) so that a restart of the service doesn't lose them. A request without
+/// answer gives up after [requestTimeout]; after a failure the queue is tried again by itself
+/// ([retryFirst], doubling up to [retryMax]), also when no new fix comes. When the phone
+/// stands still the last fix is sent again every [keepAlive]: the friends see that the
+/// position is current. The battery level of the phone goes with the positions when it
+/// changes. During a [pause] the fixes are dropped and the friends see the end of the pause.
+/// From the vehicle ([drive]) the fixes become positions of that car: each queued fix keeps
+/// the choice made when it was taken. Runs in the background service, without the app.
 class PhoneUploader {
   PhoneUploader(
     this.config,
@@ -92,8 +136,12 @@ class PhoneUploader {
     http.Client? client,
     this.uploadEvery = const Duration(seconds: 15),
     this.keepAlive = const Duration(minutes: 5),
+    this.requestTimeout = const Duration(seconds: 30),
+    this.retryFirst = const Duration(seconds: 15),
+    this.retryMax = const Duration(minutes: 5),
     this.onStatus,
     this.battery,
+    this.store,
   }) : _http = client ?? http.Client(),
         vehicleId = config.vehicleId;
 
@@ -105,45 +153,63 @@ class PhoneUploader {
   final http.Client _http;
   final Duration uploadEvery;
   final Duration? keepAlive;
+  final Duration requestTimeout;
+  final Duration retryFirst;
+  final Duration retryMax;
   final void Function(PhoneStatus status)? onStatus;
 
   /// Battery level of the phone (%), null when unknown
   final Future<int?> Function()? battery;
+
+  /// Copy of the queue on file, null: only in memory
+  final PhoneQueueStore? store;
 
   Fix? lastFix;
   DateTime? lastSent;
   bool gone = false;
   DateTime? pausedUntil;
   int? vehicleId;
-  final queue = <Fix>[];
-  // Vehicle of each queued fix (null: the person)
-  final _vehicles = <int?>[];
+  final _queue = <_Queued>[];
 
   StreamSubscription<Fix>? _subscription;
   Timer? _upload;
   Timer? _alive;
   Timer? _resume;
+  Timer? _retry;
+  Duration? _retryDelay;
   bool _sending = false;
+  bool _stopped = false;
   // Changes of the pause, and the last one the server knows
   int _pauseVersion = 0;
   int _pauseSent = 0;
   int? _batterySent;
+  // The queue read back from the file: the first upload waits for it
+  Future<void>? _restored;
+  // Writes of the file one at a time, the last state wins
+  Future<void>? _saving;
+  bool _saveAgain = false;
 
-  PhoneStatus get status => PhoneStatus(lastFix: lastFix, queued: queue.length, gone: gone, pausedUntil: pausedUntil, vehicleId: vehicleId);
+  /// The fixes waiting to be sent, oldest first
+  List<Fix> get queue => [for (final item in _queue) item.fix];
+
+  PhoneStatus get status => PhoneStatus(lastFix: lastFix, queued: _queue.length, gone: gone, pausedUntil: pausedUntil, vehicleId: vehicleId);
 
   bool get paused => pausedUntil != null && pausedUntil!.isAfter(DateTime.now());
 
   void start() {
+    _restored = _restore();
     _subscription = _fixes.listen(_onFix);
     if (keepAlive != null) _alive = Timer.periodic(keepAlive!, (_) => _repeatLast());
   }
 
   void stop() {
+    _stopped = true;
     _subscription?.cancel();
     _subscription = null;
     _upload?.cancel();
     _alive?.cancel();
     _resume?.cancel();
+    _retry?.cancel();
   }
 
   /// Stops the positions for [duration] (null: sharing again now)
@@ -164,13 +230,12 @@ class PhoneUploader {
 
   void _onFix(Fix fix) {
     if (paused) return;
-    lastFix = fix;
-    queue.add(fix);
-    _vehicles.add(vehicleId);
-    if (queue.length > maxQueue) {
-      queue.removeRange(0, queue.length - maxQueue);
-      _vehicles.removeRange(0, _vehicles.length - maxQueue);
-    }
+    final valid = sanitizeFix(fix);
+    if (valid == null) return;
+    lastFix = valid;
+    _queue.add(_Queued(valid, vehicleId));
+    if (_queue.length > maxQueue) _queue.removeRange(0, _queue.length - maxQueue);
+    _save();
     final since = lastSent == null ? null : DateTime.now().difference(lastSent!);
     if (since == null || since >= uploadEvery) {
       flush();
@@ -183,49 +248,55 @@ class PhoneUploader {
   /// Still here: the last fix with the current time
   void _repeatLast() {
     final fix = lastFix;
-    if (fix == null || queue.isNotEmpty || paused) return;
+    if (fix == null || _queue.isNotEmpty || paused) return;
     _onFix((time: DateTime.now(), lat: fix.lat, lon: fix.lon, accuracy: fix.accuracy, speed: 0, altitude: fix.altitude));
   }
 
   Future<void> flush() async {
-    if (_sending || (queue.isEmpty && _pauseVersion == _pauseSent) || gone) return;
+    await _restored;
+    if (_sending || (_queue.isEmpty && _pauseVersion == _pauseSent) || gone) return;
     _sending = true;
-    final batch = queue.take(_batch).toList();
-    final vehicles = _vehicles.take(_batch).toList();
+    _retry?.cancel();
+    final batch = _queue.take(_batch).toList();
     final pauseVersion = _pauseVersion;
     var sent = false;
     try {
-      final level = await battery?.call();
-      final response = await _http.post(
-        Uri.parse('${config.server}/api/phones/positions'),
-        headers: {'content-type': 'application/json', 'authorization': 'Bearer ${config.token}'},
-        body: jsonEncode({
-          if (level != null && level != _batterySent) 'battery': level,
-          if (pauseVersion != _pauseSent) 'pausedUntil': pausedUntil?.toUtc().toIso8601String(),
-          'positions': [
-            for (final (i, fix) in batch.indexed)
-              {
-                'vehicleId': ?vehicles[i],
-                'time': fix.time.toUtc().toIso8601String(),
-                'lat': fix.lat,
-                'lon': fix.lon,
-                'accuracy': fix.accuracy,
-                'speed': fix.speed,
-                'altitude': fix.altitude,
-              },
-          ],
-        }),
-      );
+      // A level that doesn't come is left out
+      final level = await battery?.call().then<int?>((value) => value).timeout(const Duration(seconds: 5), onTimeout: () => null);
+      final response = await _http
+          .post(
+            Uri.parse('${config.server}/api/phones/positions'),
+            headers: {'content-type': 'application/json', 'authorization': 'Bearer ${config.token}'},
+            body: jsonEncode({
+              if (level != null && level != _batterySent) 'battery': level,
+              if (pauseVersion != _pauseSent) 'pausedUntil': pausedUntil?.toUtc().toIso8601String(),
+              'positions': [
+                for (final item in batch)
+                  {
+                    'vehicleId': ?item.vehicle,
+                    'time': item.fix.time.toUtc().toIso8601String(),
+                    'lat': item.fix.lat,
+                    'lon': item.fix.lon,
+                    'accuracy': item.fix.accuracy,
+                    'speed': item.fix.speed,
+                    'altitude': item.fix.altitude,
+                  },
+              ],
+            }),
+          )
+          .timeout(requestTimeout);
       if (response.statusCode == 401) {
         // Phone deleted or a new token elsewhere: nothing more to send
         gone = true;
-        queue.clear();
-        _vehicles.clear();
+        _queue.clear();
+        _save();
         stop();
       } else if (response.statusCode < 300 || response.statusCode == 400) {
-        // 400: invalid batch, never accepted: dropped instead of blocking the queue
-        queue.removeRange(0, batch.length);
-        _vehicles.removeRange(0, batch.length);
+        // 400: invalid batch, never accepted: dropped instead of blocking the queue. The fixes
+        // sent go by identity: the oldest ones may have left the queue meanwhile (full)
+        final done = batch.toSet();
+        _queue.removeWhere(done.contains);
+        _save();
         lastSent = DateTime.now();
         sent = true;
         _batterySent = level ?? _batterySent;
@@ -233,11 +304,96 @@ class PhoneUploader {
         _pauseSent = pauseVersion;
       }
     } on Exception {
-      // Offline: retried with the next fix
+      // Offline or no answer in time: tried again below
+    } finally {
+      _sending = false;
     }
-    _sending = false;
     onStatus?.call(status);
-    // A long offline queue goes in consecutive batches
-    if (sent && batch.length == _batch && queue.isNotEmpty) await flush();
+    if (sent) {
+      _retryDelay = null;
+      if (_queue.isEmpty || _stopped) return;
+      // A long offline queue goes in consecutive batches; fixes arrived while sending at the
+      // next period
+      if (batch.length == _batch) {
+        await flush();
+      } else if (_upload?.isActive != true) {
+        _upload = Timer(uploadEvery, flush);
+      }
+    } else if (!gone && !_stopped) {
+      // Also without new fixes (phone still, no network): again later, waiting longer each time
+      final delay = _retryDelay = _retryDelay == null ? retryFirst : _retryDelay! * 2 > retryMax ? retryMax : _retryDelay! * 2;
+      _retry?.cancel();
+      _retry = Timer(delay, flush);
+    }
+  }
+
+  /// The queue saved on file for this phone of this user (a file of another phone is ignored)
+  void _save() {
+    if (store == null) return;
+    if (_saving != null) {
+      _saveAgain = true;
+      return;
+    }
+    _saving = () async {
+      do {
+        _saveAgain = false;
+        try {
+          await store!.write(jsonEncode({
+            'server': config.server,
+            'userId': config.userId,
+            'deviceId': config.deviceId,
+            'fixes': [
+              for (final item in _queue)
+                [item.fix.time.millisecondsSinceEpoch, item.fix.lat, item.fix.lon, item.fix.accuracy, item.fix.speed, item.fix.altitude, item.vehicle],
+            ],
+          }));
+        } on Exception {
+          // Storage full or not writable: the queue stays in memory
+        }
+      } while (_saveAgain);
+      _saving = null;
+    }();
+  }
+
+  /// Waits for the writes of the file (tests, end of the service)
+  Future<void> saved() async {
+    while (_saving != null) {
+      await _saving;
+    }
+  }
+
+  /// Fixes of the queue saved before a restart, ahead of the new ones
+  Future<void> _restore() async {
+    final text = await store?.read().catchError((Object _) => null);
+    if (text == null) return;
+    try {
+      final json = jsonDecode(text);
+      if (json is! Map || json['server'] != config.server || json['userId'] != config.userId || json['deviceId'] != config.deviceId) return;
+      final restored = <_Queued>[
+        for (final item in json['fixes'] as List)
+          if (item case [final int time, final num lat, final num lon, final num accuracy, final num? speed, final num? altitude, final int? vehicle])
+            if (sanitizeFix((
+              time: DateTime.fromMillisecondsSinceEpoch(time),
+              lat: lat.toDouble(),
+              lon: lon.toDouble(),
+              accuracy: accuracy.toDouble(),
+              speed: speed?.toDouble(),
+              altitude: altitude?.toDouble(),
+            ))
+                case final fix?)
+              _Queued(fix, vehicle),
+      ];
+      _queue.insertAll(0, restored);
+      if (_queue.length > maxQueue) _queue.removeRange(0, _queue.length - maxQueue);
+      lastFix ??= restored.lastOrNull?.fix;
+      if (restored.isEmpty) return;
+    } on Object {
+      // Not a queue (a file cut by a crash): nothing to restore
+      return;
+    }
+    onStatus?.call(status);
+    // Sent without waiting for a new fix (the phone may be still); this upload waits for the
+    // end of the restore
+    unawaited(flush());
   }
 }

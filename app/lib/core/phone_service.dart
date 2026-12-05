@@ -5,7 +5,9 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:path_provider/path_provider.dart';
 
+import 'phone_queue.dart';
 import 'phone_tracker.dart';
 import 'phone_uploader.dart';
 
@@ -17,6 +19,9 @@ import 'phone_uploader.dart';
 const _configKey = 'phone.config';
 const _labelsKey = 'phone.labels';
 const _serviceId = 4100;
+
+/// File of the fixes not sent yet, in the private folder of the app
+Future<FilePhoneQueueStore> _queueStore() async => FilePhoneQueueStore('${(await getApplicationSupportDirectory()).path}/phone_queue.json');
 
 /// Fixes of the fused provider: one every 15 s or every 20 m
 Stream<Fix> _positions() => Geolocator.getPositionStream(
@@ -59,7 +64,7 @@ class _PhoneTaskHandler extends TaskHandler {
     final labels = await FlutterForegroundTask.getData<String>(key: _labelsKey);
     if (labels != null) _labels = Map<String, String>.from(jsonDecode(labels) as Map);
     final battery = Battery();
-    _uploader = PhoneUploader(config, _positions(), battery: () async {
+    _uploader = PhoneUploader(config, _positions(), store: await _queueStore(), battery: () async {
       try {
         return await battery.batteryLevel;
       } on Exception {
@@ -118,6 +123,7 @@ class _PhoneTaskHandler extends TaskHandler {
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
     _uploader?.stop();
     await _uploader?.flush();
+    await _uploader?.saved();
   }
 }
 
@@ -194,6 +200,8 @@ class ForegroundPhoneService implements PhoneService {
   Future<void> stop() async {
     await FlutterForegroundTask.removeData(key: _configKey);
     await FlutterForegroundTask.stopService();
+    // The fixes not sent go with the sharing
+    if (supported) await (await _queueStore()).delete();
   }
 
   @override

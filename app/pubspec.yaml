@@ -50,6 +50,8 @@ dependencies:
   geolocator: 14.1.1
   flutter_foreground_task: 11.0.2
   battery_plus: 7.1.1
+  # Private folder of the app: the queue of the fixes of the phone survives a restart
+  path_provider: 2.1.6
   share_plus: 13.3.0
   url_launcher: 6.3.3
   local_auth: 3.0.2
