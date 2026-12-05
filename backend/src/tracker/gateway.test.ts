@@ -639,6 +639,53 @@ describe("frames received before the end of the connection", { skip: SKIP }, () 
 		await late.close();
 	});
 
+	test("work after the write: failures don't stop the next alarms nor the confirmation, a frame sent again reaches the areas", async () => {
+		const ctx = h.server.ctx;
+		const [owner] = await db<{ user_id: number }[]>`SELECT user_id FROM device_users WHERE device_id = ${deviceId} AND role = 'owner'`;
+		const notifications = async (kind: string) => (await db<{ time: string }[]>`
+			SELECT data->>'time' AS time FROM notifications WHERE user_id = ${owner!.user_id} AND device_id = ${deviceId} AND kind = ${kind}`)
+			.map(row => row.time);
+		const start = Math.floor(Date.now() / 1000 - 3600) * 1000;
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+
+		// Two alarm points, the notification of the first one fails: the second one is notified,
+		// the frame confirmed, the connection stays open
+		const notifier = ctx.notifier as unknown as Record<string, unknown>;
+		const notifyDevice = ctx.notifier.notifyDevice.bind(ctx.notifier);
+		let calls = 0;
+		notifier.notifyDevice = (...args: Parameters<typeof notifyDevice>) => ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyDevice(...args);
+		try {
+			const counter = tracker.send([0, 10].map(seconds => point(new Date(start + seconds * 1000), 45.46, 9.19, { events: EVENT.MOTION, status: STATUS.ALARM })));
+			await waitFor(() => tracker.confirmed() === counter);
+		} finally {
+			delete notifier.notifyDevice;
+		}
+		assert.deepEqual(await notifications("motion"), [new Date(start + 10e3).toISOString()]);
+		assert.equal(tracker.closed, null);
+
+		// An area around the next point: its evaluation fails, the frame is confirmed anyway
+		await db`
+			INSERT INTO geofences (user_id, device_id, name, lat, lon, radius, inside, checked_at)
+			VALUES (${owner!.user_id}, ${deviceId}, 'Garage', 45.5, 9.2, 200, false, ${new Date(start + 10e3)})`;
+		const geofences = ctx.geofences as unknown as Record<string, unknown>;
+		geofences.evaluate = () => Promise.reject(new Error("connection refused"));
+		const inside = () => [point(new Date(start + 20e3), 45.5, 9.2, { status: STATUS.ENGINE_OFF })];
+		try {
+			const counter = tracker.send(inside());
+			await waitFor(() => tracker.confirmed() === counter);
+		} finally {
+			delete geofences.evaluate;
+		}
+		assert.deepEqual(await notifications("geofence_enter"), []);
+		// The same point again (a confirmation lost): already saved, the area evaluated now
+		const again = tracker.send(inside());
+		await waitFor(() => tracker.confirmed() === again);
+		await waitFor(async () => (await notifications("geofence_enter")).length === 1);
+		assert.equal(tracker.closed, null);
+		await tracker.close();
+	});
+
 	test("shutdown: the queued frames are saved before the database closes, within drainMs", async () => {
 		// Past drainMs only the frame in progress is saved, the rest is dropped and logged
 		const quick = await Harness.start({}, false, { drainMs: 200 });
