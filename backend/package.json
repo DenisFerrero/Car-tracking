@@ -50,7 +50,7 @@
     "find-my-way": "9.10.0",
     "glob": "14.0.6",
     "light-my-request": "6.8.0",
-    "minimatch": "11.0.9",
+    "minimatch": "11.0.10",
     "set-cookie-parser": "3.2.2"
   }
 }
