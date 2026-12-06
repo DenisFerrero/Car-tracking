@@ -14,13 +14,7 @@ export interface AuditException {
 	reason: string;
 }
 
-export const EXCEPTIONS: AuditException[] = [
-	{
-		id: "GHSA-3924-r96c-gp9w",
-		until: "2026-12-13",
-		reason: "minimatch 11.0.9 (override, via @fastify/static > glob), low: the fix 11.0.10 was published on 2026-11-30, adoptable from 2026-12-14"
-	}
-];
+export const EXCEPTIONS: AuditException[] = [];
 
 interface Advisory { id: string; packageName: string; severity: string; title: string }
 
