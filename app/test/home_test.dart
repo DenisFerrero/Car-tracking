@@ -177,6 +177,17 @@ void main() {
       expect(find.byType(DeviceScreen), findsOneWidget);
     });
 
+    testWidgets('realtime notification toast goes away by itself, despite its action', (tester) async {
+      final app = TestApp(fullBackend());
+      await app.start(tester);
+      app.socket.emit({'type': 'notification', 'notification': notificationJson(9, 'geofence_enter', deviceId: 2, area: 'Casa')});
+      await settle(tester);
+      expect(find.text(it.open), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      expect(find.text(it.open), findsNothing);
+    });
+
     testWidgets('a revoked share closes the device, granted ones appear', (tester) async {
       final app = TestApp(fullBackend());
       await app.start(tester);
