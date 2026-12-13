@@ -85,6 +85,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ..showSnackBar(
             SnackBar(
               content: Text('${text.title} · ${text.body}'),
+              // Gone by itself like the other messages: with an action it would stay, even after the logout
+              persist: false,
               action: SnackBarAction(
                 label: context.l10n.open,
                 onPressed: () => context.go(notificationTarget(notification, owner: false)),
@@ -109,6 +111,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ..removeCurrentSnackBar()
           ..showSnackBar(SnackBar(
             content: Text(context.l10n.dashboardReceived(event['name'] as String, event['dashboard'] as String)),
+            persist: false,
             action: SnackBarAction(label: context.l10n.open, onPressed: () => context.go('/dashboards')),
           ));
       case 'registered' || 'device':
@@ -128,6 +131,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             ..removeCurrentSnackBar()
             ..showSnackBar(SnackBar(
               content: Text(context.l10n.friendRequestReceived(name)),
+              persist: false,
               action: SnackBarAction(label: context.l10n.open, onPressed: () => context.go('/account/friends')),
             ));
         } else if (event['added'] == true) {
