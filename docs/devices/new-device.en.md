@@ -70,12 +70,17 @@ before are shown to nobody.
   ignition off the tracker saves energy.
 - In the *Live* tab check signal, satellites and voltage; try *Locate*.
 - In *Settings* choose the alarms to receive (movement, lifting, power disconnected...).
+- Car's own anti-theft wired (`ALARM_INPUT_SENSE 1`): set the alarm off; the notification must
+  arrive (like a call on the Android phone) and, 30 seconds after the siren stops, the one of
+  its end. *Settings → Car's own anti-theft* shows the alarm among the last 30 days.
 
 | Problem | Check |
 | :--- | :--- |
 | The app stays on «Waiting for the first connection» | Serial: network registration, APN, PIN; the server reachable at `https://DOMAIN` |
 | `invalid_pairing` | IMEI and code of the label, `CRYPTO_MASTER_KEY` unchanged since the provisioning |
 | Connected but no position | GNSS antenna, open sky; without a fix the cell position arrives |
+| No *Car's own anti-theft* section | Firmware with `ALARM_INPUT_SENSE 1`, then a new connection of the tracker (it tells it in the HELLO) |
+| The car alarm doesn't arrive | Serial: `[CAR ALARM] Sounding`; with the alarm on about 3.1V on GPIO 36 |
 | «The tracker belongs to another account» | The tracker still belongs to someone: it must be removed from that account |
 
 ## Moving the tracker to another vehicle

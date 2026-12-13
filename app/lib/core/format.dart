@@ -76,6 +76,8 @@ List<String> eventLabels(AppLocalizations l, int events) => [
       if (events & TrackEvents.tilt != 0) l.eventTilt,
       if (events & TrackEvents.powerLost != 0) l.eventPowerLost,
       if (events & TrackEvents.lowBattery != 0) l.eventLowBattery,
+      if (events & TrackEvents.carAlarm != 0) l.eventCarAlarm,
+      if (events & TrackEvents.carAlarmEnd != 0) l.eventCarAlarmEnd,
     ];
 
 String kindLabel(AppLocalizations l, String kind) => switch (kind) {
@@ -83,6 +85,8 @@ String kindLabel(AppLocalizations l, String kind) => switch (kind) {
       'tilt' => l.kindTilt,
       'power_lost' => l.kindPowerLost,
       'low_battery' => l.kindLowBattery,
+      'car_alarm' => l.kindCarAlarm,
+      'car_alarm_end' => l.kindCarAlarmEnd,
       'offline' => l.kindOffline,
       'online' => l.kindOnline,
       'battery_health' => l.kindBatteryHealth,

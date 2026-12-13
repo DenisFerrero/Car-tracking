@@ -368,6 +368,18 @@ abstract class AppLocalizations {
   /// **'Batteria scarica'**
   String get eventLowBattery;
 
+  /// No description provided for @eventCarAlarm.
+  ///
+  /// In it, this message translates to:
+  /// **'Antifurto dell\'auto'**
+  String get eventCarAlarm;
+
+  /// No description provided for @eventCarAlarmEnd.
+  ///
+  /// In it, this message translates to:
+  /// **'Fine allarme dell\'auto'**
+  String get eventCarAlarmEnd;
+
   /// No description provided for @kindMotion.
   ///
   /// In it, this message translates to:
@@ -391,6 +403,18 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Batteria dell\'auto scarica'**
   String get kindLowBattery;
+
+  /// No description provided for @kindCarAlarm.
+  ///
+  /// In it, this message translates to:
+  /// **'Antifurto dell\'auto in allarme'**
+  String get kindCarAlarm;
+
+  /// No description provided for @kindCarAlarmEnd.
+  ///
+  /// In it, this message translates to:
+  /// **'Allarme dell\'auto terminato'**
+  String get kindCarAlarmEnd;
 
   /// No description provided for @kindOffline.
   ///
@@ -967,6 +991,90 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Pausa antifurto'**
   String get pauseAntitheft;
+
+  /// No description provided for @pauseKeepsCarAlarm.
+  ///
+  /// In it, this message translates to:
+  /// **'L\'antifurto dell\'auto resta attivo: i suoi allarmi arrivano comunque'**
+  String get pauseKeepsCarAlarm;
+
+  /// No description provided for @carAlarmBanner.
+  ///
+  /// In it, this message translates to:
+  /// **'Antifurto dell\'auto in allarme dalle {time}'**
+  String carAlarmBanner(String time);
+
+  /// No description provided for @carAlarmFollow.
+  ///
+  /// In it, this message translates to:
+  /// **'Segui in tempo reale'**
+  String get carAlarmFollow;
+
+  /// No description provided for @carAlarmSince.
+  ///
+  /// In it, this message translates to:
+  /// **'Dalle {time}'**
+  String carAlarmSince(String time);
+
+  /// No description provided for @carAlarmSilence.
+  ///
+  /// In it, this message translates to:
+  /// **'Silenzia'**
+  String get carAlarmSilence;
+
+  /// No description provided for @carAlarmSection.
+  ///
+  /// In it, this message translates to:
+  /// **'Antifurto dell\'auto'**
+  String get carAlarmSection;
+
+  /// No description provided for @carAlarmWired.
+  ///
+  /// In it, this message translates to:
+  /// **'Collegato al tracker: i suoi allarmi arrivano sempre, anche con l\'antifurto in pausa'**
+  String get carAlarmWired;
+
+  /// No description provided for @carAlarmLast.
+  ///
+  /// In it, this message translates to:
+  /// **'Ultimo allarme: {date}'**
+  String carAlarmLast(String date);
+
+  /// No description provided for @carAlarmCount.
+  ///
+  /// In it, this message translates to:
+  /// **'{n, plural, =0{Nessun allarme} =1{1 allarme} other{{n} allarmi}} negli ultimi 30 giorni'**
+  String carAlarmCount(int n);
+
+  /// No description provided for @carAlarmOwnerAlways.
+  ///
+  /// In it, this message translates to:
+  /// **'Antifurto dell\'auto: per il proprietario la notifica è sempre attiva'**
+  String get carAlarmOwnerAlways;
+
+  /// No description provided for @carAlarmNotify.
+  ///
+  /// In it, this message translates to:
+  /// **'Notifica dell\'antifurto dell\'auto'**
+  String get carAlarmNotify;
+
+  /// No description provided for @carAlarmNotifyHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Suona con la sua sirena quando scatta l\'antifurto dell\'auto'**
+  String get carAlarmNotifyHint;
+
+  /// No description provided for @fullScreenAlarm.
+  ///
+  /// In it, this message translates to:
+  /// **'Allarme a tutto schermo'**
+  String get fullScreenAlarm;
+
+  /// No description provided for @fullScreenAlarmHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Se il telefono lo blocca, l\'allarme arriva solo come notifica: tocca per permetterlo'**
+  String get fullScreenAlarmHint;
 
   /// No description provided for @viewerNotice.
   ///
@@ -4424,6 +4532,12 @@ abstract class AppLocalizations {
   /// **'Allarmi'**
   String get mAlarms;
 
+  /// No description provided for @mCarAlarms.
+  ///
+  /// In it, this message translates to:
+  /// **'Allarmi dell\'antifurto dell\'auto'**
+  String get mCarAlarms;
+
   /// No description provided for @mTraffic.
   ///
   /// In it, this message translates to:
@@ -5473,6 +5587,12 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Allarmi antifurto'**
   String get pushChannelAlarm;
+
+  /// No description provided for @pushChannelCarAlarm.
+  ///
+  /// In it, this message translates to:
+  /// **'Antifurto dell\'auto'**
+  String get pushChannelCarAlarm;
 
   /// No description provided for @pushChannelAlert.
   ///

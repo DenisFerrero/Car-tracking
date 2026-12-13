@@ -76,6 +76,14 @@ List<Polyline> trackPolylines(List<Position> positions, TrackColoring coloring, 
   return lines;
 }
 
+/// Icon of a point with events: the siren for the car's own anti-theft, a warning for the
+/// alarms of the tracker; a stop otherwise
+IconData eventIcon(Position p) => p.events & (TrackEvents.carAlarm | TrackEvents.carAlarmEnd) != 0
+    ? Icons.campaign
+    : p.events != 0
+        ? Icons.warning_amber
+        : Icons.local_parking;
+
 /// Points with events (alarms) and stops, as small markers
 List<Marker> eventMarkers(List<Position> positions, void Function(Position) onTap) => [
       for (final p in positions)
@@ -88,7 +96,7 @@ List<Marker> eventMarkers(List<Position> positions, void Function(Position) onTa
               onTap: () => onTap(p),
               child: CircleAvatar(
                 backgroundColor: p.events != 0 ? Colors.red : Colors.blueGrey,
-                child: Icon(p.events != 0 ? Icons.warning_amber : Icons.local_parking, size: 15, color: Colors.white),
+                child: Icon(eventIcon(p), size: 15, color: Colors.white),
               ),
             ),
           ),

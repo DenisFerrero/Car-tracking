@@ -71,12 +71,18 @@ prima non vengono mostrate a nessuno.
 - Nella scheda *Live* controlla segnale, satelliti e tensione; prova *Localizza*.
 - In *Impostazioni* scegli gli allarmi da ricevere (movimento, sollevamento, alimentazione
   staccata...).
+- Antifurto dell'auto collegato (`ALARM_INPUT_SENSE 1`): fai scattare l'allarme; deve arrivare
+  la notifica (sul telefono Android come una chiamata) e, 30 secondi dopo la fine della
+  sirena, quella di fine allarme. In *Impostazioni → Antifurto dell'auto* compare
+  l'allarme negli ultimi 30 giorni.
 
 | Problema | Controllo |
 | :--- | :--- |
 | L'app resta su «In attesa del primo collegamento» | Seriale: registrazione alla rete, APN, PIN; il server raggiungibile su `https://DOMAIN` |
 | `invalid_pairing` | IMEI e codice dell'etichetta, `CRYPTO_MASTER_KEY` invariata dal provisioning |
 | Collegato ma senza posizione | Antenna GNSS, cielo visibile; senza fix arriva la posizione della cella |
+| Nessuna sezione *Antifurto dell'auto* | Firmware con `ALARM_INPUT_SENSE 1`, poi una nuova connessione del tracker (la comunica nell'HELLO) |
+| L'allarme dell'auto non arriva | Seriale: `[CAR ALARM] Sounding`; con l'allarme attivo circa 3,1V su GPIO 36 |
 | «Il tracker appartiene a un altro account» | Il tracker è ancora di qualcuno: va rimosso da quell'account |
 
 ## Spostare il tracker su un altro veicolo

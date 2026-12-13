@@ -10,6 +10,7 @@ import type { Access, PositionRow } from "../services/access.ts";
 import { releaseDevice } from "../services/accounts.ts";
 import type { CommandType } from "../services/commands.ts";
 import { KINDS, deviceName } from "../services/notifier.ts";
+import { EVENT, FEATURE } from "../protocol/protocol.ts";
 import { createVehicle, detachTracker, installations, moveTracker, ownVehicle, pairInVehicle, vehicleBody } from "../services/trackers.ts";
 
 // Devices of the users. A tracker is added with the guided procedure of the app:
@@ -37,6 +38,8 @@ const MAX_SHARE_DAYS = 366;
 const MAX_SHARES = 50;
 /** A phone is connected while its positions keep coming */
 const PHONE_ONLINE_MS = 10 * 60e3;
+/** An alarm of the car without its end (tracker without power): no longer in progress after this */
+const CAR_ALARM_MAX_MS = 3600e3;
 
 /** End of a share: null = until revoked, otherwise between 1 minute and a year from now */
 export const shareEnd = z.iso.datetime({ offset: true }).nullable().transform((value, context) => {
@@ -70,7 +73,13 @@ interface DeviceRow {
 	battery_alert: number | null;
 	stop_alert_hours: number | null;
 	archived_at: Date | null;
+	features: number;
+	car_alarm_since: Date | null;
+	car_alarm_notify: boolean;
 }
+
+/** Tracker wired to the anti-theft of the car (FEATURE.CAR_ALARM in its HELLO) */
+const carAlarmInput = (device: DeviceRow) => device.kind === "tracker" && (device.features & FEATURE.CAR_ALARM) !== 0;
 
 /** The connections of the trackers (src/tracker/gateway.ts) */
 export interface Trackers {
@@ -96,6 +105,14 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		return new Map(rows.map(row => [row.device_id, row]));
 	};
 
+	/** Alarms of the car in the last 30 days: how many, the last one */
+	const carAlarms = async (id: number) => {
+		const [row] = await sql<{ count: number; last: Date | null }[]>`
+			SELECT count(*)::int AS count, max(time) AS last FROM positions
+			WHERE device_id = ${id} AND time > now() - interval '30 days' AND events & ${EVENT.CAR_ALARM} <> 0`;
+		return { last30Days: row!.count, last: row!.last };
+	};
+
 	const connected = (device: DeviceRow) => device.imei !== null
 		? isConnected(device.imei)
 		: device.last_seen_at !== null && Date.now() - device.last_seen_at.getTime() < PHONE_ONLINE_MS;
@@ -113,7 +130,14 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			stopAlertHours: device.stop_alert_hours,
 			...(device.kind === "phone" && device.role === "viewer" ? { batteryAlert: device.battery_alert } : {}),
 			// Phones: battery of the phone and pause chosen from its notification (friends too)
-			...(device.kind === "phone" ? { battery: device.battery, pausedUntil: device.paused_until } : {})
+			...(device.kind === "phone" ? { battery: device.battery, pausedUntil: device.paused_until } : {}),
+			// Trackers wired to the anti-theft of the car: alarm in progress (owner and viewers),
+			// notification of the viewers (the owner can't turn it off)
+			...(carAlarmInput(device) ? {
+				carAlarmInput: true,
+				carAlarmSince: device.car_alarm_since && Date.now() - device.car_alarm_since.getTime() < CAR_ALARM_MAX_MS ? device.car_alarm_since : null,
+				...(device.role === "viewer" ? { carAlarmNotify: device.car_alarm_notify } : {})
+			} : {})
 		};
 		if (device.role === "viewer") {
 			return { ...common, shareExpiresAt: device.expires_at, ownerName: device.owner_name, lastPosition: position ? viewerPosition(position) : null };
@@ -132,7 +156,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 	};
 
 	const selectDevices = (userId: number, deviceId: number | null) => sql<DeviceRow[]>`
-		SELECT d.*, du.role, du.expires_at, du.battery_alert, du.stop_alert_hours,
+		SELECT d.*, du.role, du.expires_at, du.battery_alert, du.stop_alert_hours, du.car_alarm_notify,
 			(SELECT u.name FROM device_users o JOIN users u ON u.id = o.user_id WHERE o.device_id = d.id AND o.role = 'owner') AS owner_name
 		FROM devices d JOIN device_users du ON du.device_id = d.id
 		WHERE du.user_id = ${userId} AND (du.expires_at IS NULL OR du.expires_at > now())
@@ -153,7 +177,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const detail = present(device!, positions.get(id));
 		if (access.role !== "owner" || access.kind === "phone") return detail;
 		const history = { installations: await installations(sql, id) };
-		return access.kind === "tracker" ? { ...detail, ...history, ...(await ctx.commands.state(id)) } : { ...detail, ...history };
+		if (access.kind !== "tracker") return { ...detail, ...history };
+		return { ...detail, ...history, ...(await ctx.commands.state(id)), ...(carAlarmInput(device!) ? { carAlarms: await carAlarms(id) } : {}) };
 	});
 
 	// --- Guided procedure
@@ -372,21 +397,29 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			// Hours standing still outside the areas of the user, null = off
 			stopAlertHours: z.number().int().min(1).max(72).nullable().optional(),
 			// Battery (%) of a phone shared with the user, null = off
-			batteryAlert: z.number().int().min(5).max(50).nullable().optional()
+			batteryAlert: z.number().int().min(5).max(50).nullable().optional(),
+			// Alarm of the car of a tracker shared with the user (the owner can't turn it off)
+			carAlarm: z.boolean().optional()
 		}), request.body);
 		const userId = request.auth!.user.id;
 		const access = await requireDevice(sql, request.auth!.user, id);
 		if (body.batteryAlert !== undefined && (access.kind !== "phone" || access.role !== "viewer")) {
 			throw badRequest("Only for phones shared with you", "not_a_shared_phone");
 		}
-		const [row] = await sql<{ stopAlertHours: number | null; batteryAlert: number | null }[]>`
+		const sharedTracker = access.kind === "tracker" && access.role === "viewer";
+		if (body.carAlarm !== undefined && !sharedTracker) throw badRequest("Only for trackers shared with you", "not_a_shared_tracker");
+		// Turning an alarm off: a recent login, as for the alarms of the owner
+		if (body.carAlarm === false) requireRecentLogin(request);
+		const [row] = await sql<{ stopAlertHours: number | null; batteryAlert: number | null; carAlarmNotify: boolean }[]>`
 			UPDATE device_users SET
 				stop_alert_hours = ${body.stopAlertHours === undefined ? sql`stop_alert_hours` : body.stopAlertHours},
 				battery_alert = ${body.batteryAlert === undefined ? sql`battery_alert` : body.batteryAlert},
-				battery_alerted = ${body.batteryAlert === undefined ? sql`battery_alerted` : false}
+				battery_alerted = ${body.batteryAlert === undefined ? sql`battery_alerted` : false},
+				car_alarm_notify = ${body.carAlarm ?? sql`car_alarm_notify`}
 			WHERE device_id = ${id} AND user_id = ${userId}
-			RETURNING stop_alert_hours AS "stopAlertHours", battery_alert AS "batteryAlert"`;
-		return access.kind === "phone" && access.role === "viewer" ? row : { stopAlertHours: row!.stopAlertHours };
+			RETURNING stop_alert_hours AS "stopAlertHours", battery_alert AS "batteryAlert", car_alarm_notify AS "carAlarmNotify"`;
+		if (access.kind === "phone" && access.role === "viewer") return { stopAlertHours: row!.stopAlertHours, batteryAlert: row!.batteryAlert };
+		return sharedTracker ? { stopAlertHours: row!.stopAlertHours, carAlarmNotify: row!.carAlarmNotify } : { stopAlertHours: row!.stopAlertHours };
 	});
 
 	// --- Alarm notifications of the owner

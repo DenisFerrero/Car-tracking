@@ -30,6 +30,26 @@ ingrandisce, oppure elenca quelli nello stesso punto.
 
 Un dispositivo condiviso mostra solo **Live** e **Aree**, più *Rinuncia alla condivisione*.
 
+## Antifurto dell'auto
+
+Con l'uscita dell'antifurto dell'auto collegata al tracker (vedi la
+[scheda di alimentazione](../devices/carrier-board.md#8-ingresso-dellantifurto-dellauto-opzionale)):
+
+- **Mai in pausa**: la *Pausa antifurto* ferma solo gli allarmi del tracker (movimento,
+  inclinazione, alimentazione), e il suo menu lo ricorda.
+- **Notifica**: il proprietario la riceve sempre, non si può disattivare (nelle impostazioni
+  compare bloccata); sul telefono Android arriva come una chiamata, con una sirena dedicata
+  (vedi [Notifiche push](../server/push.md#allarme-dellantifurto-dellauto)). Chi riceve la
+  condivisione la riceve con la sirena e la può disattivare dal menu del veicolo (serve un
+  accesso recente). Una notifica anche alla fine dell'allarme.
+- **Allarme in corso**: banner rosso nel tab Live (per il proprietario con *Segui in tempo
+  reale*), il veicolo in cima all'elenco dei dispositivi e un anello rosso lampeggiante sul
+  suo segnaposto nella mappa.
+- **Impostazioni** del veicolo, sezione *Antifurto dell'auto*: allarmi degli ultimi 30 giorni,
+  l'ultimo, e su Android il permesso per l'allarme a tutto schermo.
+- **Storico e dashboard**: i punti d'allarme hanno l'icona della sirena; la metrica *Allarmi
+  dell'antifurto dell'auto* conta gli allarmi di ogni giorno.
+
 ## Dashboard
 
 Dashboard personali con i widget scelti da un catalogo di dati (km, costi, dati del tracker,

@@ -113,6 +113,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ));
       case 'registered' || 'device':
         ref.invalidate(devicesProvider);
+      case 'car_alarm':
+        // The list and the detail: its alarms of the last 30 days in the settings
+        ref.invalidate(devicesProvider);
+        ref.invalidate(deviceProvider(event['deviceId'] as int));
       case 'friends':
         ref.invalidate(friendsProvider);
         // A request received, or a request of the user accepted (the screen of the friends

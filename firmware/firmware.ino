@@ -1,5 +1,6 @@
 #include <driver/rtc_io.h>
 #include "configurations.h"
+#include "car_alarm.h"
 #include "clock.h"
 #include "connections.h"
 #include "coordinates.h"
@@ -37,6 +38,8 @@ RTC_DATA_ATTR bool rtcLocateRequested = false;
 // CELL_WITH_FIX_INTERVAL_SEC or in another country
 RTC_DATA_ATTR uint32_t rtcCellSentAt = 0;
 RTC_DATA_ATTR uint16_t rtcCellMcc = 0;
+// Alarm of the car's own anti-theft (ALARM_INPUT_SENSE), never paused
+RTC_DATA_ATTR CarAlarmSession rtcCarAlarm = {0, 0, 0};
 
 // Wait for the ACK and the retained commands of the server in the short wake ups
 #define REGISTRATION_TIMEOUT_MS 15000
@@ -49,6 +52,12 @@ RTC_DATA_ATTR uint16_t rtcCellMcc = 0;
 
 #if VEHICLE_VOLTAGE_SENSE
 #define HEARTBEAT_CRITICAL_BATTERY_SEC 86400
+#endif
+#if ALARM_INPUT_SENSE
+// Before the deep sleep the pulse of the car alarm ends (an active line would wake up at
+// once); a line stuck active is checked with the timer instead
+#define ALARM_INPUT_IDLE_WAIT_MS 2000
+#define ALARM_INPUT_STUCK_CHECK_SEC 15
 #endif
 
 static bool hardwareReady = false;
@@ -74,6 +83,21 @@ static bool liveActive() {
 
 static bool antitheftPaused() {
   return rtcAntitheftPausedUntil != 0 && clockNow() < rtcAntitheftPausedUntil;
+}
+
+static bool carAlarmActive() {
+  return rtcCarAlarm.since != 0;
+}
+
+// Pulses of the car alarm since the last call: start and end of the alarm wait in
+// rtcCarAlarm.unsent for the next point (carAlarmTake)
+static void carAlarmPoll() {
+#if ALARM_INPUT_SENSE
+  bool wasActive = carAlarmActive();
+  carAlarmStep(rtcCarAlarm, carAlarmTakePulse(), clockNow(), ALARM_INPUT_END_SEC);
+  if (!wasActive && carAlarmActive()) Serial.println("[CAR ALARM] Sounding");
+  if (wasActive && !carAlarmActive()) Serial.println("[CAR ALARM] Over");
+#endif
 }
 
 // RTC time when a period of the server (frame time + seconds) ends, 0 when already over
@@ -342,6 +366,17 @@ static void goToSleep() {
 #if TILT_THRESHOLD_DEG > 0
   if (armed && rtcTiltReferenceValid && rtcTiltCheckDue < wakeAt) wakeAt = rtcTiltCheckDue;
 #endif
+#if ALARM_INPUT_SENSE
+  // The car alarm always wakes up: at its pulses, at its end and right away for its events
+  // not sent yet. Its pulse ends first: an active line would wake up at once.
+  bool alarmLineIdle = carAlarmWaitIdle(ALARM_INPUT_IDLE_WAIT_MS);
+  carAlarmPoll();
+  if (carAlarmActive() && rtcCarAlarm.lastPulse + ALARM_INPUT_END_SEC < wakeAt) {
+    wakeAt = rtcCarAlarm.lastPulse + ALARM_INPUT_END_SEC;
+  }
+  if (!alarmLineIdle && now + ALARM_INPUT_STUCK_CHECK_SEC < wakeAt) wakeAt = now + ALARM_INPUT_STUCK_CHECK_SEC;
+  if (rtcCarAlarm.unsent) wakeAt = now;
+#endif
   time_t seconds = wakeAt > now ? wakeAt - now : 1;
   esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
 
@@ -363,6 +398,9 @@ static void goToSleep() {
   // Wakes up when the car stops supplying the tracker (only while it's supplying it,
   // a high level at sleep time would wake up immediately)
   if (!paused && externalPowerPresent()) ext1Mask |= 1ULL << PIN_POWER_GOOD;
+#endif
+#if ALARM_INPUT_SENSE
+  if (alarmLineIdle) ext1Mask |= 1ULL << PIN_ALARM_INPUT;
 #endif
   if (ext1Mask) esp_sleep_enable_ext1_wakeup(ext1Mask, ESP_EXT1_WAKEUP_ANY_HIGH);
 
@@ -453,6 +491,14 @@ static void runDriving() {
     if (hadPower && !hasPower && !antitheftPaused()) pendingEvents |= EVENT_POWER_LOST;
     hadPower = hasPower;
 
+    // The car alarm starts or ends: its point is recorded and sent right away
+    carAlarmPoll();
+    if (rtcCarAlarm.unsent) {
+      pendingEvents |= carAlarmTake(rtcCarAlarm);
+      forceSend = true;
+      lastSample = 0;
+    }
+
     // Offline queue, confirmations, commands
     if (ensureConnected()) outboxPump();
     if (rtcLocateRequested) {
@@ -519,8 +565,12 @@ static void runDriving() {
   if (currentPosition(parking, ENGINE_OFF, 3000) && parking.timestamp > lastRecorded) {
     lastEnvironment = 0;  // Always with the environment values
     addBatteryEvent(parking);
+    addEvents(parking, pendingEvents);
+    pendingEvents = 0;
     record(parking);
   }
+  // Car alarm events still without a point: sent at the next wake up
+  rtcCarAlarm.unsent |= pendingEvents & (EVENT_CAR_ALARM | EVENT_CAR_ALARM_END);
   deliver(batch, batchSize);
   // sleepNow() waits for the confirmation of these points before closing the connection
 
@@ -558,62 +608,95 @@ static void runAlarm(uint8_t events) {
 
   initHardware();
   connectAndRegister(true);
-  // The owner paused the anti-theft (commands just received): no tracking
+  // The owner paused the anti-theft (commands just received): no tracking, unless the car
+  // alarm sounds (never paused)
   if (antitheftPaused()) {
-    Serial.println("[ALARM] Anti-theft paused by the owner, ignored");
-    return;
+    events = 0;
+    if (!carAlarmActive() && rtcCarAlarm.unsent == 0) {
+      Serial.println("[ALARM] Anti-theft paused by the owner, ignored");
+      return;
+    }
   }
+
+  // The events go on the next point sent, the ones of the car alarm as they arrive
+  uint8_t pending = events;
+  auto send = [&](Point &point) {
+    addEvents(point, pending | carAlarmTake(rtcCarAlarm));
+    pending = 0;
+    addCellWithFix(point);
+    deliver(&point, 1);
+  };
 
   Point start;
   bool hasStart = currentPosition(start, ALARM, 20000);
-  if (hasStart) {
-    addCellWithFix(start);
-    addEvents(start, events);
-    deliver(&start, 1);
-  }
+  if (hasStart) send(start);
 
-  // Follows the car while it moves, up to ALARM_MAX_TRACK_SEC
+  // Follows the car while it moves or its alarm sounds, up to ALARM_MAX_TRACK_SEC
   unsigned long begin = millis();
   unsigned long trackUntil = begin + ALARM_TRACK_SEC * 1000UL;
   unsigned long maxUntil = begin + ALARM_MAX_TRACK_SEC * 1000UL;
   unsigned long lastSample = millis();
+  bool sampleNow = false;
+  uint8_t carAlarmSeen = 0;
 
-  while ((long)(millis() - trackUntil) < 0) {
+  while ((long)(millis() - trackUntil) < 0 || (carAlarmActive() && (long)(millis() - maxUntil) < 0)) {
     // The owner started the engine
     if (isIgnitionOn()) return;
 
     gnssPoll();
     if (ensureConnected()) outboxPump();
 
+    // Start or end of the car alarm: a point right away (then at the usual interval when it
+    // finds no position)
+    carAlarmPoll();
+    if (rtcCarAlarm.unsent != carAlarmSeen) {
+      carAlarmSeen = rtcCarAlarm.unsent;
+      if (carAlarmSeen) sampleNow = true;
+    }
+
     unsigned long interval = liveActive() ? SAMPLE_INTERVAL_MS : ALARM_SAMPLE_INTERVAL_MS;
-    if (millis() - lastSample >= interval) {
+    if (sampleNow || millis() - lastSample >= interval) {
+      sampleNow = false;
       lastSample = millis();
       Point point;
       bool fix = samplePoint(point, ALARM);
       if (!fix && stalePosition(point, ALARM)) {
         // Without a fix the cell may still follow a car loaded on a truck
         if (!hasStart) {
-          addEvents(point, events);
           hasStart = true;
           start = point;
         }
-        deliver(&point, 1);
+        send(point);
       }
       if (fix) {
         rememberFix(point);
         if (!hasStart) {
-          addEvents(point, events);
           start = point;
           hasStart = true;
         } else if (distanceMeters(start, point) >= ALARM_MOVE_METERS) {
           trackUntil = min(millis() + ALARM_TRACK_SEC * 1000UL, maxUntil);
           start = point;
         }
-        addCellWithFix(point);
-        deliver(&point, 1);
+        send(point);
       }
     }
     delay(50);
+  }
+}
+
+// Car alarm events outside a tracking: its end, or a start that found no point
+static void runCarAlarmEvents() {
+  Serial.println("[MODE] Car alarm events");
+  initHardware();
+  connectAndRegister(false);
+  // Taken anyway: without any position (no fix since the power on, no server) they're lost
+  // instead of waking up the tracker again and again
+  uint8_t events = carAlarmTake(rtcCarAlarm);
+  Point point;
+  if (currentPosition(point, ALARM, 20000)) {
+    addCellWithFix(point);
+    addEvents(point, events);
+    deliver(&point, 1);
   }
 }
 
@@ -627,6 +710,9 @@ void setup() {
 #endif
   pinMode(PIN_ACCEL_INT, INPUT);
   powerInit();
+#if ALARM_INPUT_SENSE
+  carAlarmInit();
+#endif
 
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   if (cause == ESP_SLEEP_WAKEUP_UNDEFINED || rtcMagic != RTC_MAGIC) {
@@ -638,6 +724,7 @@ void setup() {
     rtcLiveUntil = 0;
     rtcAntitheftPausedUntil = 0;
     rtcLocateRequested = false;
+    rtcCarAlarm = CarAlarmSession{0, 0, 0};
     rtcHeartbeatDue = clockNow() + HEARTBEAT_PERIOD_SEC;
     rtcMotionArmAt = clockNow() + ALARM_ARM_DELAY_SEC;
     printVariables();
@@ -648,8 +735,16 @@ void setup() {
   }
 
   uint8_t events = 0;
+  uint64_t pins = cause == ESP_SLEEP_WAKEUP_EXT1 ? esp_sleep_get_ext1_wakeup_status() : 0;
+#if ALARM_INPUT_SENSE
+  // Woken up by the car alarm: the pulse must last ALARM_INPUT_MIN_PULSE_MS, noise otherwise
+  if (pins & (1ULL << PIN_ALARM_INPUT)) {
+    unsigned long start = millis();
+    while (!carAlarmPulsePending() && carAlarmLineActive() && millis() - start < ALARM_INPUT_MIN_PULSE_MS + 100) delay(10);
+  }
+  carAlarmPoll();
+#endif
   if (cause == ESP_SLEEP_WAKEUP_EXT1) {
-    uint64_t pins = esp_sleep_get_ext1_wakeup_status();
 #if POWER_GOOD_SENSE
     if ((pins & (1ULL << PIN_POWER_GOOD)) && !externalPowerPresent()) events |= EVENT_POWER_LOST;
 #endif
@@ -662,12 +757,15 @@ void setup() {
     rtcTiltCheckDue = clockNow() + TILT_CHECK_INTERVAL_SEC;
     if (checkTilt()) events |= EVENT_TILT;
   }
+  // The pause of the owner stops the alarms of the tracker, never the one of the car
   if (antitheftPaused()) events = 0;
 
-  if (events) {
+  if (events || (rtcCarAlarm.unsent & EVENT_CAR_ALARM)) {
     runAlarm(events);
     if (isIgnitionOn()) runDriving();
-    endAlarm();
+    if (events) endAlarm();
+  } else if (rtcCarAlarm.unsent) {
+    runCarAlarmEvents();
   } else if (cause == ESP_SLEEP_WAKEUP_TIMER && clockNow() >= rtcHeartbeatDue) {
     runHeartbeat();
   }

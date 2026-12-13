@@ -76,7 +76,7 @@ L'**anteprima** in fondo mostra subito i valori veri.
 | Gruppo | Dati | Dispositivi | Periodo massimo |
 | :--- | :--- | :--- | :--- |
 | Viaggi | km percorsi, km di lavoro e personali, tempo di guida, numero di viaggi, velocità massima | tutti | 3 anni |
-| Viaggi | allarmi, dati sulla SIM, batteria a riposo | tracker | 3 anni |
+| Viaggi | allarmi, allarmi dell'antifurto dell'auto, dati sulla SIM, batteria a riposo | tracker | 3 anni |
 | Costi | costo stimato, spesa carburante, usura, litri (dai consumi, prezzi e usura inseriti) | tutti | 3 anni |
 | Costi | kWh dei viaggi (elettriche, dai consumi inseriti) | tutti | 3 anni |
 | Costi | rimborso chilometrico (km di lavoro per il rimborso al km) | tutti | 3 anni |

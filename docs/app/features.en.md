@@ -27,6 +27,25 @@ their number: a tap zooms in, or lists the ones at the same spot.
 
 A shared device shows only **Live** and **Areas**, plus *Leave the share*.
 
+## Car's own anti-theft
+
+With the output of the car's anti-theft wired to the tracker (see the
+[power board](../devices/carrier-board.md#8-input-of-the-cars-own-anti-theft-optional)):
+
+- **Never paused**: *Pause anti-theft* stops only the alarms of the tracker (motion, tilt,
+  power), and its menu says so.
+- **Notification**: the owner always gets it, it can't be turned off (it shows locked in the
+  settings); on the Android phone it arrives like a call, with its own siren (see
+  [Push notifications](../server/push.md#alarm-of-the-cars-own-anti-theft)). The people it's
+  shared with get it with the siren and can turn it off from the menu of the vehicle (a recent
+  login is needed). A notification also at the end of the alarm.
+- **Alarm in progress**: red banner in the Live tab (for the owner with *Follow live*), the
+  vehicle on top of the list of the devices and a red ring blinking on its marker on the map.
+- **Settings** of the vehicle, section *Car's own anti-theft*: alarms of the last 30 days, the
+  last one, and on Android the permission for the full screen alarm.
+- **History and dashboards**: the alarm points have the siren icon; the *Car alarms* metric
+  counts the alarms of every day.
+
 ## Dashboards
 
 Personal dashboards with widgets chosen from a catalog of values (km, costs, tracker data,

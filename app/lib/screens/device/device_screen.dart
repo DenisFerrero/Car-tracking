@@ -174,12 +174,26 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
               key: const Key('viewerMenu'),
               onSelected: (value) async {
                 if (value == 'leave') return _leave();
-                final changed = value == 'stop' ? await chooseStopAlert(context, ref, device) : await chooseBatteryAlert(context, ref, device);
+                final bool changed;
+                if (value == 'stop') {
+                  changed = await chooseStopAlert(context, ref, device);
+                } else if (value == 'carAlarm') {
+                  changed = await toggleCarAlarmNotify(context, ref, device);
+                } else {
+                  changed = await chooseBatteryAlert(context, ref, device);
+                }
                 if (changed && mounted) setState(() {});
               },
               itemBuilder: (context) => [
                 PopupMenuItem(value: 'stop', child: Text('${l.stopAlert}: ${stopAlertText(l, device.stopAlertHours)}')),
                 if (device.isPhone) PopupMenuItem(value: 'battery', child: Text('${l.batteryAlert}: ${batteryAlertText(l, device.batteryAlert)}')),
+                if (device.carAlarmInput)
+                  CheckedPopupMenuItem(
+                    key: const Key('carAlarmNotify'),
+                    value: 'carAlarm',
+                    checked: device.carAlarmNotify ?? true,
+                    child: Text(l.carAlarmNotify),
+                  ),
                 PopupMenuItem(value: 'leave', child: Text(l.leaveShare)),
               ],
             ),

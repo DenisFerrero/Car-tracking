@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Car alarm of the owner: the notification opens the alarm screen like a call (granted
+         to the APKs outside the Play Store; the settings of the vehicle lead to it otherwise) -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Position of the phone shared with friends: a foreground service with its
          notification (flutter_foreground_task) keeps sending with the app closed. "All the
          time" (background) lets it start again by itself after a reboot. -->

@@ -273,18 +273,18 @@ export class Tracker {
 	}
 
 	/** Sends a HELLO, returns its counter */
-	sendHello (firmware = "3.0.0"): number {
+	sendHello (firmware = "3.0.0", features?: number): number {
 		const counter = this.counter++;
 		this.raw(encodeHello(this.key, this.imei, counter, Math.floor(Date.now() / 1000), {
-			manufacturer: "SIMCOM", model: "A7670E", revision: "1", firmware
+			manufacturer: "SIMCOM", model: "A7670E", revision: "1", firmware, features
 		}));
 		return counter;
 	}
 
 	/** HELLO -> ACK with the device id, answering this HELLO */
-	async hello (firmware = "3.0.0"): Promise<number> {
+	async hello (firmware = "3.0.0", features?: number): Promise<number> {
 		const before = this.#frames(TYPE.ACK).length;
-		const counter = this.sendHello(firmware);
+		const counter = this.sendHello(firmware, features);
 		await waitFor(() => this.#frames(TYPE.ACK).length > before);
 		const ack = decodeAck(decryptFrame(parseFrame(this.#frames(TYPE.ACK).at(-1)!), this.key, DIRECTION_DOWNLINK)!);
 		assert.equal(ack.hello, counter);

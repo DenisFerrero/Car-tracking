@@ -242,4 +242,26 @@
   #endif
 #endif
 
+#ifndef ALARM_INPUT_SENSE
+  #define ALARM_INPUT_SENSE 0
+#endif
+#if ALARM_INPUT_SENSE
+  #ifndef PIN_ALARM_INPUT
+    #define PIN_ALARM_INPUT BOARD_PIN_ALARM_INPUT
+  #endif
+  // Active high (optocoupler as emitter follower): the deep sleep wakes up on ANY_HIGH (ext1),
+  // which only the RTC pins can do
+  #if !(PIN_ALARM_INPUT == 0 || PIN_ALARM_INPUT == 2 || PIN_ALARM_INPUT == 4 || \
+        (PIN_ALARM_INPUT >= 12 && PIN_ALARM_INPUT <= 15) || (PIN_ALARM_INPUT >= 25 && PIN_ALARM_INPUT <= 27) || \
+        (PIN_ALARM_INPUT >= 32 && PIN_ALARM_INPUT <= 39))
+    #error "PIN_ALARM_INPUT must be an RTC pin (0, 2, 4, 12-15, 25-27, 32-39): it wakes up the deep sleep"
+  #endif
+  #ifndef ALARM_INPUT_MIN_PULSE_MS
+    #define ALARM_INPUT_MIN_PULSE_MS 300
+  #endif
+  #ifndef ALARM_INPUT_END_SEC
+    #define ALARM_INPUT_END_SEC 30
+  #endif
+#endif
+
 #endif

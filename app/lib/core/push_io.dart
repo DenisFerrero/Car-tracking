@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -28,6 +29,7 @@ const _optionsKey = 'push.firebase';
 const _keyKey = 'push.key';
 const _languageKey = 'push.language';
 const _icon = 'ic_notification';
+const _alarmChannel = MethodChannel('car_tracking/alarm');
 
 PushDevice platformPushDevice() =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? AndroidPushDevice() : NoPushDevice();
@@ -45,23 +47,38 @@ Future<void> _startFirebase(Map<String, dynamic> options) async {
 }
 
 /// Channels of the app, named in the language of the account: the alarms of the anti-theft
-/// ring and show on the lock screen without the text
+/// ring and show on the lock screen without the text; the car alarm with its own siren
+/// (res/raw/car_alarm, tool/car_alarm_sound.py) as an alarm, also when the phone is silent
 List<AndroidNotificationChannel> _channels(String language) {
   final l = lookupAppLocalizations(Locale(language));
   return [
+    AndroidNotificationChannel(
+      'car_alarm',
+      l.pushChannelCarAlarm,
+      importance: Importance.max,
+      sound: const RawResourceAndroidNotificationSound('car_alarm'),
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+    ),
     AndroidNotificationChannel('alarm', l.pushChannelAlarm, importance: Importance.max),
     AndroidNotificationChannel('alert', l.pushChannelAlert, importance: Importance.high),
     AndroidNotificationChannel('info', l.pushChannelInfo, importance: Importance.defaultImportance),
   ];
 }
 
-Future<void> _show(FlutterLocalNotificationsPlugin plugin, PushMessage message, String language) async {
+/// One notification per car alarm of a device: its end replaces it, which stops the siren
+int _carAlarmId(int deviceId) => 0x40000000 | (deviceId & 0x3fffffff);
+
+Future<void> _show(FlutterLocalNotificationsPlugin plugin, PushMessage message, String language, {bool silent = false}) async {
   final channel = _channels(language).firstWhere((c) => c.id == message.channel, orElse: () => _channels(language).last);
+  final carAlarm = message.deviceId != null && message.kind.startsWith('car_alarm');
+  if (carAlarm) await plugin.cancel(id: _carAlarmId(message.deviceId!));
+  // The call of the owner opens the alarm screen, the other car alarms ring on their channel
+  final call = silent ? null : message.carAlarmCall;
   await plugin.show(
-    id: message.id & 0x7fffffff,
+    id: message.kind == 'car_alarm' ? _carAlarmId(message.deviceId!) : message.id & 0x7fffffff,
     title: message.title,
     body: message.body,
-    payload: message.route,
+    payload: call?.payload ?? message.route,
     notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
         channel.id,
@@ -71,6 +88,10 @@ Future<void> _show(FlutterLocalNotificationsPlugin plugin, PushMessage message, 
         visibility: NotificationVisibility.private,
         styleInformation: BigTextStyleInformation(message.body),
         icon: _icon,
+        audioAttributesUsage: channel.audioAttributesUsage,
+        category: call != null ? AndroidNotificationCategory.call : (message.kind == 'car_alarm' ? AndroidNotificationCategory.alarm : null),
+        fullScreenIntent: call != null,
+        silent: silent,
       ),
     ),
   );
@@ -107,6 +128,7 @@ class AndroidPushDevice implements PushDevice {
   final _plugin = FlutterLocalNotificationsPlugin();
   final _opened = StreamController<String>.broadcast();
   final _changed = StreamController<void>.broadcast();
+  final _calls = StreamController<CarAlarmCall>.broadcast();
   bool _started = false;
 
   @override
@@ -121,6 +143,41 @@ class AndroidPushDevice implements PushDevice {
   @override
   Stream<void> get changed => _changed.stream;
 
+  @override
+  Stream<CarAlarmCall> get calls => _calls.stream;
+
+  @override
+  bool get fullScreenAlarms => true;
+
+  @override
+  Future<void> allowFullScreen() async {
+    await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestFullScreenIntentPermission();
+  }
+
+  @override
+  Future<void> overLockScreen(bool on) async {
+    try {
+      await _alarmChannel.invokeMethod<void>('overLockScreen', on);
+    } on PlatformException catch (_) {
+      // Only the look over the lock screen: the alarm stays in the notification
+    }
+  }
+
+  /// The notification stays without its siren
+  @override
+  Future<void> silenceCarAlarm(CarAlarmCall call) async {
+    final message = PushMessage(
+        id: 0, channel: 'car_alarm', kind: 'car_alarm', deviceId: call.deviceId, title: call.title, body: call.body, route: call.route);
+    await _show(_plugin, message, await _storage.read(key: _languageKey) ?? 'en', silent: true);
+  }
+
+  /// A notification tapped or opened full screen: the alarm screen for the calls, else its page
+  void _selected(String? payload) {
+    if (payload == null) return;
+    final call = CarAlarmCall.fromPayload(payload);
+    call != null ? _calls.add(call) : _opened.add(payload);
+  }
+
   /// Notifications and Firebase, once: the taps open their page, also the one that started the app
   Future<void> _start(ServerConfig config) async {
     final options = config.androidPush!;
@@ -130,19 +187,19 @@ class AndroidPushDevice implements PushDevice {
     _started = true;
     await _plugin.initialize(
       settings: const InitializationSettings(android: AndroidInitializationSettings(_icon)),
-      onDidReceiveNotificationResponse: (response) {
-        if (response.payload case final route?) _opened.add(route);
-      },
+      onDidReceiveNotificationResponse: (response) => _selected(response.payload),
     );
     final launch = await _plugin.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp == true) {
-      if (launch!.notificationResponse?.payload case final route?) _opened.add(route);
-    }
+    if (launch?.didNotificationLaunchApp == true) _selected(launch!.notificationResponse?.payload);
     FirebaseMessaging.onBackgroundMessage(pushBackgroundMessage);
     // App open: shown as well, the alarms must not wait for a look at the screen
+    // A car alarm with the app in use: the alarm screen right away (the system shows only a
+    // heads-up notification instead of the full screen)
     FirebaseMessaging.onMessage.listen((remote) async {
       final message = await _open(remote);
-      if (message != null) await _show(_plugin, message, await _storage.read(key: _languageKey) ?? 'en');
+      if (message == null) return;
+      await _show(_plugin, message, await _storage.read(key: _languageKey) ?? 'en');
+      if (message.carAlarmCall case final call?) _calls.add(call);
     });
     FirebaseMessaging.instance.onTokenRefresh.listen((_) => _changed.add(null));
   }

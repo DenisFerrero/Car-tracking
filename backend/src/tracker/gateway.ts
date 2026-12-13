@@ -7,7 +7,8 @@ import type { Point } from "../protocol/protocol.ts";
 import { viewerPosition } from "../services/access.ts";
 import type { Cells } from "../services/cells.ts";
 import type { Downlink } from "../services/commands.ts";
-import { kindsOfEvents } from "../services/notifier.ts";
+import { carAlarmKinds, kindsOfEvents } from "../services/notifier.ts";
+import type { CarAlarmKind } from "../services/notifier.ts";
 import { promptParking } from "../services/parking.ts";
 import { Throttle, addressKey } from "../services/throttle.ts";
 
@@ -442,11 +443,11 @@ export class Gateway implements Downlink {
 		const { sql, hub, log } = this.#ctx;
 		const [device] = await sql<{ id: number; first: boolean; offline_notified: boolean }[]>`
 			WITH previous AS (SELECT registered_at, offline_notified FROM devices WHERE imei = ${imei})
-			INSERT INTO devices (imei, manufacturer, model, revision, firmware, registered_at, last_seen_at)
+			INSERT INTO devices (imei, manufacturer, model, revision, firmware, features, registered_at, last_seen_at)
 			VALUES (${imei}, ${info.manufacturer.slice(0, 100)}, ${info.model.slice(0, 100)}, ${info.revision.slice(0, 100)},
-				${info.firmware.slice(0, 50)}, now(), now())
+				${info.firmware.slice(0, 50)}, ${info.features % 2 ** 31}, now(), now())
 			ON CONFLICT (imei) DO UPDATE SET manufacturer = excluded.manufacturer, model = excluded.model,
-				revision = excluded.revision, firmware = excluded.firmware,
+				revision = excluded.revision, firmware = excluded.firmware, features = excluded.features,
 				registered_at = COALESCE(devices.registered_at, now()), last_seen_at = now(), offline_notified = false
 			RETURNING id, (SELECT registered_at FROM previous) IS NULL AS first,
 				COALESCE((SELECT offline_notified FROM previous), false) AS offline_notified`;
@@ -545,12 +546,33 @@ export class Gateway implements Downlink {
 			for (const kind of kindsOfEvents(row.events)) {
 				await this.#afterSave(deviceId, () => notifier.notifyDevice(deviceId, kind, row.time, { lat: row.lat, lon: row.lon }));
 			}
+			for (const kind of carAlarmKinds(row.events)) {
+				await this.#afterSave(deviceId, () => this.#onCarAlarm(deviceId, kind, row.time, { lat: row.lat, lon: row.lon }));
+			}
 		}
 		// Every point of the frame, not only the new ones: the areas go on from the last point
 		// they checked (checked_at), so a frame sent again after a failure is evaluated, and the
 		// points already seen are skipped. The proposal of a parking is sent once anyway
 		await this.#afterSave(deviceId, () => this.#ctx.geofences.evaluate(deviceId, rows));
 		await this.#afterSave(deviceId, () => promptParking(this.#ctx, deviceId, rows));
+	}
+
+	/** Start or end of an alarm of the car: state of the device for the apps, then the notifications */
+	async #onCarAlarm (deviceId: number, kind: CarAlarmKind, time: Date, position: { lat: number | null; lon: number | null }): Promise<void> {
+		const { sql, hub, notifier } = this.#ctx;
+		// A late point (offline spool) doesn't move the state back
+		const [state] = kind === "car_alarm"
+			? await sql<{ since: Date | null }[]>`
+				UPDATE devices SET car_alarm_since = ${time} WHERE id = ${deviceId}
+					AND (car_alarm_since IS NULL OR car_alarm_since < ${time}) RETURNING car_alarm_since AS since`
+			: await sql<{ since: Date | null }[]>`
+				UPDATE devices SET car_alarm_since = NULL WHERE id = ${deviceId} AND car_alarm_since <= ${time}
+				RETURNING car_alarm_since AS since`;
+		if (state) {
+			const event = { type: "car_alarm", deviceId, since: state.since };
+			hub.toDevice(deviceId, event, event);
+		}
+		await notifier.notifyCarAlarm(deviceId, kind, time, position);
 	}
 
 	/** Work after the points are saved: a failure goes to the log, the frame stays confirmed */

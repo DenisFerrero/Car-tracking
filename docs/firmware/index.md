@@ -16,7 +16,9 @@ scheda si sceglie con `BOARD` in `firmware/configurations.h` (vedi il
 
 Principali opzioni: `SERVER_HOST` (= `DOMAIN`), `CONNECTION_MODE` (SIM, WiFi, WiFi + SIM),
 `BATCH_SIZE`, `THRESHOLD_DISTANCE`, `IGNITION_ACTIVE_LEVEL`, `VEHICLE_VOLTAGE_SENSE`,
-`POWER_GOOD_SENSE`, `GNSS_SOURCE`, `AUTO_UPDATE`.
+`POWER_GOOD_SENSE`, `ALARM_INPUT_SENSE` (uscita dell'antifurto dell'auto, vedi la
+[scheda di alimentazione](../devices/carrier-board.md#8-ingresso-dellantifurto-dellauto-opzionale)),
+`GNSS_SOURCE`, `AUTO_UPDATE`.
 
 ## Provisioning
 

@@ -351,6 +351,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           if (!snapshot.hasData) return const LinearProgressIndicator();
           final enabled = (snapshot.data!['kinds'] as List).cast<String>();
           return Column(children: [
+            // The car alarm is never silenced for the owner
+            if (device.carAlarmInput)
+              SwitchListTile(key: const Key('carAlarmAlways'), title: Text(l.carAlarmOwnerAlways), value: true, onChanged: null),
             for (final kind in (snapshot.data!['available'] as List).cast<String>())
               SwitchListTile(
                 title: Text(kindLabel(l, kind)),
@@ -360,6 +363,27 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           ]);
         },
       ),
+      if (device.carAlarmInput) ...[
+        _header(context, l.carAlarmSection),
+        ListTile(
+          key: const Key('carAlarmInfo'),
+          leading: const Icon(Icons.campaign),
+          title: Text(l.carAlarmWired),
+          subtitle: Text([
+            l.carAlarmCount(device.carAlarms?.last30Days ?? 0),
+            if (device.carAlarms?.last case final last?) l.carAlarmLast(formatDate(last)),
+          ].join(' · ')),
+        ),
+        // Android: the call of the alarm needs the full screen, which the system can take away
+        if (ref.watch(pushProvider)?.device case final push? when push.fullScreenAlarms)
+          ListTile(
+            key: const Key('fullScreenAlarm'),
+            leading: const Icon(Icons.fullscreen),
+            title: Text(l.fullScreenAlarm),
+            subtitle: Text(l.fullScreenAlarmHint),
+            onTap: push.allowFullScreen,
+          ),
+      ],
       ],
       if (!device.isPhone) ...[
         _header(context, l.trackerSection),

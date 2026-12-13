@@ -63,7 +63,10 @@ describe("protocol", () => {
 		const frame = protocol.parseFrame(protocol.encodeHello(KEY, IMEI, 7, 1763625600, info));
 		assert.equal(frame.type, protocol.TYPE.HELLO);
 		assert.equal(frame.imei, IMEI);
-		assert.deepEqual(protocol.decodeHello(protocol.decryptFrame(frame, KEY)!), info);
+		assert.deepEqual(protocol.decodeHello(protocol.decryptFrame(frame, KEY)!), { ...info, features: 0 });
+		// The optional hardware after the firmware (older firmware: none, above)
+		const wired = protocol.parseFrame(protocol.encodeHello(KEY, IMEI, 8, 1763625600, { ...info, features: protocol.FEATURE.CAR_ALARM }));
+		assert.deepEqual(protocol.decodeHello(protocol.decryptFrame(wired, KEY)!), { ...info, features: protocol.FEATURE.CAR_ALARM });
 	});
 
 	it("round trips a TELEMETRY batch with optional fields", () => {

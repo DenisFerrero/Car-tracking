@@ -103,6 +103,8 @@ class DeviceMarker extends StatelessWidget {
       child: Tooltip(
         message: device.name,
         child: Stack(alignment: Alignment.center, children: [
+          // The car's own anti-theft is sounding
+          if (device.carAlarmActive) const _AlarmHalo(),
           FractionallySizedBox(
             widthFactor: 0.7,
             heightFactor: 0.7,
@@ -120,6 +122,36 @@ class DeviceMarker extends StatelessWidget {
           ),
           Icon(moving ? Icons.navigation : deviceIcon(device), color: Colors.white, size: 18),
         ]),
+      ),
+    );
+  }
+}
+
+/// Red ring pulsing around the marker of a car whose alarm sounds
+class _AlarmHalo extends StatefulWidget {
+  const _AlarmHalo();
+
+  @override
+  State<_AlarmHalo> createState() => _AlarmHaloState();
+}
+
+class _AlarmHaloState extends State<_AlarmHalo> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      key: const Key('carAlarmHalo'),
+      opacity: Tween(begin: 0.25, end: 0.9).animate(_pulse),
+      child: DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.red, width: 4)),
+        child: const SizedBox.expand(),
       ),
     );
   }

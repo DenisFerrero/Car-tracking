@@ -14,8 +14,11 @@ import type { WebPush } from "./web-push.ts";
 //  - web: RFC 8291 with the keys of the subscription of the browser.
 // Google and the push services of the browsers see only when a message arrives.
 
-/** Notification channels of the Android app: the anti-theft ones ring and wake the phone */
-export type Channel = "alarm" | "alert" | "info";
+/**
+ * Notification channels of the Android app: the anti-theft ones ring and wake the phone, the
+ * car alarm with its own siren (a call on the phones of the owner)
+ */
+export type Channel = "car_alarm" | "alarm" | "alert" | "info";
 
 const ALARM = new Set<NotificationKind>(["motion", "tilt", "power_lost"]);
 const ALERT = new Set<NotificationKind>([
@@ -24,19 +27,20 @@ const ALERT = new Set<NotificationKind>([
 ]);
 
 export function channelOf (kind: NotificationKind): Channel {
+	if (kind === "car_alarm") return "car_alarm";
 	return ALARM.has(kind) ? "alarm" : ALERT.has(kind) ? "alert" : "info";
 }
 
 /**
  * Page of the app opened by the notification, as in the inbox of the app: the summary of the
  * month, the log for the errors, the account for a new login, the live map for arrivals,
- * parkings and viewers, the history for the alarms of the owner
+ * parkings, the car alarm and viewers, the history for the other alarms of the owner
  */
 export function targetRoute (kind: NotificationKind, deviceId: number | null, data: NotificationData, owner: boolean): string {
 	if (kind === "platform_error") return "/account/admin/logs";
 	if (kind === "new_login") return "/account";
 	if (deviceId === null) return `/account/summary?month=${data.month ?? ""}`;
-	const live = !owner || kind.startsWith("geofence") || kind.startsWith("parking");
+	const live = !owner || kind.startsWith("geofence") || kind.startsWith("parking") || kind.startsWith("car_alarm");
 	return `/devices/${deviceId}?tab=${live ? 0 : 1}`;
 }
 
@@ -99,18 +103,23 @@ export class Push {
 			if (targets.length === 0) return;
 			const [access] = notification.deviceId === null ? [] : await this.#sql<{ role: string }[]>`
 				SELECT role FROM device_users WHERE user_id = ${userId} AND device_id = ${notification.deviceId}`;
-			const route = targetRoute(notification.kind, notification.deviceId, notification.data, access?.role === "owner");
+			const owner = access?.role === "owner";
+			const route = targetRoute(notification.kind, notification.deviceId, notification.data, owner);
 			const channel = channelOf(notification.kind);
-			for (const target of targets) await this.#sendTo(target, notification, route, channel);
+			// The car alarm rings like a call on the phones of the owner
+			const call = owner && notification.kind === "car_alarm";
+			for (const target of targets) await this.#sendTo(target, notification, route, channel, call);
 		} catch (error) {
 			this.#log.warn({ reason: error instanceof Error ? error.message : String(error) }, "Push notifications not sent");
 		}
 	}
 
-	async #sendTo (target: Target, notification: PushNotification, route: string, channel: Channel): Promise<void> {
+	async #sendTo (target: Target, notification: PushNotification, route: string, channel: Channel, call: boolean): Promise<void> {
 		const { title, body } = notificationText(target.locale, notification.kind, notification.data, this.#timeZone);
-		const payload = JSON.stringify({ id: notification.id, kind: notification.kind, channel, title, body, route });
-		const urgent = channel !== "info";
+		// Car alarm: the device lets the app replace the alarm with its end (it stops the siren)
+		const carAlarm = notification.kind.startsWith("car_alarm") ? { deviceId: notification.deviceId, call } : {};
+		const payload = JSON.stringify({ id: notification.id, kind: notification.kind, channel, title, body, route, ...carAlarm });
+		const urgent = channel !== "info" || notification.kind === "car_alarm_end";
 		let result: PushResult;
 		try {
 			if (target.kind === "fcm") {

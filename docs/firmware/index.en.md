@@ -16,7 +16,9 @@ board is chosen with `BOARD` in `firmware/configurations.h` (see the
 
 Main options: `SERVER_HOST` (= `DOMAIN`), `CONNECTION_MODE` (SIM, WiFi, WiFi + SIM),
 `BATCH_SIZE`, `THRESHOLD_DISTANCE`, `IGNITION_ACTIVE_LEVEL`, `VEHICLE_VOLTAGE_SENSE`,
-`POWER_GOOD_SENSE`, `GNSS_SOURCE`, `AUTO_UPDATE`.
+`POWER_GOOD_SENSE`, `ALARM_INPUT_SENSE` (output of the car's own anti-theft, see the
+[power board](../devices/carrier-board.md#8-input-of-the-cars-own-anti-theft-optional)),
+`GNSS_SOURCE`, `AUTO_UPDATE`.
 
 ## Provisioning
 

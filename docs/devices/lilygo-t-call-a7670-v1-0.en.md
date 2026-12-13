@@ -60,6 +60,7 @@ IoT offer plans for a few euros a year.
 | Ignition | signal | **GPIO 32** | Through the optocoupler or the divider |
 | PGOOD *(power board)* | — | GPIO 34 | Power cut |
 | Battery voltage *(power board)* | — | GPIO 35 | ADC1 |
+| Car anti-theft *(power board, optional)* | — | GPIO 36 | Through the optocoupler, wake-up ([details](carrier-board.md#8-input-of-the-cars-own-anti-theft-optional)) |
 
 Don't use GPIO 4, 12, 13, 14, 25, 26 and 27 (modem and LED) nor 16/17 (PSRAM).
 
