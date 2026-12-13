@@ -10,6 +10,8 @@ all'impianto a 12V dell'auto e aggiunge:
   e lo segnala (evento `POWER_LOST`)
 - misura della tensione della batteria dell'auto (eventi `LOW_BATTERY`)
 - ingresso sotto chiave isolato con optoaccoppiatore
+- ingresso per l'uscita dell'antifurto dell'auto (opzionale), isolato allo stesso modo:
+  eventi `CAR_ALARM` / `CAR_ALARM_END`
 - connettori per accelerometro LIS3DH e barometro BMP390
 - predisposizione per un modulo GNSS esterno (opzionale, non montato)
 
@@ -185,6 +187,34 @@ GPIO 19 (TX ESP32) ──→ RX modulo
   cruscotto, non sotto un parabrezza atermico metallizzato).
 - In alternativa il Quectel L76K, usato da LilyGO nelle versioni "with GPS".
 
+### 8. Ingresso dell'antifurto dell'auto (opzionale)
+
+Per gli antifurto che hanno un'uscita **+12V mentre suonano** (spesso intermittente, al
+ritmo della sirena). Lo stesso circuito dell'ingresso sotto chiave, su GPIO 36:
+
+```text
+uscita antifurto ──F3 1A──D3 1N4007 →──R7 4.7k 1W──[A  PC817 (U4)  K]── GND
+
+3V3 ──[C  PC817  E]──┬── GPIO 36
+                     │
+                 R8 10k  C6 100nF
+                     │    │
+GND ─────────────────┴────┘
+```
+
+- **Uscita attiva alta**, come il sotto chiave. R8 è obbligatoria: il GPIO 36 non ha
+  pull-down interni.
+- Il GPIO 36 appartiene all'RTC: l'impulso **sveglia il tracker dal deep sleep**.
+- Il firmware conta un impulso quando dura almeno `ALARM_INPUT_MIN_PULSE_MS` (300 ms): i
+  disturbi più brevi sono ignorati. L'allarme inizia al primo impulso e finisce dopo
+  `ALARM_INPUT_END_SEC` (30 s) senza impulsi: un'unica notifica per allarme, anche con
+  l'uscita intermittente, e una per la fine.
+- **Mai in pausa**: né la pausa dell'antifurto dall'app né l'attesa dopo lo spegnimento lo
+  fermano. Il proprietario riceve sempre la notifica (sull'app Android come una chiamata),
+  chi riceve la condivisione può disattivarla.
+- Antifurto con l'uscita **negativa** (verso massa mentre suona): collega l'anodo del LED
+  (con F3, D3 e R7) al +30 e il catodo all'uscita dell'antifurto.
+
 
 ## Collegamenti all'header del T-Call V1.0
 
@@ -200,6 +230,7 @@ e 27 (modem e LED) né 16/17 (PSRAM).
 | LIS3DH INT1 | GPIO 33 | `PIN_ACCEL_INT` |
 | PGOOD | GPIO 34 | `PIN_POWER_GOOD` |
 | Partitore tensione | GPIO 35 | `PIN_VEHICLE_VOLTAGE` |
+| Antifurto dell'auto (opz.) | GPIO 36 | `PIN_ALARM_INPUT` |
 | I2C | GPIO 21 (SDA), 22 (SCL) | LIS3DH e BMP390 |
 | GNSS (opz.) | GPIO 18, 19, 23 | `GNSS_RX_PIN`, `GNSS_TX_PIN`, `GNSS_POWER_PIN` |
 
@@ -214,6 +245,7 @@ errore di compilazione se la configurazione non è compatibile.
 | +30 permanente | *Add-a-fuse* su un fusibile sempre alimentato (es. luci interne), F1 2A | 0,75 mm² |
 | +15 sotto chiave | *Add-a-fuse* su un fusibile alimentato solo con il quadro acceso (es. autoradio), F2 1A | 0,5 mm² |
 | Massa | Bullone della carrozzeria, con occhiello | 0,75 mm² |
+| Uscita antifurto (opz.) | Filo dell'uscita di allarme della centralina dell'antifurto, F3 1A in linea | 0,5 mm² |
 
 - Morsettiera a vite o connettore a innesto (es. Molex Micro-Fit) con fissaggio dei cavi,
   per poter staccare la scheda.
@@ -233,7 +265,8 @@ Montaggio su millefori a passo 2,54 mm, circa 7 × 9 cm:
    il LED CHG si accende. Staccando il 12V, `OUT` deve seguire la batteria senza
    interruzioni e `PGOOD` passare da 0V a 3,3V (con il T-Call collegato).
 4. Partitore: 12,0V in ingresso → circa 2,1V su GPIO 35.
-5. Optoaccoppiatore: 12V sul +15 → circa 3,1V su GPIO 32, 0V senza.
+5. Optoaccoppiatore: 12V sul +15 → circa 3,1V su GPIO 32, 0V senza. Lo stesso per
+   l'ingresso dell'antifurto, se montato: 12V → circa 3,1V su GPIO 36.
 6. T-Call collegato, firmware con le opzioni abilitate: controlla sulla seriale tensione,
    eventi e risvegli. Misura il consumo in deep sleep sul +30.
 
@@ -246,6 +279,7 @@ In `firmware/configurations.h`:
 #define VEHICLE_VOLTAGE_SENSE 1     // partitore su GPIO 35
 #define VEHICLE_VOLTAGE_CALIBRATION 1.0f  // dopo la taratura con il multimetro
 #define POWER_GOOD_SENSE 1          // PGOOD del bq24074 su GPIO 34
+#define ALARM_INPUT_SENSE 1         // uscita dell'antifurto su GPIO 36 (se montato)
 
 // Solo con il modulo GNSS esterno
 #define GNSS_SOURCE GNSS_SOURCE_EXTERNAL

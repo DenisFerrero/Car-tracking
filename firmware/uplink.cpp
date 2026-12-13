@@ -123,7 +123,8 @@ void uplinkOnConnected(uint32_t timestamp) {
     modemInfo.manufacturer.c_str(),
     modemInfo.model.c_str(),
     modemInfo.revision.c_str(),
-    FIRMWARE_VERSION "+" FIRMWARE_VARIANT
+    FIRMWARE_VERSION "+" FIRMWARE_VARIANT,
+    ALARM_INPUT_SENSE ? FEATURE_CAR_ALARM : 0u
   };
   helloCounter = nextCounter();
   size_t length = buildHello(frame, sizeof(frame), key, imei, helloCounter, timestamp, info);

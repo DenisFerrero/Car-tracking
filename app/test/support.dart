@@ -445,8 +445,16 @@ class FakePushDevice implements PushDevice {
   final _opened = StreamController<String>.broadcast();
   final _changed = StreamController<void>.broadcast();
 
+  final _calls = StreamController<CarAlarmCall>.broadcast();
+
+  /// Car alarms silenced, the alarm screen over the lock screen, permission asked
+  final silenced = <int>[];
+  final overLock = <bool>[];
+  int fullScreenAsked = 0;
+
   void tap(String route) => _opened.add(route);
   void newToken() => _changed.add(null);
+  void call(CarAlarmCall call) => _calls.add(call);
 
   @override
   bool supported(ServerConfig config) => available;
@@ -467,6 +475,21 @@ class FakePushDevice implements PushDevice {
 
   @override
   Stream<void> get changed => _changed.stream;
+
+  @override
+  Stream<CarAlarmCall> get calls => _calls.stream;
+
+  @override
+  Future<void> silenceCarAlarm(CarAlarmCall call) async => silenced.add(call.deviceId);
+
+  @override
+  Future<void> overLockScreen(bool on) async => overLock.add(on);
+
+  @override
+  bool get fullScreenAlarms => available;
+
+  @override
+  Future<void> allowFullScreen() async => fullScreenAsked++;
 }
 
 /// The whole app on a fake backend
@@ -544,7 +567,7 @@ class TestApp {
           return canOpen;
         }),
       ],
-      child: CarTrackingApp(session: session, lock: lock, opened: pushDevice?.opened),
+      child: CarTrackingApp(session: session, lock: lock, push: pushDevice),
     ));
     if (push != null) addTearDown(push!.detach);
     await settle(tester);

@@ -60,6 +60,7 @@ IoT offrono piani da pochi euro l'anno.
 | Sotto chiave | segnale | **GPIO 32** | Via optoisolatore o partitore |
 | PGOOD *(scheda di alimentazione)* | — | GPIO 34 | Alimentazione staccata |
 | Tensione batteria *(scheda di alimentazione)* | — | GPIO 35 | ADC1 |
+| Antifurto dell'auto *(scheda di alimentazione, opzionale)* | — | GPIO 36 | Via optoisolatore, risveglio ([dettagli](carrier-board.md#8-ingresso-dellantifurto-dellauto-opzionale)) |
 
 Non usare GPIO 4, 12, 13, 14, 25, 26 e 27 (modem e LED) né 16/17 (PSRAM).
 

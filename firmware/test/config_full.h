@@ -13,6 +13,8 @@
 #define VEHICLE_VOLTAGE_SENSE 1
 #undef POWER_GOOD_SENSE
 #define POWER_GOOD_SENSE 1
+#undef ALARM_INPUT_SENSE
+#define ALARM_INPUT_SENSE 1
 // Signed update offers only (FW_OFFER_SIGNED): public key of a throwaway pair, the one of the
 // signature test of units_test.cpp
 #define FIRMWARE_SIGNING_KEY \

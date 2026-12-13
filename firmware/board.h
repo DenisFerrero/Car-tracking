@@ -23,6 +23,7 @@
 #if !defined(BOARD_NAME) || !defined(BOARD_MODEM_FAMILY) || !defined(BOARD_MODEM_HAS_GNSS) || \
     !defined(BOARD_I2C_SDA) || !defined(BOARD_I2C_SCL) || !defined(BOARD_PIN_IGNITION) || \
     !defined(BOARD_PIN_ACCEL_INT) || !defined(BOARD_PIN_POWER_GOOD) || !defined(BOARD_PIN_VEHICLE_VOLTAGE) || \
+    !defined(BOARD_PIN_ALARM_INPUT) || \
     !defined(BOARD_GNSS_RX_PIN) || !defined(BOARD_GNSS_TX_PIN) || !defined(BOARD_GNSS_POWER_PIN)
   #error "Incomplete board definition, see boards/lilygo_t_call_a7670_v1_0.h"
 #endif

@@ -148,6 +148,15 @@
 #define POWER_GOOD_SENSE 0
 #define POWER_GOOD_ACTIVE_LEVEL LOW
 
+// Output of the car's own anti-theft (+12V intermittent while it sounds), through an
+// optocoupler like the ignition. Pin BOARD_PIN_ALARM_INPUT or PIN_ALARM_INPUT.
+// Never paused: neither the anti-theft pause of the app nor the arming delay stop it.
+#define ALARM_INPUT_SENSE 0
+// Shorter pulses are noise (milliseconds)
+#define ALARM_INPUT_MIN_PULSE_MS 300
+// The alarm is over after this time without pulses (seconds)
+#define ALARM_INPUT_END_SEC 30
+
 // Test builds (firmware/test/config_*.h) override the settings above without editing
 // this file: arduino-cli compile --build-property "compiler.cpp.extra_flags=-DCT_CONFIG_OVERRIDE=..."
 #ifdef CT_CONFIG_OVERRIDE

@@ -39,7 +39,8 @@
  * skips its value, so a tracker updated before the server loses nothing. The flags above
  * are fixed: an unknown one has no length and stops the decoding of the frame.
  *
- * HELLO plaintext: manufacturer, model, revision, firmware as u8 length + bytes
+ * HELLO plaintext: manufacturer, model, revision, firmware as u8 length + bytes, then the optional
+ *                  hardware as a varint of FEATURE_* (absent in the older firmware: none)
  * ACK plaintext:   device id varint, counter of the HELLO it answers varint. The echo makes the
  *                  ACK fresh (the counter of a HELLO is never repeated): the tracker takes its
  *                  timestamp as the server time also when it moves its clock back
@@ -108,7 +109,12 @@ export const RESULT = { OK: 0, UNKNOWN_COMMAND: 1, EXPIRED: 2 } as const;
 export const STATUS = { MOVING: 0, ENGINE_OFF: 1, HEARTBEAT: 2, ALARM: 3 } as const;
 
 // Why a point was recorded besides the regular tracking
-export const EVENT = { MOTION: 0x01, TILT: 0x02, POWER_LOST: 0x04, LOW_BATTERY: 0x08 } as const;
+// CAR_ALARM / CAR_ALARM_END: start and end of an alarm of the car's own anti-theft (its output
+// wired to the tracker, never paused)
+export const EVENT = { MOTION: 0x01, TILT: 0x02, POWER_LOST: 0x04, LOW_BATTERY: 0x08, CAR_ALARM: 0x10, CAR_ALARM_END: 0x20 } as const;
+
+/** Optional hardware of the tracker, in the HELLO */
+export const FEATURE = { CAR_ALARM: 0x01 } as const;
 
 const FLAG_STATUS_MASK = 0x03;
 const FLAG_ALTITUDE = 0x04;
@@ -170,6 +176,8 @@ export interface DeviceInfo {
 	model: string;
 	revision: string;
 	firmware: string;
+	/** FEATURE_* bits */
+	features: number;
 }
 
 export interface Command {
@@ -360,11 +368,12 @@ function headerOf (type: number): Writer {
 
 export function decodeHello (plaintext: Buffer): DeviceInfo {
 	const reader = new Reader(plaintext);
-	return { manufacturer: reader.string(), model: reader.string(), revision: reader.string(), firmware: reader.string() };
+	const info = { manufacturer: reader.string(), model: reader.string(), revision: reader.string(), firmware: reader.string() };
+	return { ...info, features: reader.remaining > 0 ? reader.varint() : 0 };
 }
 
 /** Used by tests and simulator, the firmware has its own implementation */
-export function encodeHello (key: Buffer, imei: string, counter: number, timestamp: number, info: DeviceInfo): Buffer {
+export function encodeHello (key: Buffer, imei: string, counter: number, timestamp: number, info: Omit<DeviceInfo, "features"> & { features?: number }): Buffer {
 	const header = headerOf(TYPE.HELLO);
 	header.u64(imei);
 
@@ -373,6 +382,8 @@ export function encodeHello (key: Buffer, imei: string, counter: number, timesta
 	body.string(info.model);
 	body.string(info.revision);
 	body.string(info.firmware);
+	// Older firmware: no features at all
+	if (info.features !== undefined) body.varint(info.features);
 	return sealFrame(key, header, counter, timestamp, body.toBuffer(), DIRECTION_UPLINK);
 }
 

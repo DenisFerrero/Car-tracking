@@ -58,6 +58,12 @@ const uint8_t EVENT_MOTION = 0x01;
 const uint8_t EVENT_TILT = 0x02;
 const uint8_t EVENT_POWER_LOST = 0x04;
 const uint8_t EVENT_LOW_BATTERY = 0x08;
+// Output of the car's own anti-theft (ALARM_INPUT_SENSE): start and end of an alarm
+const uint8_t EVENT_CAR_ALARM = 0x10;
+const uint8_t EVENT_CAR_ALARM_END = 0x20;
+
+// Optional hardware of the tracker, told to the server in the HELLO
+const uint32_t FEATURE_CAR_ALARM = 0x01;
 
 const size_t KEY_SIZE = 32;
 const size_t TAG_SIZE = 8;
@@ -106,6 +112,7 @@ struct DeviceInfo {
   const char *model;
   const char *revision;
   const char *firmware;
+  uint32_t features;    // FEATURE_*
 };
 
 // Returns the frame length, 0 when it doesn't fit

@@ -81,7 +81,12 @@ class DevicesScreen extends ConsumerWidget {
 }
 
 /// Archived vehicles at the end
-List<Device> _sorted(List<Device> list) => [...list.where((d) => !d.archived), ...list.where((d) => d.archived)];
+/// Car alarms sounding first, archived vehicles last
+List<Device> _sorted(List<Device> list) => [
+      ...list.where((d) => d.carAlarmActive),
+      ...list.where((d) => !d.archived && !d.carAlarmActive),
+      ...list.where((d) => d.archived && !d.carAlarmActive),
+    ];
 
 class DeviceTile extends StatelessWidget {
   const DeviceTile({super.key, required this.device});
@@ -99,8 +104,11 @@ class DeviceTile extends StatelessWidget {
         backgroundColor: device.connected ? Colors.green : Colors.grey,
         smallSize: 12,
         child: CircleAvatar(
-          backgroundColor: device.color,
-          child: Icon(device.isOwner || !device.isTracker ? deviceIcon(device) : Icons.visibility, color: Colors.white),
+          backgroundColor: device.carAlarmActive ? Colors.red.shade700 : device.color,
+          child: Icon(
+            device.carAlarmActive ? Icons.campaign : (device.isOwner || !device.isTracker ? deviceIcon(device) : Icons.visibility),
+            color: Colors.white,
+          ),
         ),
       ),
       title: Text(device.name),
@@ -108,6 +116,7 @@ class DeviceTile extends StatelessWidget {
         device.waitingFirstContact
             ? l.waitingFirstContact
             : [
+                if (device.carAlarmActive) l.carAlarmBanner(formatTime(device.carAlarmSince!)),
                 if (device.archived) l.archived,
                 p == null ? l.noPosition : statusLabel(l, p.status),
                 formatAgo(l, device.lastSeenAt),

@@ -16,7 +16,7 @@ import { WebPush, allowedEndpoint, encrypt } from "./web-push.ts";
 // servers), targets gone with the session or refused by the push service.
 
 const KINDS: NotificationKind[] = [
-	"motion", "tilt", "power_lost", "low_battery", "offline", "online", "geofence_enter", "geofence_exit", "phone_battery",
+	"motion", "tilt", "power_lost", "low_battery", "car_alarm", "car_alarm_end", "offline", "online", "geofence_enter", "geofence_exit", "phone_battery",
 	"long_stop", "battery_health", "maintenance", "firmware", "monthly_summary", "platform_error", "parking_prompt",
 	"parking_reminder", "parking_expired", "new_login"
 ];
@@ -277,6 +277,42 @@ describe("push notifications", { skip: SKIP }, () => {
 		await h.server.ctx.push.send(anna.id, notification);
 		assert.equal(sent(), 2);
 		await h.api("POST", "/api/auth/logout", { token });
+	});
+
+	test("car alarm: its own channel, a call for the owner, the device to stop the siren at the end", async () => {
+		const bruno = await h.onboard("bruno@example.com", "Bruno");
+		await h.befriend(anna, bruno);
+		const car = await h.claim(anna, "860000000000601", "Panda");
+		await h.api("POST", `/api/devices/${car}/shares`, { token: anna.token, body: { userId: bruno.id, expiresAt: null } });
+		const keys = { anna: crypto.randomBytes(32), bruno: crypto.randomBytes(32) };
+		for (const [user, key, token] of [[anna, keys.anna, "fcm-token-of-anna-0123456789abcdef"], [bruno, keys.bruno, "fcm-token-of-bruno-0123456789abcdef"]] as const) {
+			await h.api("PUT", "/api/account/push", { token: user.token, body: { kind: "fcm", token, key: key.toString("base64"), locale: "it" } });
+		}
+		const received = (token: string, key: Buffer) => requests.filter(r => r.url.startsWith("/v1/") && r.body.toString().includes(token))
+			.map(r => (JSON.parse(r.body.toString()) as { message: { data: { c: string }; android: { priority: string } } }).message)
+			.map(message => ({ priority: message.android.priority, ...JSON.parse(openForPhone(message.data.c, key)) }));
+		const position = { lat: 45, lon: 9 };
+
+		await h.server.ctx.notifier.notifyCarAlarm(car, "car_alarm", new Date(), position);
+		await waitFor(() => received("anna", keys.anna).length === 1 && received("bruno", keys.bruno).length === 1);
+		const [owner] = received("anna", keys.anna);
+		assert.deepEqual([owner.kind, owner.channel, owner.call, owner.deviceId, owner.route, owner.priority],
+			["car_alarm", "car_alarm", true, car, `/devices/${car}?tab=0`, "high"]);
+		assert.equal(owner.title, "Antifurto dell'auto in allarme");
+		const [viewer] = received("bruno", keys.bruno);
+		assert.deepEqual([viewer.channel, viewer.call, viewer.deviceId], ["car_alarm", false, car]);
+
+		// The end: a quiet notification, delivered right away to stop the siren
+		await h.server.ctx.notifier.notifyCarAlarm(car, "car_alarm_end", new Date(), position);
+		await waitFor(() => received("anna", keys.anna).length === 2);
+		const end = received("anna", keys.anna)[1]!;
+		assert.deepEqual([end.kind, end.channel, end.call, end.deviceId, end.priority], ["car_alarm_end", "info", false, car, "high"]);
+		// The other notifications carry no device for the siren
+		await h.server.ctx.notifier.notifyDevice(car, "offline", new Date());
+		await waitFor(() => received("anna", keys.anna).length === 3);
+		assert.equal(received("anna", keys.anna)[2]!.deviceId, undefined);
+		await h.api("DELETE", "/api/account/push", { token: anna.token });
+		await h.api("DELETE", "/api/account/push", { token: bruno.token });
 	});
 
 	test("without Firebase: only the browsers", async () => {

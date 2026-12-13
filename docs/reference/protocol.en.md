@@ -16,8 +16,9 @@ specification is in `backend/src/protocol/protocol.ts`, the firmware implementat
 In the TELEMETRY payload points are encoded as **differences from the previous point**
 (zigzag varints): coordinates at 1e-5 degrees (~1 m), altitude in meters, pressure in tenths
 of hPa, temperature in tenths of °C, speed in km/h. Then, when present, satellites, signal
-power (dBm), car battery voltage, events (movement, car lifted, power cut, low battery),
-serving cell, the *stale* flag and the optional fields. A full point costs ~22 bytes, the
+power (dBm), car battery voltage, events (movement, car lifted, power cut, low battery, start
+and end of the alarm of the car's own anti-theft), serving cell, the *stale* flag and the
+optional fields. A full point costs ~22 bytes, the
 following ones ~8-10 bytes.
 
 ## Channel
@@ -121,7 +122,9 @@ end up more than 10 minutes in the future and the server drops them.
 
 ## Flow
 
-1. **Registration**: at every start the tracker sends a HELLO encrypted with its key; the
+1. **Registration**: at every start the tracker sends a HELLO encrypted with its key
+   (manufacturer, model and revision of the modem, firmware version and, in a final varint, the
+   optional hardware: bit `0x01` = car's own anti-theft wired; older firmware doesn't send it); the
    server derives the key from the IMEI, checks the tag and answers with an ACK with the id and
    the counter of the HELLO (an ACK of another connection is ignored).
    The id is the one of the vehicle the tracker is installed in: when it's moved or removed

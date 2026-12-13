@@ -12,9 +12,18 @@ import 'session.dart';
 export 'push_web.dart' if (dart.library.io) 'push_io.dart' show platformPushDevice;
 
 /// A push notification: text written by the server in the language of the device, channel
-/// ('alarm', 'alert', 'info') and page of the app to open
+/// ('car_alarm', 'alarm', 'alert', 'info') and page of the app to open
 class PushMessage {
-  const PushMessage({required this.id, required this.channel, required this.title, required this.body, required this.route});
+  const PushMessage({
+    required this.id,
+    required this.channel,
+    required this.title,
+    required this.body,
+    required this.route,
+    this.kind = '',
+    this.deviceId,
+    this.call = false,
+  });
 
   factory PushMessage.fromJson(Map<String, dynamic> json) => PushMessage(
         id: json['id'] as int,
@@ -22,6 +31,9 @@ class PushMessage {
         title: json['title'] as String? ?? '',
         body: json['body'] as String? ?? '',
         route: json['route'] as String? ?? '/notifications',
+        kind: json['kind'] as String? ?? '',
+        deviceId: json['deviceId'] as int?,
+        call: json['call'] == true,
       );
 
   final int id;
@@ -29,6 +41,47 @@ class PushMessage {
   final String title;
   final String body;
   final String route;
+  final String kind;
+
+  /// Car alarm: its device (the end replaces the alarm and stops the siren), a call on the
+  /// phones of the owner
+  final int? deviceId;
+  final bool call;
+
+  /// The call of a car alarm, null for every other notification
+  CarAlarmCall? get carAlarmCall =>
+      call && kind == 'car_alarm' && deviceId != null ? CarAlarmCall(deviceId: deviceId!, title: title, body: body, route: route) : null;
+}
+
+/// Car alarm of a vehicle of the user: the alarm screen, over the lock of the app, with the
+/// siren of its notification
+class CarAlarmCall {
+  const CarAlarmCall({required this.deviceId, required this.title, required this.body, required this.route});
+
+  static const _prefix = 'call:';
+
+  /// From the payload of its notification, null for the other notifications
+  static CarAlarmCall? fromPayload(String payload) {
+    if (!payload.startsWith(_prefix)) return null;
+    try {
+      final json = jsonDecode(payload.substring(_prefix.length)) as Map<String, dynamic>;
+      return CarAlarmCall(
+        deviceId: json['deviceId'] as int,
+        title: json['title'] as String,
+        body: json['body'] as String,
+        route: json['route'] as String,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  final int deviceId;
+  final String title;
+  final String body;
+  final String route;
+
+  String get payload => '$_prefix${jsonEncode({'deviceId': deviceId, 'title': title, 'body': body, 'route': route})}';
 }
 
 /// Android: the content travels through Google encrypted with the key of this phone
@@ -62,6 +115,20 @@ abstract class PushDevice {
 
   /// The address of the device changed (new token of Firebase): to register again
   Stream<void> get changed;
+
+  /// Car alarms of the owner opened full screen (or tapped): the alarm screen
+  Stream<CarAlarmCall> get calls;
+
+  /// Stops the siren of a car alarm, its notification stays
+  Future<void> silenceCarAlarm(CarAlarmCall call);
+
+  /// The alarm screen over the lock screen of the phone, only while it's open
+  Future<void> overLockScreen(bool on);
+
+  /// The phone can open the car alarms full screen (Android): the permission can be taken
+  /// away by the system, allowFullScreen leads to it
+  bool get fullScreenAlarms;
+  Future<void> allowFullScreen();
 }
 
 /// Push notifications of this device: registered at every start of the session and when the
@@ -145,4 +212,19 @@ class NoPushDevice implements PushDevice {
 
   @override
   Stream<void> get changed => const Stream.empty();
+
+  @override
+  Stream<CarAlarmCall> get calls => const Stream.empty();
+
+  @override
+  Future<void> silenceCarAlarm(CarAlarmCall call) async {}
+
+  @override
+  Future<void> overLockScreen(bool on) async {}
+
+  @override
+  bool get fullScreenAlarms => false;
+
+  @override
+  Future<void> allowFullScreen() async {}
 }

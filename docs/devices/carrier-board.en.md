@@ -10,6 +10,8 @@ system of the car and adds:
   (`POWER_LOST` event)
 - measurement of the car battery voltage (`LOW_BATTERY` events)
 - ignition input isolated with an optocoupler
+- input for the output of the car's own anti-theft (optional), isolated the same way:
+  `CAR_ALARM` / `CAR_ALARM_END` events
 - connectors for the LIS3DH accelerometer and the BMP390 barometer
 - provision for an external GNSS module (optional, not fitted)
 
@@ -179,6 +181,34 @@ GPIO 19 (ESP32 TX) ──→ module RX
   not under a metallized athermal windscreen).
 - Alternatively the Quectel L76K, used by LilyGO in the "with GPS" versions.
 
+### 8. Input of the car's own anti-theft (optional)
+
+For the anti-theft systems with a **+12V output while they sound** (often intermittent, with
+the siren). The same circuit as the ignition input, on GPIO 36:
+
+```text
+alarm output ──F3 1A──D3 1N4007 →──R7 4.7k 1W──[A  PC817 (U4)  K]── GND
+
+3V3 ──[C  PC817  E]──┬── GPIO 36
+                     │
+                 R8 10k  C6 100nF
+                     │    │
+GND ─────────────────┴────┘
+```
+
+- **Active high output**, like the ignition. R8 is required: GPIO 36 has no internal
+  pull-downs.
+- GPIO 36 belongs to the RTC: the pulse **wakes the tracker from deep sleep**.
+- The firmware counts a pulse when it lasts at least `ALARM_INPUT_MIN_PULSE_MS` (300 ms):
+  shorter noise is ignored. The alarm starts at the first pulse and ends after
+  `ALARM_INPUT_END_SEC` (30 s) without pulses: one notification per alarm, also with the
+  intermittent output, and one for its end.
+- **Never paused**: neither the anti-theft pause of the app nor the wait after the engine off
+  stop it. The owner is always notified (like a call on the Android app), the people it's
+  shared with can turn it off.
+- Anti-theft with a **negative** output (to ground while it sounds): connect the anode of the
+  LED (with F3, D3 and R7) to the +30 and the cathode to the output of the anti-theft.
+
 ## Connections to the T-Call V1.0 header
 
 Always check the names printed on the board. Don't use GPIO 4, 12, 13, 14, 25, 26 and 27
@@ -193,6 +223,7 @@ Always check the names printed on the board. Don't use GPIO 4, 12, 13, 14, 25, 2
 | LIS3DH INT1 | GPIO 33 | `PIN_ACCEL_INT` |
 | PGOOD | GPIO 34 | `PIN_POWER_GOOD` |
 | Voltage divider | GPIO 35 | `PIN_VEHICLE_VOLTAGE` |
+| Car anti-theft (opt.) | GPIO 36 | `PIN_ALARM_INPUT` |
 | I2C | GPIO 21 (SDA), 22 (SCL) | LIS3DH and BMP390 |
 | GNSS (opt.) | GPIO 18, 19, 23 | `GNSS_RX_PIN`, `GNSS_TX_PIN`, `GNSS_POWER_PIN` |
 
@@ -206,6 +237,7 @@ to compile when the configuration isn't compatible.
 | Permanent +30 | *Add-a-fuse* on an always-on fuse (e.g. interior lights), F1 2A | 0.75 mm² |
 | Ignition +15 | *Add-a-fuse* on a fuse powered only with the ignition on (e.g. radio), F2 1A | 0.5 mm² |
 | Ground | Body bolt, with a ring terminal | 0.75 mm² |
+| Alarm output (opt.) | Wire of the alarm output of the anti-theft unit, F3 1A inline | 0.5 mm² |
 
 - Screw terminal block or plug-in connector (e.g. Molex Micro-Fit) with cable retention, so the
   board can be removed.
@@ -224,7 +256,8 @@ Assembly on 2.54 mm perfboard, about 7 × 9 cm:
    lights up. Removing the 12V, `OUT` must follow the battery without interruption and `PGOOD`
    go from 0V to 3.3V (with the T-Call connected).
 4. Divider: 12.0V in → about 2.1V on GPIO 35.
-5. Optocoupler: 12V on the +15 → about 3.1V on GPIO 32, 0V without.
+5. Optocoupler: 12V on the +15 → about 3.1V on GPIO 32, 0V without. The same for the
+   anti-theft input, if fitted: 12V → about 3.1V on GPIO 36.
 6. T-Call connected, firmware with the options enabled: check voltage, events and wake-ups on
    the serial port. Measure the deep sleep draw on the +30.
 
@@ -236,6 +269,7 @@ In `firmware/configurations.h`:
 #define VEHICLE_VOLTAGE_SENSE 1     // divider on GPIO 35
 #define VEHICLE_VOLTAGE_CALIBRATION 1.0f  // after calibrating with the multimeter
 #define POWER_GOOD_SENSE 1          // PGOOD of the bq24074 on GPIO 34
+#define ALARM_INPUT_SENSE 1         // output of the anti-theft on GPIO 36 (if fitted)
 
 // Only with the external GNSS module
 #define GNSS_SOURCE GNSS_SOURCE_EXTERNAL

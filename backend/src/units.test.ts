@@ -162,7 +162,7 @@ describe("car: battery, deadlines, trip log, summaries", () => {
 
 		const day = (iso: string, km: number, voltage: number | null) => ({
 			day: iso, distanceKm: km, businessKm: km / 2, personalKm: 0, drivingMin: 30, trips: 1, maxSpeed: 50 + km,
-			restVoltage: voltage, minVoltage: null, trafficBytes: 1000, alarms: 1
+			restVoltage: voltage, minVoltage: null, trafficBytes: 1000, alarms: 1, carAlarms: 0
 		});
 		const months = summarize([day("2026-10-31", 10, 12.4), day("2026-11-01", 20, null), day("2026-11-02", 30, 12.6)], value => value.slice(0, 7));
 		assert.deepEqual(months[1], {

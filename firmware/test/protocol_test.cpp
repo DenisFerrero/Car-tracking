@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
 
   uint8_t frame[MAX_FRAME_SIZE];
 
-  DeviceInfo info = {"SIMCOM INCORPORATED", "A7670E-LASE", "A7670M7_V1.11.1", "2.0.0"};
+  DeviceInfo info = {"SIMCOM INCORPORATED", "A7670E-LASE", "A7670M7_V1.11.1", "2.0.0", FEATURE_CAR_ALARM};
   size_t length = buildHello(frame, sizeof(frame), key, parseImei("863820040182648"), 1000, 1763625600, info);
   printHex("hello", frame, length);
 
@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     }
     // Events available only on some points, an empty mask must not be encoded
     p.ext |= EXT_EVENTS;
-    p.events = (uint8_t)(i % 13 == 0 ? (EVENT_MOTION | EVENT_TILT) : 0);
+    p.events = (uint8_t)(i % 13 == 0 ? (EVENT_MOTION | EVENT_TILT) : i % 13 == 6 ? EVENT_CAR_ALARM : i % 13 == 9 ? EVENT_CAR_ALARM_END : 0);
     // Points without fix: stale position and serving cell
     if (i % 8 == 7) {
       p.ext |= EXT_STALE | EXT_CELL;

@@ -127,13 +127,16 @@ class _MapOverviewScreenState extends ConsumerState<MapOverviewScreen> {
     final l = context.l10n;
     final devices = ref.watch(devicesProvider);
     final offlineAfter = Duration(minutes: ((ref.read(sessionProvider).config?.offlineAfterHours ?? 9) * 60).round());
-    // New positions update the markers without reloading the list
+    // New positions and car alarms update the markers without reloading the list
     ref.listen(liveEventsProvider, (previous, next) {
       final event = next.value;
-      if (event?['type'] != 'position') return;
+      if (event?['type'] != 'position' && event?['type'] != 'car_alarm') return;
       final device = devices.value?.where((item) => item.id == event!['deviceId']).firstOrNull;
       if (device == null) return;
-      setState(() => device.lastPosition = Position.fromJson(event!['position'] as Map<String, dynamic>));
+      setState(() {
+        if (event!['type'] == 'car_alarm') return device.applyCarAlarm(event);
+        device.lastPosition = Position.fromJson(event['position'] as Map<String, dynamic>);
+      });
     });
 
     return Scaffold(

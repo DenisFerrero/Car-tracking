@@ -63,6 +63,7 @@ final metrics = <MetricInfo>[
   MetricInfo('trips', Source.days, _all, Icons.flag, (l) => l.mTrips, _plain),
   MetricInfo('maxSpeed', Source.days, _all, Icons.speed, (l) => l.mMaxSpeed, _unit('km/h'), chartUnit: ' km/h'),
   MetricInfo('alarms', Source.days, _trackers, Icons.warning_amber, (l) => l.mAlarms, _plain),
+  MetricInfo('carAlarms', Source.days, _trackers, Icons.campaign, (l) => l.mCarAlarms, _plain),
   MetricInfo('traffic', Source.days, _trackers, Icons.sim_card, (l) => l.mTraffic, (l, v) => formatBytes(v),
       chartUnit: ' MB', chartScale: 1024 * 1024),
   MetricInfo('restVoltage', Source.days, _trackers, Icons.battery_charging_full, (l) => l.mRestVoltage, _unit('V', 2),

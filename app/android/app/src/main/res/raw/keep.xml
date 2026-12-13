@@ -1,3 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The small icon of the notifications is named only from Dart: keep it when resources are shrunk. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_notification" />
+<!-- Resources named only from Dart: keep them when resources are shrunk. The small icon of the
+     notifications, the siren of the car alarm (tool/car_alarm_sound.py). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_notification,@raw/car_alarm" />

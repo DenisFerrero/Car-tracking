@@ -77,6 +77,7 @@ export const METRICS = {
 	trips: { source: "days", kinds: ALL, total: "sum", day: day => day.trips },
 	maxSpeed: { source: "days", kinds: ALL, total: "max", day: day => day.trips > 0 ? day.maxSpeed : null },
 	alarms: { source: "days", kinds: TRACKERS, total: "sum", day: day => day.alarms },
+	carAlarms: { source: "days", kinds: TRACKERS, total: "sum", day: day => day.carAlarms },
 	traffic: { source: "days", kinds: TRACKERS, total: "sum", day: day => day.trafficBytes },
 	restVoltage: { source: "days", kinds: TRACKERS, total: "avg", day: day => day.restVoltage },
 	cost: { source: "costs", kinds: ALL, total: "sum", cost: "cost" },

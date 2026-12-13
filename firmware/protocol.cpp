@@ -216,6 +216,7 @@ size_t buildHello(uint8_t *out, size_t capacity, const uint8_t key[KEY_SIZE], ui
   writer.string(info.model);
   writer.string(info.revision);
   writer.string(info.firmware);
+  writer.varint(info.features);
   if (writer.overflow) return 0;
 
   return seal(out, headerLength, writer.length - headerLength, key, counter, timestamp);

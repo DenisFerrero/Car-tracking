@@ -1,6 +1,6 @@
 // Unit tests of the plain C++ modules of the firmware: adaptive sampling, NMEA and AT+CPSI
 // parsers, signature and versions of the firmware images, window of the telemetry
-// confirmations, rules of the clock.
+// confirmations, rules of the clock, session of the car alarm.
 //
 // Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp
 // firmware/cell.cpp firmware/signature.cpp -lmbedcrypto (libmbedtls-dev). Exit code 0 when every
@@ -10,6 +10,7 @@
 #include <string.h>
 #include <math.h>
 #include "../ack_window.h"
+#include "../car_alarm.h"
 #include "../clock.h"
 #include "../track_filter.h"
 #include "../nmea.h"
@@ -247,6 +248,31 @@ static void testClock() {
         utcCorrects(true, 1000, 1000 - 3600, UTC_SERVER_REPLY), "clock: ahead, set back by a reply");
 }
 
+static void testCarAlarm() {
+  CarAlarmSession session = {0, 0, 0};
+  carAlarmStep(session, false, 100, 30);
+  check(session.since == 0 && carAlarmTake(session) == 0, "car alarm: nothing without pulses");
+
+  // The first pulse starts the alarm, the next ones only keep it going
+  carAlarmStep(session, true, 200, 30);
+  check(session.since == 200 && carAlarmTake(session) == EVENT_CAR_ALARM, "car alarm: started by the first pulse");
+  check(carAlarmTake(session) == 0, "car alarm: the event is taken once");
+  carAlarmStep(session, true, 210, 30);
+  carAlarmStep(session, false, 235, 30);
+  check(session.since == 200 && session.lastPulse == 210 && session.unsent == 0, "car alarm: pulses and pauses of the siren");
+
+  // Over after the time without pulses
+  carAlarmStep(session, false, 240, 30);
+  check(session.since == 0 && carAlarmTake(session) == EVENT_CAR_ALARM_END, "car alarm: over without pulses");
+
+  // Start and end before a point carries them: both on the same point
+  carAlarmStep(session, true, 300, 30);
+  carAlarmStep(session, false, 400, 30);
+  check(carAlarmTake(session) == (EVENT_CAR_ALARM | EVENT_CAR_ALARM_END), "car alarm: start and end not yet sent");
+  carAlarmStep(session, false, 500, 30);
+  check(session.unsent == 0, "car alarm: no end without an alarm");
+}
+
 int main() {
   testStraightRoad();
   testTurn();
@@ -258,6 +284,7 @@ int main() {
   testFirmwareVersions();
   testAckWindow();
   testClock();
+  testCarAlarm();
   printf(failures == 0 ? "ALL PASSED\n" : "%d FAILED\n", failures);
   return failures == 0 ? 0 : 1;
 }

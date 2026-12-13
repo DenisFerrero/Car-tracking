@@ -68,8 +68,8 @@ describe("dashboards", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_
 		for (let n = 1; n <= 10; n++) {
 			await h.sql`
 				INSERT INTO daily_stats (device_id, day, distance_km, business_km, personal_km, driving_min, trips, max_speed,
-					rest_voltage, min_voltage, traffic_bytes, alarms)
-				VALUES (${tracker}, ${today}::date - ${n}::int, 10, 4, 6, 20, 1, ${50 + n}, 12.3, 12.1, 1000, 1)`;
+					rest_voltage, min_voltage, traffic_bytes, alarms, car_alarms)
+				VALUES (${tracker}, ${today}::date - ${n}::int, 10, 4, 6, 20, 1, ${50 + n}, 12.3, 12.1, 1000, 1, ${n % 2})`;
 		}
 		// Consumption 5 l/100 km at 2 €/l: 1 € per day
 		await h.sql`INSERT INTO vehicle_rates (device_id, kind, valid_from, value) VALUES (${tracker}, 'consumption', '2000-01-01', 5), (${tracker}, 'price', '2000-01-01', 2)`;
@@ -170,6 +170,7 @@ describe("dashboards", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_
 		assert.equal((await one(anna, { metric: "personalKm", view: "vehicles" })).values[0].value, 36);
 		assert.equal((await one(anna, { metric: "trips" })).value, 6);
 		assert.equal((await one(anna, { metric: "alarms" })).value, 6);
+		assert.equal((await one(anna, { metric: "carAlarms" })).value, 3);
 		assert.ok((await one(anna, { metric: "traffic" })).value >= 6000);
 
 		const days = await one(anna, { metric: "distance", view: "bars", devices: [tracker] });

@@ -1,7 +1,8 @@
 // Push notifications of the web app (lib/core/push_web.dart): the server sends the text
 // already written in the language of the account, encrypted for this browser; the browser
 // decrypts it and the worker shows it. A click brings the app to the page of the
-// notification: the open tab if any, otherwise a new one.
+// notification: the open tab if any, otherwise a new one. A car alarm has one notification
+// per vehicle: its end replaces it (the browsers can't play a sound of their own).
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
@@ -13,13 +14,15 @@ self.addEventListener("push", event => {
 	} catch {
 		return;
 	}
+	const carAlarm = message.deviceId != null && String(message.kind).startsWith("car_alarm");
 	event.waitUntil(self.registration.showNotification(message.title, {
 		body: message.body,
-		tag: String(message.id),
+		tag: carAlarm ? `car_alarm_${message.deviceId}` : String(message.id),
+		renotify: carAlarm,
 		icon: "icons/Icon-192.png",
 		badge: "icons/badge-96.png",
 		// The alarms of the anti-theft stay until a click
-		requireInteraction: message.channel === "alarm",
+		requireInteraction: message.channel === "alarm" || message.channel === "car_alarm",
 		data: { route: message.route }
 	}));
 });

@@ -90,6 +90,8 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         if (_follow && _mapReady && position.point != null) _map.move(position.point!, _map.camera.zoom);
       case 'device':
         setState(() => device.applyEvent(event));
+      case 'car_alarm':
+        setState(() => device.applyCarAlarm(event));
       case 'command':
         ref.invalidate(deviceProvider(device.id));
     }
@@ -164,6 +166,13 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
           child: Icon(_follow ? Icons.gps_fixed : Icons.gps_not_fixed),
         ),
       ),
+      if (device.carAlarmActive)
+        Positioned(
+          left: 8,
+          right: 64,
+          top: 12,
+          child: Align(alignment: Alignment.topLeft, child: _carAlarmBanner(context)),
+        ),
       Positioned(
         left: 8,
         right: 8,
@@ -174,6 +183,31 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         ),
       ),
     ]);
+  }
+
+  /// The car's own anti-theft is sounding: the owner can follow the car live right away
+  Widget _carAlarmBanner(BuildContext context) {
+    final l = context.l10n;
+    return Material(
+      key: const Key('carAlarmBanner'),
+      color: Colors.red.shade700,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
+          const Icon(Icons.campaign, color: Colors.white),
+          Text(l.carAlarmBanner(formatTime(device.carAlarmSince!)), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          if (device.isOwner && !device.isLive)
+            TextButton(
+              key: const Key('carAlarmFollowLive'),
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              onPressed: _busy ? null : () => _command('live', 1800),
+              child: Text(l.carAlarmFollow),
+            ),
+        ]),
+      ),
+    );
   }
 
   Widget _panel(BuildContext context, Position? p) {
@@ -320,6 +354,8 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
       tooltip: l.pauseAntitheftTooltip,
       onSelected: (seconds) => _command('antitheft', seconds),
       itemBuilder: (context) => [
+        // The car alarm is never paused
+        if (device.carAlarmInput) PopupMenuItem(enabled: false, child: Text(l.pauseKeepsCarAlarm)),
         PopupMenuItem(value: 3600, child: Text(l.pause1h)),
         PopupMenuItem(value: 86400, child: Text(l.pause24h)),
         PopupMenuItem(value: 7 * 86400, child: Text(l.pause7d)),

@@ -5,10 +5,12 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../core/recent_login.dart';
 import '../../l10n/app_localizations.dart';
 
 // Alerts of the logged user on a device they see, owner or viewer: long stop outside their
-// areas; low battery of a phone shared with them
+// areas; low battery of a phone shared with them; alarm of the car of a tracker shared with
+// them (the owner can't turn it off)
 
 /// Hours of the long stop notification
 const stopAlertChoices = [1, 2, 4, 8, 12, 24, 48];
@@ -42,6 +44,21 @@ Future<bool> chooseBatteryAlert(BuildContext context, WidgetRef ref, Device devi
   final saved = await _save(context, ref, device, {'batteryAlert': percent.value});
   if (saved) device.batteryAlert = percent.value;
   return saved;
+}
+
+/// Car alarm of a tracker shared with the user, on or off: off needs a recent login
+Future<bool> toggleCarAlarmNotify(BuildContext context, WidgetRef ref, Device device) async {
+  final on = !(device.carAlarmNotify ?? true);
+  try {
+    return await withRecentLogin(context, ref, () async {
+      await ref.read(apiProvider).patch('/api/devices/${device.id}/alerts', {'carAlarm': on});
+      device.carAlarmNotify = on;
+      ref.invalidate(devicesProvider);
+    });
+  } on ApiException catch (error) {
+    if (context.mounted) showError(context, error);
+    return false;
+  }
 }
 
 /// Off or one of the choices; null when dismissed

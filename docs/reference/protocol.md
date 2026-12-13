@@ -17,8 +17,8 @@ Nel payload TELEMETRY i punti sono codificati come **differenze dal punto preced
 zigzag): coordinate a 1e-5 gradi (~1 m), altitudine in metri, pressione in decimi di hPa,
 temperatura in decimi di °C, velocità in km/h. Seguono, se presenti, satelliti, potenza del
 segnale (dBm), tensione della batteria dell'auto, eventi (movimento, auto sollevata,
-alimentazione staccata, batteria scarica), cella servente, il flag *stale* e i campi
-facoltativi. Un punto completo costa ~22 byte, i successivi ~8-10 byte.
+alimentazione staccata, batteria scarica, inizio e fine dell'allarme dell'antifurto
+dell'auto), cella servente, il flag *stale* e i campi facoltativi. Un punto completo costa ~22 byte, i successivi ~8-10 byte.
 
 ## Canale
 
@@ -124,7 +124,10 @@ punti finiscano oltre i 10 minuti nel futuro e il server li scarti.
 
 ## Flusso
 
-1. **Registrazione**: a ogni accensione il tracker invia un HELLO cifrato con la propria chiave;
+1. **Registrazione**: a ogni accensione il tracker invia un HELLO cifrato con la propria chiave
+   (produttore, modello e revisione del modem, versione del firmware e, in un varint finale,
+   l'hardware opzionale: bit `0x01` = antifurto dell'auto collegato; i firmware più vecchi non
+   lo mandano);
    il server deriva la chiave dall'IMEI, verifica il tag e risponde con un ACK con l'id e il
    contatore dell'HELLO (un ACK di un'altra connessione è ignorato).
    L'id è quello del veicolo in cui il tracker è installato: quando viene spostato o rimosso

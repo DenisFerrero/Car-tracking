@@ -154,6 +154,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventLowBattery => 'Low battery';
 
   @override
+  String get eventCarAlarm => 'Car alarm';
+
+  @override
+  String get eventCarAlarmEnd => 'Car alarm over';
+
+  @override
   String get kindMotion => 'Motion while parked';
 
   @override
@@ -164,6 +170,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kindLowBattery => 'Car battery low';
+
+  @override
+  String get kindCarAlarm => 'Car alarm sounding';
+
+  @override
+  String get kindCarAlarmEnd => 'Car alarm over';
 
   @override
   String get kindOffline => 'Tracker unreachable';
@@ -495,6 +507,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pauseAntitheft => 'Pause anti-theft';
+
+  @override
+  String get pauseKeepsCarAlarm =>
+      'The car\'s own anti-theft stays on: its alarms arrive anyway';
+
+  @override
+  String carAlarmBanner(String time) {
+    return 'Car alarm sounding since $time';
+  }
+
+  @override
+  String get carAlarmFollow => 'Follow live';
+
+  @override
+  String carAlarmSince(String time) {
+    return 'Since $time';
+  }
+
+  @override
+  String get carAlarmSilence => 'Silence';
+
+  @override
+  String get carAlarmSection => 'Car\'s own anti-theft';
+
+  @override
+  String get carAlarmWired =>
+      'Wired to the tracker: its alarms always arrive, also with the anti-theft paused';
+
+  @override
+  String carAlarmLast(String date) {
+    return 'Last alarm: $date';
+  }
+
+  @override
+  String carAlarmCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n alarms',
+      one: '1 alarm',
+      zero: 'No alarms',
+    );
+    return '$_temp0 in the last 30 days';
+  }
+
+  @override
+  String get carAlarmOwnerAlways =>
+      'Car\'s own anti-theft: always on for the owner';
+
+  @override
+  String get carAlarmNotify => 'Car alarm notification';
+
+  @override
+  String get carAlarmNotifyHint =>
+      'Rings with its own siren when the car\'s anti-theft goes off';
+
+  @override
+  String get fullScreenAlarm => 'Full screen alarm';
+
+  @override
+  String get fullScreenAlarmHint =>
+      'If the phone blocks it, the alarm arrives only as a notification: tap to allow it';
 
   @override
   String viewerNotice(String owner, String until) {
@@ -2628,6 +2702,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mAlarms => 'Alarms';
 
   @override
+  String get mCarAlarms => 'Car alarms';
+
+  @override
   String get mTraffic => 'Data on the SIM';
 
   @override
@@ -3295,6 +3372,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushChannelAlarm => 'Anti-theft alarms';
+
+  @override
+  String get pushChannelCarAlarm => 'Car\'s own anti-theft';
 
   @override
   String get pushChannelAlert => 'Alerts';

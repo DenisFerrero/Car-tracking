@@ -230,6 +230,10 @@ void printVariables() {
                 GNSS_SOURCE == GNSS_SOURCE_MODEM ? "modem" : "external",
                 VEHICLE_VOLTAGE_SENSE ? "on" : "off", POWER_GOOD_SENSE ? "on" : "off",
                 CELL_LOCATION ? "on" : "off");
+#if ALARM_INPUT_SENSE
+  Serial.printf("Car alarm input pin %d, pulses from %dms, over after %ds\n", PIN_ALARM_INPUT,
+                ALARM_INPUT_MIN_PULSE_MS, ALARM_INPUT_END_SEC);
+#endif
   Serial.println();
 #endif
 }

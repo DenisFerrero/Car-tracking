@@ -7,7 +7,7 @@ export type Locale = typeof LOCALES[number];
 export const DEFAULT_LOCALE: Locale = "en";
 
 export type NotificationKind =
-	"motion" | "tilt" | "power_lost" | "low_battery" | "offline" | "online" | "geofence_enter" | "geofence_exit" |
+	"motion" | "tilt" | "power_lost" | "low_battery" | "car_alarm" | "car_alarm_end" | "offline" | "online" | "geofence_enter" | "geofence_exit" |
 	"phone_battery" | "long_stop" | "battery_health" | "maintenance" | "firmware" | "monthly_summary" | "platform_error" |
 	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login";
 
@@ -108,6 +108,8 @@ const TEXTS: Record<Locale, Texts> = {
 		tilt: ({ device, clock }) => ({ title: "Auto sollevata o inclinata", body: `${device}, ore ${clock}` }),
 		power_lost: ({ device, clock }) => ({ title: "Alimentazione scollegata", body: `${device}, ore ${clock}` }),
 		low_battery: ({ device, clock }) => ({ title: "Batteria dell'auto scarica", body: `${device}, ore ${clock}` }),
+		car_alarm: ({ device, clock }) => ({ title: "Antifurto dell'auto in allarme", body: `${device}, ore ${clock}` }),
+		car_alarm_end: ({ device, clock }) => ({ title: "Allarme dell'auto terminato", body: `${device}, ore ${clock}` }),
 		offline: ({ device, clock }) => ({ title: "Tracker non raggiungibile", body: `${device}, ultimo contatto ore ${clock}` }),
 		online: ({ device, clock }) => ({ title: "Tracker di nuovo raggiungibile", body: `${device}, ore ${clock}` }),
 		geofence_enter: ({ device, area, clock }) => ({ title: `${device} è arrivato`, body: `Entrato in ${area}, ore ${clock}` }),
@@ -147,6 +149,8 @@ const TEXTS: Record<Locale, Texts> = {
 		tilt: ({ device, clock }) => ({ title: "Car lifted or tilted", body: `${device}, at ${clock}` }),
 		power_lost: ({ device, clock }) => ({ title: "Power disconnected", body: `${device}, at ${clock}` }),
 		low_battery: ({ device, clock }) => ({ title: "Car battery low", body: `${device}, at ${clock}` }),
+		car_alarm: ({ device, clock }) => ({ title: "Car alarm sounding", body: `${device}, at ${clock}` }),
+		car_alarm_end: ({ device, clock }) => ({ title: "Car alarm over", body: `${device}, at ${clock}` }),
 		offline: ({ device, clock }) => ({ title: "Tracker unreachable", body: `${device}, last contact at ${clock}` }),
 		online: ({ device, clock }) => ({ title: "Tracker reachable again", body: `${device}, at ${clock}` }),
 		geofence_enter: ({ device, area, clock }) => ({ title: `${device} has arrived`, body: `Entered ${area} at ${clock}` }),

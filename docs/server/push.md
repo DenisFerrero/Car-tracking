@@ -60,17 +60,40 @@ riavvia il backend ed elimina la vecchia in *Google Cloud → IAM → Account di
 
 ## Canali su Android
 
-L'app crea tre canali, regolabili nelle impostazioni di Android (suono, vibrazione, *Non
+L'app crea quattro canali, regolabili nelle impostazioni di Android (suono, vibrazione, *Non
 disturbare*):
 
 | Canale | Notifiche | Priorità |
 | :--- | :--- | :--- |
+| Antifurto dell'auto | allarme dell'antifurto dell'auto collegato al tracker | massima, sveglia il telefono, con la sua sirena |
 | Allarmi antifurto | movimento, inclinazione, alimentazione staccata | massima, sveglia il telefono |
 | Avvisi | batteria, tracker non raggiungibile, aree, soste, nuovo accesso | alta, sveglia il telefono |
 | Informazioni | riepilogo del mese, manutenzioni e il resto | normale |
 
 Sulla schermata di blocco il testo resta nascosto finché il telefono non viene sbloccato.
 Toccando una notifica l'app apre la pagina collegata (mappa, storico, account...).
+
+### Allarme dell'antifurto dell'auto
+
+- **Sirena dedicata** (`res/raw/car_alarm.wav`, disegnata da `app/tool/car_alarm_sound.py`):
+  dura 2 minuti e suona come una sveglia, quindi anche con il telefono in silenzioso e con il
+  *Non disturbare* che lascia passare le sveglie. L'app non offre scelte di suono; dalle
+  impostazioni di Android si può comunque cambiare.
+- **Proprietario: come una chiamata**. Con il telefono bloccato o lo schermo spento lo schermo
+  si accende con la schermata d'allarme sopra il blocco: veicolo e ora, *Segui in tempo reale*
+  (apre la mappa live e attiva il live per 30 minuti; l'app chiede il suo sblocco) e
+  *Silenzia*. La schermata non mostra la posizione, che resta dietro lo sblocco. Con il
+  telefono in uso Android mostra invece la notifica in alto; con l'app aperta la schermata
+  d'allarme compare subito.
+- **Chi riceve la condivisione**: solo la notifica con la sirena; la può disattivare dal menu
+  del veicolo.
+- **Fine**: la notifica di fine allarme sostituisce quella d'allarme e ferma la sirena su tutti
+  i telefoni; la schermata d'allarme si chiude anche da sola dopo 2 minuti.
+- **Schermo intero**: da Android 14 il sistema può togliere il permesso; in quel caso l'allarme
+  arriva solo come notifica. *Impostazioni del veicolo → Antifurto dell'auto → Allarme a tutto
+  schermo* porta all'impostazione.
+- Nel **browser** la notifica resta finché non viene toccata, senza sirena propria: i browser
+  non lo permettono.
 
 ## Limiti
 

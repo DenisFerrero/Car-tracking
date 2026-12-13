@@ -46,6 +46,22 @@ class WebPushDevice implements PushDevice {
   @override
   Stream<void> get changed => const Stream.empty();
 
+  // Car alarms: a notification that stays until a click, the banner in the app
+  @override
+  Stream<CarAlarmCall> get calls => const Stream.empty();
+
+  @override
+  Future<void> silenceCarAlarm(CarAlarmCall call) async {}
+
+  @override
+  Future<void> overLockScreen(bool on) async {}
+
+  @override
+  bool get fullScreenAlarms => false;
+
+  @override
+  Future<void> allowFullScreen() async {}
+
   Future<web.ServiceWorkerRegistration> _registration() async {
     await web.window.navigator.serviceWorker.register('push-sw.js'.toJS).toDart;
     return web.window.navigator.serviceWorker.ready.toDart;

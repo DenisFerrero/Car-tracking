@@ -21,6 +21,21 @@ class TrackEvents {
   static const tilt = 0x02;
   static const powerLost = 0x04;
   static const lowBattery = 0x08;
+
+  /// Start and end of an alarm of the car's own anti-theft, wired to the tracker
+  static const carAlarm = 0x10;
+  static const carAlarmEnd = 0x20;
+}
+
+/// Alarms of the car in the last 30 days (detail of the owner)
+class CarAlarmStats {
+  const CarAlarmStats({required this.last30Days, this.last});
+
+  factory CarAlarmStats.fromJson(Map<String, dynamic> json) =>
+      CarAlarmStats(last30Days: json['last30Days'] as int? ?? 0, last: _date(json['last']));
+
+  final int last30Days;
+  final DateTime? last;
 }
 
 class Position {
@@ -142,6 +157,10 @@ class Device {
     this.batteryAlert,
     this.archived = false,
     this.installations = const [],
+    this.carAlarmInput = false,
+    this.carAlarmSince,
+    this.carAlarmNotify,
+    this.carAlarms,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -172,6 +191,10 @@ class Device {
         installations: [
           for (final item in (json['installations'] as List? ?? const []).cast<Map<String, dynamic>>()) Installation.fromJson(item),
         ],
+        carAlarmInput: json['carAlarmInput'] == true,
+        carAlarmSince: _date(json['carAlarmSince']),
+        carAlarmNotify: json['carAlarmNotify'] as bool?,
+        carAlarms: json['carAlarms'] == null ? null : CarAlarmStats.fromJson(json['carAlarms'] as Map<String, dynamic>),
       );
 
   final int id;
@@ -208,6 +231,18 @@ class Device {
 
   /// Trackers installed in this vehicle, latest first (detail of the owner)
   final List<Installation> installations;
+
+  /// Tracker wired to the car's own anti-theft: alarm in progress since (owner and viewers),
+  /// notification of a viewer (the owner always gets it), alarms of the last 30 days (owner)
+  final bool carAlarmInput;
+  DateTime? carAlarmSince;
+  bool? carAlarmNotify;
+  final CarAlarmStats? carAlarms;
+
+  bool get carAlarmActive => carAlarmSince != null;
+
+  /// Realtime "car_alarm" event: start (since) or end (null) of an alarm
+  void applyCarAlarm(Map<String, dynamic> event) => carAlarmSince = _date(event['since']);
 
   bool get isOwner => role == 'owner';
   bool get isPaused => pausedUntil != null && pausedUntil!.isAfter(DateTime.now());
@@ -399,6 +434,8 @@ class AppNotification {
   DateTime? readAt;
 
   IconData get icon => switch (kind) {
+        'car_alarm' => Icons.campaign,
+        'car_alarm_end' => Icons.notifications_paused,
         'tilt' => Icons.car_crash,
         'power_lost' => Icons.power_off,
         'low_battery' => Icons.battery_alert,

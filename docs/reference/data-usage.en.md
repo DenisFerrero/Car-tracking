@@ -64,6 +64,7 @@ On top of these values:
 | Cell in the points with a fix (10 B, every 30 minutes of driving and when the country changes) | ~6 KB |
 | Reconnections with poor coverage, 10 a day | ~2 MB |
 | Alarms: ~8.7 KB each (connection, 7 points in 60 seconds, a confirmation per point). Worst case: a false alarm at the end of every pause (10 minutes) for the whole month, about 3,750 | up to ~33 MB |
+| Alarms of the car's own anti-theft (`ALARM_INPUT_SENSE`, optional): ~10-15 KB each (connection, a point every 10 seconds while it sounds and for 60 seconds after, the end point), up to ~40 KB if it sounds for 15 minutes. No byte more without alarms: start and end travel in the events byte, the HELLO grows by 1 byte | ~0.1 MB with 10 alarms |
 | Daily update check (`AUTO_UPDATE 1`) | ~4 KB |
 | A firmware update (image of ~1.15 MB with the headers) | ~1.3 MB |
 

@@ -31,12 +31,14 @@
 #define BOARD_I2C_SCL 22
 
 // --- Default pins of the application, configurations.h can override them ---
-// Free on this board: 0, 2, 5, 15, 18, 19, 23 (in/out), 34, 35, 36, 39 (input only).
+// Free on this board: 0, 2, 5, 15, 18, 19, 23 (in/out), 39 (input only).
 // Never use 4, 12, 13, 14, 25, 26, 27 (modem, LED) and 16, 17 (PSRAM).
 #define BOARD_PIN_IGNITION 32
 #define BOARD_PIN_ACCEL_INT 33
 #define BOARD_PIN_POWER_GOOD 34
 #define BOARD_PIN_VEHICLE_VOLTAGE 35
+// Input only, RTC (wakes up the deep sleep), no internal pull-down: the circuit has one
+#define BOARD_PIN_ALARM_INPUT 36
 #define BOARD_GNSS_RX_PIN 18
 #define BOARD_GNSS_TX_PIN 19
 #define BOARD_GNSS_POWER_PIN 23

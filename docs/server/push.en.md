@@ -62,17 +62,39 @@ backend and delete the old one in *Google Cloud → IAM → Service accounts*.
 
 ## Channels on Android
 
-The app creates three channels, adjustable in the Android settings (sound, vibration, *Do not
+The app creates four channels, adjustable in the Android settings (sound, vibration, *Do not
 disturb*):
 
 | Channel | Notifications | Priority |
 | :--- | :--- | :--- |
+| Car's own anti-theft | alarm of the car's anti-theft wired to the tracker | highest, wakes the phone, with its siren |
 | Anti-theft alarms | motion, tilt, power disconnected | highest, wakes the phone |
 | Alerts | battery, tracker unreachable, areas, stops, new login | high, wakes the phone |
 | Information | monthly summary, maintenance and the rest | normal |
 
 On the lock screen the text stays hidden until the phone is unlocked. Tapping a notification
 opens the related page of the app (map, history, account...).
+
+### Alarm of the car's own anti-theft
+
+- **Its own siren** (`res/raw/car_alarm.wav`, drawn by `app/tool/car_alarm_sound.py`): it lasts
+  2 minutes and plays as an alarm clock, so also with the phone on silent and with *Do not
+  disturb* letting the alarms through. The app offers no choice of sound; the Android settings
+  can change it anyway.
+- **Owner: like a call**. With the phone locked or the screen off the screen turns on with the
+  alarm screen over the lock: vehicle and time, *Follow live* (opens the live map and turns
+  live on for 30 minutes; the app asks its unlock) and *Silence*. The alarm screen doesn't show
+  the position, which stays behind the unlock. With the phone in use Android shows the
+  notification at the top instead; with the app open the alarm screen shows up right away.
+- **People it's shared with**: only the notification with the siren; they can turn it off from
+  the menu of the vehicle.
+- **End**: the notification of the end replaces the alarm and stops the siren on every phone;
+  the alarm screen also closes by itself after 2 minutes.
+- **Full screen**: from Android 14 the system can take the permission away; then the alarm
+  arrives only as a notification. *Settings of the vehicle → Car's own anti-theft → Full screen
+  alarm* leads to the setting.
+- In the **browser** the notification stays until it's tapped, without a siren of its own: the
+  browsers don't allow it.
 
 ## Limits
 

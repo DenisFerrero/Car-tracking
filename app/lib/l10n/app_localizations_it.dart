@@ -154,6 +154,12 @@ class AppLocalizationsIt extends AppLocalizations {
   String get eventLowBattery => 'Batteria scarica';
 
   @override
+  String get eventCarAlarm => 'Antifurto dell\'auto';
+
+  @override
+  String get eventCarAlarmEnd => 'Fine allarme dell\'auto';
+
+  @override
   String get kindMotion => 'Movimento ad auto parcheggiata';
 
   @override
@@ -164,6 +170,12 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get kindLowBattery => 'Batteria dell\'auto scarica';
+
+  @override
+  String get kindCarAlarm => 'Antifurto dell\'auto in allarme';
+
+  @override
+  String get kindCarAlarmEnd => 'Allarme dell\'auto terminato';
 
   @override
   String get kindOffline => 'Tracker non raggiungibile';
@@ -496,6 +508,68 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get pauseAntitheft => 'Pausa antifurto';
+
+  @override
+  String get pauseKeepsCarAlarm =>
+      'L\'antifurto dell\'auto resta attivo: i suoi allarmi arrivano comunque';
+
+  @override
+  String carAlarmBanner(String time) {
+    return 'Antifurto dell\'auto in allarme dalle $time';
+  }
+
+  @override
+  String get carAlarmFollow => 'Segui in tempo reale';
+
+  @override
+  String carAlarmSince(String time) {
+    return 'Dalle $time';
+  }
+
+  @override
+  String get carAlarmSilence => 'Silenzia';
+
+  @override
+  String get carAlarmSection => 'Antifurto dell\'auto';
+
+  @override
+  String get carAlarmWired =>
+      'Collegato al tracker: i suoi allarmi arrivano sempre, anche con l\'antifurto in pausa';
+
+  @override
+  String carAlarmLast(String date) {
+    return 'Ultimo allarme: $date';
+  }
+
+  @override
+  String carAlarmCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n allarmi',
+      one: '1 allarme',
+      zero: 'Nessun allarme',
+    );
+    return '$_temp0 negli ultimi 30 giorni';
+  }
+
+  @override
+  String get carAlarmOwnerAlways =>
+      'Antifurto dell\'auto: per il proprietario la notifica è sempre attiva';
+
+  @override
+  String get carAlarmNotify => 'Notifica dell\'antifurto dell\'auto';
+
+  @override
+  String get carAlarmNotifyHint =>
+      'Suona con la sua sirena quando scatta l\'antifurto dell\'auto';
+
+  @override
+  String get fullScreenAlarm => 'Allarme a tutto schermo';
+
+  @override
+  String get fullScreenAlarmHint =>
+      'Se il telefono lo blocca, l\'allarme arriva solo come notifica: tocca per permetterlo';
 
   @override
   String viewerNotice(String owner, String until) {
@@ -2640,6 +2714,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get mAlarms => 'Allarmi';
 
   @override
+  String get mCarAlarms => 'Allarmi dell\'antifurto dell\'auto';
+
+  @override
   String get mTraffic => 'Dati sulla SIM';
 
   @override
@@ -3310,6 +3387,9 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get pushChannelAlarm => 'Allarmi antifurto';
+
+  @override
+  String get pushChannelCarAlarm => 'Antifurto dell\'auto';
 
   @override
   String get pushChannelAlert => 'Avvisi';

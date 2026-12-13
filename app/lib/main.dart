@@ -46,6 +46,6 @@ Future<void> main() async {
       appLockProvider.overrideWithValue(lock),
       pushProvider.overrideWithValue(push),
     ],
-    child: CarTrackingApp(session: session, lock: lock, opened: push.device.opened),
+    child: CarTrackingApp(session: session, lock: lock, push: push.device),
   ));
 }

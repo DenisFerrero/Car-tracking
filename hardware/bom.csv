@@ -18,10 +18,16 @@ R5,1,Resistor,470 kOhm 0.25 W,Axial,PGOOD pull-up to 3V3,0.05
 U1,1,Step-down regulator module,Pololu D36V28F5 (5.3-50 V in / 5 V 3.2 A),Module,Charger supply,12.00
 U2,1,Li-ion charger with power path,Adafruit bq24074 (product 4755),Module,Set to 500 mA; NTC on THERM,9.00
 U3,1,Optocoupler,PC817,DIP-4,Ignition sense,0.30
+F3,1,Blade fuse + inline holder (optional car alarm input),1 A mini blade,ATM,On the alarm output wire,3.00
+D3,1,Rectifier diode (optional car alarm input),1N4007,DO-41,Reverse protection,0.10
+R7,1,Resistor (optional car alarm input),4.7 kOhm 1 W,Axial,Optocoupler LED,0.10
+R8,1,Resistor (optional car alarm input),10 kOhm 0.25 W,Axial,Pull-down (GPIO 36 has none),0.05
+C6,1,Ceramic capacitor (optional car alarm input),100 nF 50 V,Radial,Input filter,0.10
+U4,1,Optocoupler (optional car alarm input),PC817,DIP-4,Car alarm sense,0.30
 BT1,1,Li-ion cell protected,18650 protected (e.g. Samsung 35E / LG MJ1 / Panasonic NCR18650B),18650,Steel can cell; never in direct sun,9.00
 -,1,18650 holder with wires,,,,1.50
 TH1,1,NTC thermistor,10 kOhm B3950,Leaded,Glued to the cell; to THERM of U2,0.50
-J1,1,Pluggable terminal block,3 positions 5.08 mm,,+30 / +15 / GND,1.00
+J1,1,Pluggable terminal block,3 positions 5.08 mm (4 with the car alarm input),,+30 / +15 / GND (/ alarm output),1.00
 -,1,Perfboard,70x90 mm 2.54 mm pitch,,,2.00
 -,1,Female headers,1x19 2.54 mm,,To plug the T-Call or wire it,1.00
 -,1,ABS enclosure,about 120x80x40 mm,,,5.00

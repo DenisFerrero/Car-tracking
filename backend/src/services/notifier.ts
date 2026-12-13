@@ -11,6 +11,8 @@ import type { MonthTotals } from "./summary.ts";
 // browsers that asked for them (src/services/push.ts).
 //
 // - alarms and state of the tracker (KINDS): only the owner, per kind settings
+// - alarm of the car's own anti-theft (CAR_ALARM_KINDS): always the owner, the viewers unless
+//   they turned it off
 // - arrival areas: the user who created the area (owner or viewer)
 // - long stop, low battery of a phone: each user, by their own settings on the device
 // - summary of the month: each user who wants it, no device
@@ -22,13 +24,26 @@ import type { MonthTotals } from "./summary.ts";
 export const KINDS = ["motion", "tilt", "power_lost", "low_battery", "offline", "online", "battery_health", "maintenance", "firmware"] as const;
 export type Kind = typeof KINDS[number];
 
+export const CAR_ALARM_KINDS = ["car_alarm", "car_alarm_end"] as const;
+export type CarAlarmKind = typeof CAR_ALARM_KINDS[number];
+
 export function kindsOfEvents (events: number): Kind[] {
 	const kinds: Kind[] = [];
-	// Tilt and power loss are more specific than the motion that usually comes with them
-	if (events & EVENT.TILT) kinds.push("tilt");
+	// The car alarm says more than the motion and the tilt that come with it; tilt and power
+	// loss are more specific than the motion
+	const carAlarm = (events & EVENT.CAR_ALARM) !== 0;
+	if ((events & EVENT.TILT) && !carAlarm) kinds.push("tilt");
 	if (events & EVENT.POWER_LOST) kinds.push("power_lost");
-	if ((events & EVENT.MOTION) && kinds.length === 0) kinds.push("motion");
+	if ((events & EVENT.MOTION) && kinds.length === 0 && !carAlarm) kinds.push("motion");
 	if (events & EVENT.LOW_BATTERY) kinds.push("low_battery");
+	return kinds;
+}
+
+/** Start and end of an alarm of the car (both when they travel on the same point) */
+export function carAlarmKinds (events: number): CarAlarmKind[] {
+	const kinds: CarAlarmKind[] = [];
+	if (events & EVENT.CAR_ALARM) kinds.push("car_alarm");
+	if (events & EVENT.CAR_ALARM_END) kinds.push("car_alarm_end");
 	return kinds;
 }
 
@@ -73,6 +88,20 @@ export class Notifier {
 			WHERE du.device_id = ${deviceId} AND du.role = 'owner' AND (ns.kinds IS NULL OR ${kind} = ANY (ns.kinds))`;
 		for (const recipient of recipients) {
 			await this.#deliver(recipient.user_id, deviceId, kind, { device: deviceName(recipient), time: at.toISOString(), ...extra }, position);
+		}
+	}
+
+	/** Alarm of the car: the owner always (no settings can silence it), the viewers who keep it on */
+	async notifyCarAlarm (deviceId: number, kind: CarAlarmKind, at: Date, position: Position): Promise<void> {
+		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null }[]>`
+			SELECT du.user_id, d.name, d.imei FROM device_users du
+			JOIN users u ON u.id = du.user_id AND NOT u.disabled
+			JOIN devices d ON d.id = du.device_id
+			WHERE du.device_id = ${deviceId} AND (du.expires_at IS NULL OR du.expires_at > now())
+				AND (du.role = 'owner' OR du.car_alarm_notify)
+			ORDER BY du.role = 'owner' DESC, du.user_id`;
+		for (const recipient of recipients) {
+			await this.#deliver(recipient.user_id, deviceId, kind, { device: deviceName(recipient), time: at.toISOString() }, position);
 		}
 	}
 
