@@ -15,7 +15,7 @@ val keyProperties = Properties().apply {
 
 android {
     namespace = "com.cartracking.car_tracking"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
