@@ -100,9 +100,13 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
   (benzina, gasolio, GPL, ibrida, elettrica), unità del consumo (*l/100 km* o *km/l*; per le
   elettriche *kWh/100 km* o *km/kWh*) e gli **storici**: prezzo del carburante (o dell'energia
   in €/kWh), **consumo**, **usura** in €/km e **rimborso chilometrico**. Ogni valore vale dalla
-  sua data fino al successivo; ogni viaggio usa i valori del giorno in cui è partito. *Cerca il
-  costo chilometrico ACI* apre la ricerca per il modello (non esiste un'API pubblica delle
-  tabelle ACI).
+  sua data fino al successivo; ogni viaggio usa i valori del giorno in cui è partito. *Cerca nelle
+  tabelle ACI* (sotto usura e rimborso) cerca marca e modello nelle tabelle dei costi
+  chilometrici caricate sul server una volta l'anno ([Tabelle ACI](../server/aci.md)): toccando
+  il modello il valore entra nel nuovo valore da confermare, con la sua data; se il modello non
+  c'è, *Cerca sul web*. Le tabelle danno il costo totale per km, carburante compreso: è il
+  rimborso proposto, mentre l'usura è stimata come quel costo meno il carburante del veicolo
+  (consumo per prezzo di oggi).
 - **Rimborso chilometrico**: gli euro per km riconosciuti per i viaggi di lavoro (tabelle ACI
   o accordo con l'azienda). Il registro viaggi del mese aggiunge la colonna *Rimborso (€)* ai
   viaggi di lavoro e ai loro totali; il riepilogo del mese e le dashboard mostrano il totale.

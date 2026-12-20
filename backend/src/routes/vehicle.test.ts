@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { resetDailyJobs, runJobs } from "../server.ts";
+import { ACI_MAX_RESULTS, replaceAciYear } from "../services/aci.ts";
 import { updateDailyStats } from "../services/daily.ts";
 import { Harness, sleep, waitFor } from "../test/harness.ts";
 import type { Live, User } from "../test/harness.ts";
@@ -52,6 +53,40 @@ describe("statistics, trip log, car", { skip: !process.env.TEST_DATABASE_URL && 
 	after(async () => {
 		live?.close();
 		await h?.close();
+	});
+
+	test("ACI tables: a year replaced, search in the latest one", async () => {
+		const search = (query: string) => h.api("GET", `/api/aci-costs?${query}`, { token: bruno.token });
+		// The tables of 2026 come with the migrations
+		const seeded = (await search("q=fiat%20panda%201.2&fuelType=lpg")).body;
+		assert.equal(seeded.year, 2026);
+		assert.ok(seeded.items.length > 1 && seeded.items.every((item: { make: string; model: string }) => item.make === "FIAT" && /PANDA/.test(item.model)));
+		assert.deepEqual([seeded.items[0].fuelType, seeded.items[0].wear, seeded.items[0].cost > 0.2], ["lpg", null, true]);
+		await h.sql`DELETE FROM aci_costs`;
+		assert.deepEqual((await search("q=panda")).body, { year: null, items: [] });
+		const row = (model: string, fuelType: "petrol" | "diesel" | null) => ({ make: "FIAT", model, fuelType, wear: 0.2, cost: 0.5 });
+		assert.equal(await replaceAciYear(h.sql, 2025, [row("Panda 1.2 old", "petrol")]), 0);
+		const many = Array.from({ length: 1200 }, (_, n) => row(`Tipo ${n}`, null));
+		assert.equal(await replaceAciYear(h.sql, 2026, [row("Panda 1.2 Easy", "petrol"), row("Panda 1.3 Multijet", "diesel"), row("Panda_100%", null), ...many]), 0);
+		assert.equal(await replaceAciYear(h.sql, 2026, [row("Panda 1.2 Easy", "petrol"), row("Panda 1.3 Multijet", "diesel"), row("Panda_100%", null), ...many]), 1203);
+
+		const models = async (query: string) => {
+			const body = (await search(query)).body;
+			assert.equal(body.year, 2026);
+			return body.items.map((item: { model: string }) => item.model);
+		};
+		assert.deepEqual(await models("q=%20"), []);
+		assert.deepEqual(await models("q=fiat%20panda"), ["Panda 1.2 Easy", "Panda 1.3 Multijet", "Panda_100%"]);
+		assert.deepEqual(await models("q=panda&fuelType=diesel"), ["Panda 1.3 Multijet", "Panda 1.2 Easy", "Panda_100%"]);
+		assert.deepEqual(await models("q=a_1"), ["Panda_100%"]);
+		assert.deepEqual(await models("q=0%25"), ["Panda_100%"]);
+		assert.equal((await models("q=tipo")).length, ACI_MAX_RESULTS);
+		const [multijet] = (await search("q=multijet")).body.items;
+		assert.deepEqual({ ...multijet, id: 0 }, { id: 0, make: "FIAT", model: "Panda 1.3 Multijet", fuelType: "diesel", wear: 0.2, cost: 0.5 });
+		assert.equal((await search("q=panda&fuelType=kerosene")).status, 400);
+		assert.equal((await search(`q=${"x".repeat(61)}`)).status, 400);
+		assert.equal((await h.api("GET", "/api/aci-costs?q=panda")).status, 401);
+		await h.sql`DELETE FROM aci_costs`;
 	});
 
 	test("daily summaries, trend, health of the car battery", async () => {

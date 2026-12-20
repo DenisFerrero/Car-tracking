@@ -361,9 +361,68 @@ void main() {
       await tapAndSettle(tester, find.text(it.cancel));
       expect(backend.calls('/api/devices/1/rates', 'POST'), hasLength(3));
       await clearSnackbars(tester);
-      await show(find.byKey(const Key('searchAci')));
-      await tapAndSettle(tester, find.byKey(const Key('searchAci')));
+
+      // ACI tables: not loaded yet, then the models of the year (diesel first); the web as fallback
+      backend.on('GET', '/api/aci-costs', (_) => {'year': null, 'items': []});
+      await show(find.byKey(const Key('searchAci_wear')));
+      await tapAndSettle(tester, find.byKey(const Key('searchAci_wear')));
+      expect(backend.calls('/api/aci-costs').last.url.queryParameters, {'q': 'Fiat Panda 1.2', 'fuelType': 'diesel'});
+      expect(find.text(it.aciNoTable), findsOneWidget);
+      await tapAndSettle(tester, find.byKey(const Key('aciWeb')));
       expect(app.opened.single.queryParameters['q'], 'ACI costi chilometrici Fiat Panda 1.2');
+      backend.on('GET', '/api/aci-costs', (request) => switch (request.url.queryParameters['q']) {
+            '' => {'year': 2026, 'items': []},
+            'Panda' => {
+                'year': 2026,
+                'items': [
+                  {'id': 7, 'make': 'FIAT', 'model': 'Panda 1.3 Multijet', 'fuelType': 'diesel', 'wear': 0.182, 'cost': 0.451},
+                  {'id': 8, 'make': 'FIAT', 'model': 'Panda 1.2', 'fuelType': null, 'wear': null, 'cost': 0.4},
+                ],
+              },
+            'Panda 4x4' => Reply.error(500, 'internal'),
+            _ => {'year': 2026, 'items': []},
+          });
+      await tester.enterText(find.byKey(const Key('aciQuery')), '');
+      await tapAndSettle(tester, find.byKey(const Key('aciSearch')));
+      expect(find.text(it.aciTypeModel), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('aciQuery')), 'Panda Cross');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.text(it.aciNoResults), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('aciQuery')), 'Panda 4x4');
+      await tapAndSettle(tester, find.byKey(const Key('aciSearch')));
+      expect(find.text(it.errGeneric(500)), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('aciQuery')), 'Panda');
+      await tapAndSettle(tester, find.byKey(const Key('aciSearch')));
+      expect(find.text(it.aciYear('2026')), findsOneWidget);
+      // The wear of the table, or estimated: total cost less the fuel of today (16 l/100 km at 1.97 €/l)
+      expect(find.text(it.aciWearHint('${formatEuro(0.3152, digits: 3)}/km')), findsOneWidget);
+      expect(find.text([it.fuelDiesel, it.aciCost('${formatEuro(0.451, digits: 3)}/km'), it.costWear('${formatEuro(0.182, digits: 3)}/km')].join(' · ')),
+          findsOneWidget);
+      expect(find.text([it.aciCost('${formatEuro(0.4, digits: 3)}/km'), it.aciWearEstimated('${formatEuro(0.0848, digits: 3)}/km')].join(' · ')),
+          findsOneWidget);
+      await tapAndSettle(tester, find.byKey(const Key('aci_8')));
+      expect(find.text('0,085'), findsOneWidget);
+      await tapAndSettle(tester, find.text(it.cancel));
+      await tapAndSettle(tester, find.byKey(const Key('searchAci_wear')));
+      await tester.enterText(find.byKey(const Key('aciQuery')), 'Panda');
+      await tapAndSettle(tester, find.byKey(const Key('aciSearch')));
+      await tapAndSettle(tester, find.byKey(const Key('aci_7')));
+      expect(find.text('0,182'), findsOneWidget);
+      await tapAndSettle(tester, find.byKey(const Key('rateSave')));
+      expect(backend.lastBody('/api/devices/1/rates', 'POST'), {'kind': 'wear', 'validFrom': today, 'value': 0.182});
+      await clearSnackbars(tester);
+      // The total cost as mileage allowance; cancelled
+      await show(find.byKey(const Key('searchAci_reimbursement')));
+      await tapAndSettle(tester, find.byKey(const Key('searchAci_reimbursement')));
+      await tester.enterText(find.byKey(const Key('aciQuery')), 'Panda');
+      await tapAndSettle(tester, find.byKey(const Key('aciSearch')));
+      await tapAndSettle(tester, find.byKey(const Key('aci_8')));
+      expect(find.text('0,4'), findsOneWidget);
+      await tapAndSettle(tester, find.text(it.cancel));
+      await tapAndSettle(tester, find.byKey(const Key('searchAci_reimbursement')));
+      await tapAndSettle(tester, find.text(it.cancel));
+      expect(backend.calls('/api/devices/1/rates', 'POST'), hasLength(4));
 
       // Old price removed
       final old = find.byKey(const Key('delete_price_2026-09-15'));
@@ -386,6 +445,35 @@ void main() {
       expect(find.text(it.errOwnerOnly), findsOneWidget);
     });
 
+
+    testWidgets('ACI wear without consumption and price: only the total cost', (tester) async {
+      final backend = fullBackend()
+        ..on('GET', '/api/devices/1/vehicle', (_) => {
+              'model': 'Panda', 'fuelUnit': 'l_per_100km', 'fuelType': null, 'energyUnit': 'l', 'fuelPriceAuto': false, 'ratesFromRefuels': true,
+              'rates': {'price': [], 'consumption': [], 'wear': [], 'reimbursement': []},
+              'current': {'price': null, 'consumption': null, 'wear': null, 'reimbursement': null}, 'costPerKm': null, 'average': null,
+            })
+        ..on('GET', '/api/aci-costs', (_) => {
+              'year': 2026,
+              'items': [
+                {'id': 8, 'make': 'FIAT', 'model': 'Panda 1.2', 'fuelType': 'petrol', 'wear': null, 'cost': 0.4},
+              ],
+            });
+      final app = TestApp(backend);
+      await app.start(tester);
+      app.go(tester, '/devices/1/costs');
+      await settle(tester);
+      final search = find.byKey(const Key('searchAci_wear'));
+      await reveal(tester, search);
+      await tester.ensureVisible(search);
+      await tester.pumpAndSettle();
+      await tapAndSettle(tester, search);
+      expect(backend.calls('/api/aci-costs').last.url.queryParameters, {'q': 'Panda'});
+      expect(find.text(it.aciWearNeedsFuel), findsOneWidget);
+      expect(tester.widget<ListTile>(find.byKey(const Key('aci_8'))).enabled, isFalse);
+      await tapAndSettle(tester, find.byKey(const Key('aci_8')));
+      expect(find.byKey(const Key('rateValue')), findsNothing);
+    });
 
     testWidgets('costs that cannot be loaded', (tester) async {
       final backend = fullBackend()..on('GET', '/api/devices/2/vehicle', (_) => Reply.error(403, 'owner_only'));

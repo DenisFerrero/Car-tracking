@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Context } from "../context.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
 import { requireDevice, requireVehicle } from "../services/access.ts";
+import { searchAci } from "../services/aci.ts";
 import { AVERAGE_FUEL, FUEL_TYPES, FUEL_UNITS, RATE_KINDS, convertConsumption, energyUnit, rateOn, vehicleProfile } from "../services/costs.ts";
 import { syncRefuelRates } from "../services/refuels.ts";
 import type { RateKind, VehicleProfile } from "../services/costs.ts";
@@ -214,6 +215,12 @@ export function registerVehicleRoutes (app: FastifyInstance, ctx: Context): void
 			INSERT INTO vehicle_rates (device_id, kind, valid_from, value) VALUES (${id}, ${body.kind}, ${body.validFrom ?? await today(sql, tz)}, ${body.value})
 			ON CONFLICT (device_id, kind, valid_from) DO UPDATE SET value = excluded.value, source = 'manual'`;
 		return profileOf(id);
+	});
+
+	/** Models of the latest ACI table: wear and cost per km to propose to the owner */
+	app.get("/api/aci-costs", async (request) => {
+		const query = parse(z.strictObject({ q: z.string().trim().max(60).default(""), fuelType: z.enum(FUEL_TYPES).optional() }), request.query);
+		return searchAci(sql, query.q, query.fuelType ?? null);
 	});
 
 	app.delete("/api/devices/:id/rates/:kind/:day", async (request) => {

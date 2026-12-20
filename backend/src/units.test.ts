@@ -13,6 +13,7 @@ import { phoneTrack, splitTrips, toCsv, toGpx, toLogbook } from "./services/anal
 import { convertConsumption, rateOn, sumCosts, tripCost } from "./services/costs.ts";
 import type { Rate, VehicleProfile } from "./services/costs.ts";
 import { parseWeeklyPrices } from "./services/fuel.ts";
+import { AciError, parseAciCsv, parseAciFiles, parseAciTables } from "./services/aci.ts";
 import { restVoltage } from "./services/daily.ts";
 import { batteryHealth, deadlineState } from "./services/vehicle.ts";
 import { summarize } from "./routes/vehicle.ts";
@@ -485,5 +486,73 @@ describe("web compression script", () => {
 		} finally {
 			fs.rmSync(root, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("ACI tables", () => {
+	test("CSV of a year: header, fuels, decimal comma, errors by line", () => {
+		const rows = parseAciCsv("\uFEFFMarca;Modello;Carburante;Usura;Costo\r\nFIAT;Panda 1.2 69cv;Benzina;0,182;0,451\n\n" +
+			"\"ALFA ROMEO\" ; \"Junior \"\"Elettrica\"\"; 54 kWh\";electric;;0.6\nDACIA;Sandero;;0.15;\n");
+		assert.deepEqual(rows, [
+			{ make: "FIAT", model: "Panda 1.2 69cv", fuelType: "petrol", wear: 0.182, cost: 0.451 },
+			{ make: "ALFA ROMEO", model: "Junior \"Elettrica\"; 54 kWh", fuelType: "electric", wear: null, cost: 0.6 },
+			{ make: "DACIA", model: "Sandero", fuelType: null, wear: 0.15, cost: null }
+		]);
+		assert.throws(() => parseAciCsv("FIAT;Panda;benzina;0,1;0,4"), (error: Error) => error instanceof AciError && /^Line 1: header/.test(error.message));
+		assert.throws(() => parseAciCsv("make;model\n"), /No models/);
+		const bad = ["FIAT;Panda;benzina;0,1;0,4;x", ";Panda;benzina;0,1;", `FIAT;${"x".repeat(121)};;0,1;`, "FIAT;Panda;kerosene;0,1;",
+			"FIAT;Panda;constructor;0,1;", "FIAT;Panda;;11;", "FIAT;Panda;;caro;", "FIAT;Panda;gpl;;"];
+		assert.throws(() => parseAciCsv(["make", ...bad].join("\n")), (error: Error) => error.message === [
+			"Line 2: too many columns", "Line 3: make and model needed", "Line 4: make or model too long", "Line 5: unknown fuel \"kerosene\"",
+			"Line 6: unknown fuel \"constructor\"", "Line 7: wear and cost: €/km between 0 and 10", "Line 8: wear and cost: €/km between 0 and 10",
+			"Line 9: wear or cost needed"
+		].join("\n"));
+		assert.throws(() => parseAciCsv(["make", ...Array(25).fill(";")].join("\n")), (error: Error) => error.message.endsWith("... 5 more"));
+	});
+
+	test("tables of the Gazzetta Ufficiale as text: fuel from the title, make and model, cost per km", () => {
+		const page = (title: string, ...rows: string[]) => [
+			"23-12-2025                               Supplemento ordinario n. 40 alla GAZZETTA UFFICIALE                                     Serie generale - n. 297",
+			"                                                            FRINGE BENEFIT 2026",
+			`                                                    AUTOVEICOLI ${title}`,
+			"                                                                                        COSTO KM BENEFIT BENEFIT BENEFIT          BENEFIT",
+			"               ID Modello        Marca                        Modello",
+			"                                                                                        15.000 KM ANNUALE ANNUALE ANNUALE        ANNUALE",
+			...rows
+		].join("\n");
+		const petrol = page("A BENZINA IN PRODUZIONE",
+			"                 23383      ALFA ROMEO       GIULIA 2.0 TURBO Q4 VELOCE 280CV AWD         0,9011   3.379,13 4.054,95 6.758,25     8.109,90",
+			"                     MG                 MG3 1.5 116CV MOD 2025                      0,4217   1.581,38    1.897,65    3.162,75    3.795,30",
+			"                 30336      DR AUTOMOBILES DR 7 1.5 T 160CV                           0,6177   2.316,38   2.779,65   4.632,75   5.559,30",
+			"                 30559      MERCEDES           GT 63 4.0 4MATIC 585CV                      2,1484   8.056,50    9.667,80   16.113,00   19.335,60");
+		const gas = page("A BENZINA-GPL, BENZINA-METANO e METANO ESCLUSIVO FUORI PRODUZIONE",
+			"          29878      DR AUTOMOBILES     DR 4 2022 1.5 116CV BENZ+GPL                0,4450   1.668,75   2.002,50   3.337,50   4.005,00",
+			"          22182      DR AUTOMOBILES DR0 1.0 70CV BIFUEL                         0,2864   1.074,00   1.288,80   2.148,00   2.577,60",
+			"          21000      FIAT             PANDA 0.9 TWINAIR METANO                  0,3100   1.162,50   1.395,00   2.325,00   2.790,00",
+			"          21609      GREAT WALL MOTORS H6 2.0 143CV 4X2                         0,5292   1.984,50 2.381,40 3.969,00 4.762,80");
+		const electric = page("ELETTRICI IN PRODUZIONE", "             30333   ABARTH          500E ELETTRICA                             0,4426    663,90  1.659,75 1.991,70");
+		const others = ["A GASOLIO FUORI PRODUZIONE", "IBRIDO-BENZINA IN PRODUZIONE", "IBRIDI PLUG-IN FUORI PRODUZIONE"]
+			.map(title => page(title, "         24888      ALFA ROMEO   GIULIA 2.2 TD 136CV                                 0,5527   2.072,63 2.487,15 4.145,25 4.974,30"));
+		const row = (make: string, model: string, fuelType: string | null, cost: number) => ({ make, model, fuelType, wear: null, cost });
+		// Makes with one space before the model: the ones met elsewhere, otherwise the first word
+		assert.deepEqual(parseAciFiles([petrol, gas, electric, ...others]), [
+			row("ALFA ROMEO", "GIULIA 2.0 TURBO Q4 VELOCE 280CV AWD", "petrol", 0.9011),
+			row("MG", "MG3 1.5 116CV MOD 2025", "petrol", 0.4217),
+			row("DR AUTOMOBILES", "DR 7 1.5 T 160CV", "petrol", 0.6177),
+			row("MERCEDES", "GT 63 4.0 4MATIC 585CV", "petrol", 2.1484),
+			row("DR AUTOMOBILES", "DR 4 2022 1.5 116CV BENZ+GPL", "lpg", 0.445),
+			row("DR AUTOMOBILES", "DR0 1.0 70CV BIFUEL", "lpg", 0.2864),
+			row("FIAT", "PANDA 0.9 TWINAIR METANO", null, 0.31),
+			row("GREAT", "WALL MOTORS H6 2.0 143CV 4X2", null, 0.5292),
+			row("ABARTH", "500E ELETTRICA", "electric", 0.4426),
+			row("ALFA ROMEO", "GIULIA 2.2 TD 136CV", "diesel", 0.5527),
+			row("ALFA ROMEO", "GIULIA 2.2 TD 136CV", "hybrid", 0.5527),
+			row("ALFA ROMEO", "GIULIA 2.2 TD 136CV", "hybrid", 0.5527)
+		]);
+		assert.deepEqual(parseAciFiles(["marca;modello;carburante;usura;costo\nFIAT;Panda;;;0,4"]), [row("FIAT", "Panda", null, 0.4)]);
+		assert.throws(() => parseAciFiles(["make;model\nFIAT;Panda;;;0,4", petrol]), /A CSV goes alone/);
+		assert.throws(() => parseAciTables("nothing here"), /No models/);
+		assert.throws(() => parseAciTables(page("A IDROGENO IN PRODUZIONE")), /Unknown table "A IDROGENO IN PRODUZIONE"/);
+		assert.throws(() => parseAciTables(petrol.split("\n").slice(6).join("\n")), /Row before the title/);
 	});
 });

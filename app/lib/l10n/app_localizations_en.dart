@@ -2449,7 +2449,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get download => 'Download';
 
   @override
-  String get searchAci => 'Search the ACI cost per km';
+  String get searchAci => 'Search the ACI tables';
+
+  @override
+  String get aciQuery => 'Make and model';
+
+  @override
+  String aciYear(String year) {
+    return 'ACI tables $year: tap the model to use its value';
+  }
+
+  @override
+  String aciCost(String cost) {
+    return 'total cost $cost';
+  }
+
+  @override
+  String aciWearEstimated(String cost) {
+    return 'estimated wear $cost';
+  }
+
+  @override
+  String aciWearHint(String fuel) {
+    return 'The tables give the total cost at 15,000 km a year: the estimated wear is that cost less the fuel of the vehicle today ($fuel)';
+  }
+
+  @override
+  String get aciWearNeedsFuel =>
+      'The tables give the total cost, fuel included: enter consumption and price to estimate the wear';
+
+  @override
+  String get aciTypeModel => 'Type make and model and search';
+
+  @override
+  String get aciNoResults => 'No model found: try fewer words';
+
+  @override
+  String get aciNoTable =>
+      'The ACI tables aren\'t loaded on the server yet: look the value up on the web';
+
+  @override
+  String get aciSearchWeb => 'Search the web';
 
   @override
   String costPerKm(String cost) {

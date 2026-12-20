@@ -4109,8 +4109,68 @@ abstract class AppLocalizations {
   /// No description provided for @searchAci.
   ///
   /// In it, this message translates to:
-  /// **'Cerca il costo chilometrico ACI'**
+  /// **'Cerca nelle tabelle ACI'**
   String get searchAci;
+
+  /// No description provided for @aciQuery.
+  ///
+  /// In it, this message translates to:
+  /// **'Marca e modello'**
+  String get aciQuery;
+
+  /// No description provided for @aciYear.
+  ///
+  /// In it, this message translates to:
+  /// **'Tabelle ACI {year}: tocca il modello per usarne il valore'**
+  String aciYear(String year);
+
+  /// No description provided for @aciCost.
+  ///
+  /// In it, this message translates to:
+  /// **'costo totale {cost}'**
+  String aciCost(String cost);
+
+  /// No description provided for @aciWearEstimated.
+  ///
+  /// In it, this message translates to:
+  /// **'usura stimata {cost}'**
+  String aciWearEstimated(String cost);
+
+  /// No description provided for @aciWearHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Le tabelle danno il costo totale a 15.000 km l\'anno: l\'usura stimata è quel costo meno il carburante del veicolo di oggi ({fuel})'**
+  String aciWearHint(String fuel);
+
+  /// No description provided for @aciWearNeedsFuel.
+  ///
+  /// In it, this message translates to:
+  /// **'Le tabelle danno il costo totale, carburante compreso: inserisci consumo e prezzo per stimare l\'usura'**
+  String get aciWearNeedsFuel;
+
+  /// No description provided for @aciTypeModel.
+  ///
+  /// In it, this message translates to:
+  /// **'Scrivi marca e modello e cerca'**
+  String get aciTypeModel;
+
+  /// No description provided for @aciNoResults.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessun modello trovato: prova con meno parole'**
+  String get aciNoResults;
+
+  /// No description provided for @aciNoTable.
+  ///
+  /// In it, this message translates to:
+  /// **'Le tabelle ACI non sono ancora caricate sul server: cerca il valore sul web'**
+  String get aciNoTable;
+
+  /// No description provided for @aciSearchWeb.
+  ///
+  /// In it, this message translates to:
+  /// **'Cerca sul web'**
+  String get aciSearchWeb;
 
   /// No description provided for @costPerKm.
   ///

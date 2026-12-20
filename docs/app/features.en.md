@@ -94,8 +94,12 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
   diesel, LPG, hybrid, electric), unit of the consumption (*l/100 km* or *km/l*; for electric
   ones *kWh/100 km* or *km/kWh*) and the **histories**: fuel price (or energy price in €/kWh),
   **consumption**, **wear** in €/km and **mileage allowance**. Every value holds from its date
-  until the next one; every trip uses the values of the day it started. *Look up the ACI cost
-  per km* opens the search for the model (there's no public API of the ACI tables).
+  until the next one; every trip uses the values of the day it started. *Search the ACI
+  tables* (under wear and allowance) searches make and model in the cost-per-km tables loaded on
+  the server once a year ([ACI tables](../server/aci.md)): tapping the model puts its value in a
+  new value to confirm, with its date; when the model isn't there, *Search the web*. The tables
+  give the total cost per km, fuel included: that is the proposed allowance, while the wear is
+  estimated as that cost less the fuel of the vehicle (consumption times today's price).
 - **Mileage allowance**: the euro per km paid back for the business trips (ACI tables or the
   agreement with the company). The trip log of the month adds the *Allowance (€)* column to the
   business trips and their totals; the monthly summary and the dashboards show the total.

@@ -17,6 +17,7 @@
     "load": "node --env-file-if-exists=../.env scripts/load.ts",
     "check-upgrade": "node scripts/check-upgrade.ts",
     "firmware": "node --env-file-if-exists=../.env scripts/firmware.ts",
+    "aci": "node --env-file-if-exists=../.env scripts/aci.ts",
     "typecheck": "tsc",
     "test": "node --test --test-concurrency=1 \"src/**/*.test.ts\"",
     "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=98 --test-coverage-functions=90 --test-coverage-branches=90 --test-coverage-include=\"src/**/*.ts\" --test-coverage-include=scripts/compress-web.ts --test-coverage-exclude=\"src/**/*.test.ts\" --test-coverage-exclude=\"src/test/**\" --test-coverage-exclude=src/main.ts \"src/**/*.test.ts\""

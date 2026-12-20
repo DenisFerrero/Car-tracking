@@ -1687,7 +1687,45 @@
     }
   },
   "download": "Scarica",
-  "searchAci": "Cerca il costo chilometrico ACI",
+  "searchAci": "Cerca nelle tabelle ACI",
+  "aciQuery": "Marca e modello",
+  "aciYear": "Tabelle ACI {year}: tocca il modello per usarne il valore",
+  "@aciYear": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "aciCost": "costo totale {cost}",
+  "@aciCost": {
+    "placeholders": {
+      "cost": {
+        "type": "String"
+      }
+    }
+  },
+  "aciWearEstimated": "usura stimata {cost}",
+  "@aciWearEstimated": {
+    "placeholders": {
+      "cost": {
+        "type": "String"
+      }
+    }
+  },
+  "aciWearHint": "Le tabelle danno il costo totale a 15.000 km l'anno: l'usura stimata è quel costo meno il carburante del veicolo di oggi ({fuel})",
+  "@aciWearHint": {
+    "placeholders": {
+      "fuel": {
+        "type": "String"
+      }
+    }
+  },
+  "aciWearNeedsFuel": "Le tabelle danno il costo totale, carburante compreso: inserisci consumo e prezzo per stimare l'usura",
+  "aciTypeModel": "Scrivi marca e modello e cerca",
+  "aciNoResults": "Nessun modello trovato: prova con meno parole",
+  "aciNoTable": "Le tabelle ACI non sono ancora caricate sul server: cerca il valore sul web",
+  "aciSearchWeb": "Cerca sul web",
   "costPerKm": "Costo stimato: {cost}/km",
   "@costPerKm": {
     "placeholders": {

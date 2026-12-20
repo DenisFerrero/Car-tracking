@@ -2459,7 +2459,47 @@ class AppLocalizationsIt extends AppLocalizations {
   String get download => 'Scarica';
 
   @override
-  String get searchAci => 'Cerca il costo chilometrico ACI';
+  String get searchAci => 'Cerca nelle tabelle ACI';
+
+  @override
+  String get aciQuery => 'Marca e modello';
+
+  @override
+  String aciYear(String year) {
+    return 'Tabelle ACI $year: tocca il modello per usarne il valore';
+  }
+
+  @override
+  String aciCost(String cost) {
+    return 'costo totale $cost';
+  }
+
+  @override
+  String aciWearEstimated(String cost) {
+    return 'usura stimata $cost';
+  }
+
+  @override
+  String aciWearHint(String fuel) {
+    return 'Le tabelle danno il costo totale a 15.000 km l\'anno: l\'usura stimata è quel costo meno il carburante del veicolo di oggi ($fuel)';
+  }
+
+  @override
+  String get aciWearNeedsFuel =>
+      'Le tabelle danno il costo totale, carburante compreso: inserisci consumo e prezzo per stimare l\'usura';
+
+  @override
+  String get aciTypeModel => 'Scrivi marca e modello e cerca';
+
+  @override
+  String get aciNoResults => 'Nessun modello trovato: prova con meno parole';
+
+  @override
+  String get aciNoTable =>
+      'Le tabelle ACI non sono ancora caricate sul server: cerca il valore sul web';
+
+  @override
+  String get aciSearchWeb => 'Cerca sul web';
 
   @override
   String costPerKm(String cost) {

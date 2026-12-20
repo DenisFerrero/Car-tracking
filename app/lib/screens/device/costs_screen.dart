@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,8 +85,8 @@ const _rates = [
 
 /// Costs of the trips: price of the fuel, consumption (l/100 km or km/l) and wear per km,
 /// each with its history (each trip uses the values of its day). The price can follow the
-/// weekly national average (MASE); no public source of the wear (ACI tables): the owner
-/// looks it up and enters it.
+/// weekly national average (MASE); wear and mileage allowance can come from the ACI tables
+/// loaded on the server once a year: the owner picks the model and confirms the value.
 class CostsScreen extends ConsumerWidget {
   const CostsScreen({super.key, required this.deviceId});
 
@@ -176,6 +178,24 @@ class _CostsFormState extends ConsumerState<_CostsForm> {
           {'kind': rate.kind, 'validFrom': entry.validFrom, 'value': entry.value, if (rate.kind == 'consumption') 'unit': _unit}),
       context.l10n.costsSaved,
     );
+  }
+
+  /// Wear or total cost per km of a model of the ACI tables, proposed as a new value; the wear
+  /// is the cost less the fuel of today (consumption and price) when the table has none
+  Future<void> _searchAci(_Rate rate) async {
+    final current = _profile['current'] as Map<String, dynamic>;
+    final consumption = current['consumption'] as num?;
+    final price = current['price'] as num?;
+    final value = await showDialog<double>(
+      context: context,
+      builder: (_) => _AciDialog(
+        wear: rate.kind == 'wear',
+        fuelPerKm: consumption == null || price == null ? null : consumption / 100 * price,
+        query: _model.text.trim(),
+        fuelType: _fuelType,
+      ),
+    );
+    if (value != null && mounted) await _addRate(rate, value: value);
   }
 
   @override
@@ -278,18 +298,14 @@ class _CostsFormState extends ConsumerState<_CostsForm> {
         ]),
         Text(current[rate.kind] == null ? l.rateUnset : l.rateNow(rate.format(current[rate.kind] as num, _unit, _energy))),
         if (rate.kind == 'reimbursement') Text(l.reimbursementHint, style: theme.textTheme.bodySmall),
-        if (rate.kind == 'wear')
+        if (rate.kind == 'wear' || rate.kind == 'reimbursement')
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              key: const Key('searchAci'),
+              key: Key('searchAci_${rate.kind}'),
               icon: const Icon(Icons.search),
               label: Text(l.searchAci),
-              onPressed: () => openLink(
-                context,
-                ref,
-                Uri.https('www.google.com', '/search', {'q': 'ACI costi chilometrici ${_model.text.trim()}'.trim()}),
-              ),
+              onPressed: _busy ? null : () => _searchAci(rate),
             ),
           ),
         if (values[rate.kind]!.length > 1) _RateChart(rate: rate, values: values[rate.kind]!, unit: _unit, energy: _energy),
@@ -348,6 +364,129 @@ class _RateChart extends StatelessWidget {
         unit: ' ${rate.unit(unit, energy)}',
         series: [Series(rate.title(context.l10n, energy), rate.color, spots)],
       ),
+    );
+  }
+}
+
+/// Models of the latest ACI table (make and model, the fuel of the vehicle first): the wear or
+/// the total cost per km of the one picked; a web search when the model isn't there
+class _AciDialog extends ConsumerStatefulWidget {
+  const _AciDialog({required this.wear, required this.fuelPerKm, required this.query, required this.fuelType});
+
+  /// The wear, otherwise the total cost (mileage allowance)
+  final bool wear;
+
+  /// €/km of fuel of the vehicle today, to estimate the wear from the total cost
+  final double? fuelPerKm;
+  final String query;
+  final String? fuelType;
+
+  @override
+  ConsumerState<_AciDialog> createState() => _AciDialogState();
+}
+
+class _AciDialogState extends ConsumerState<_AciDialog> {
+  late final _query = TextEditingController(text: widget.query);
+  late Future<Map<String, dynamic>> _result = _search();
+
+  /// The error goes to the FutureBuilder, even when it arrives before the next frame
+  Future<Map<String, dynamic>> _search() {
+    final result = ref
+        .read(apiProvider)
+        .get('/api/aci-costs', {'q': _query.text.trim(), if (widget.fuelType != null) 'fuelType': widget.fuelType!})
+        .then((body) => body as Map<String, dynamic>);
+    return result..ignore();
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  Widget _results(AppLocalizations l, Map<String, dynamic> result) {
+    final items = (result['items'] as List).cast<Map<String, dynamic>>().where((item) => (widget.wear ? item['wear'] ?? item['cost'] : item['cost']) != null).toList();
+    if (result['year'] == null) return Text(l.aciNoTable);
+    if (_query.text.trim().isEmpty) return Text(l.aciTypeModel);
+    if (items.isEmpty) return Text(l.aciNoResults);
+    String perKm(num value) => '${formatEuro(value, digits: 3)}/km';
+    // Wear of the table, or estimated: total cost less the fuel (never below 0)
+    double? estimate(Map<String, dynamic> item) {
+      final cost = item['cost'] as num?;
+      if (item['wear'] != null || cost == null || widget.fuelPerKm == null) return (item['wear'] as num?)?.toDouble();
+      return double.parse(math.max(0, cost - widget.fuelPerKm!).toStringAsFixed(4));
+    }
+
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(l.aciYear('${result['year']}')),
+      if (widget.wear) Text(widget.fuelPerKm == null ? l.aciWearNeedsFuel : l.aciWearHint(perKm(widget.fuelPerKm!)), style: Theme.of(context).textTheme.bodySmall),
+      for (final item in items)
+        Builder(builder: (context) {
+          final value = widget.wear ? estimate(item) : (item['cost'] as num).toDouble();
+          return ListTile(
+            key: Key('aci_${item['id']}'),
+            dense: true,
+            enabled: value != null,
+            contentPadding: EdgeInsets.zero,
+            title: Text('${item['make']} ${item['model']}'),
+            subtitle: Text([
+              if (item['fuelType'] != null) fuelTypeLabel(l, item['fuelType'] as String),
+              if (item['cost'] != null) l.aciCost(perKm(item['cost'] as num)),
+              if (widget.wear && value != null) item['wear'] != null ? l.costWear(perKm(value)) : l.aciWearEstimated(perKm(value)),
+            ].join(' · ')),
+            onTap: value == null ? null : () => Navigator.pop(context, value),
+          );
+        }),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return AlertDialog(
+      title: Text(l.searchAci),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              key: const Key('aciQuery'),
+              controller: _query,
+              maxLength: 60,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                labelText: l.aciQuery,
+                suffixIcon: IconButton(
+                  key: const Key('aciSearch'),
+                  icon: const Icon(Icons.search),
+                  onPressed: () => setState(() { _result = _search(); }),
+                ),
+              ),
+              onSubmitted: (_) => setState(() { _result = _search(); }),
+            ),
+            FutureBuilder(
+              future: _result,
+              builder: (context, snapshot) => snapshot.hasError
+                  ? Text(errorText(l, snapshot.error!))
+                  : snapshot.hasData
+                      ? _results(l, snapshot.data!)
+                      : const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+            ),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('aciWeb'),
+          onPressed: () => openLink(
+            context,
+            ref,
+            Uri.https('www.google.com', '/search', {'q': 'ACI costi chilometrici ${_query.text.trim()}'.trim()}),
+          ),
+          child: Text(l.aciSearchWeb),
+        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+      ],
     );
   }
 }
