@@ -13,13 +13,13 @@ RUN flutter build web --release --no-web-resources-cdn --pwa-strategy=none --dar
 
 # --- Backend dependencies (native argon2 for linux)
 # Exact Node version, the same in both stages: Dependabot proposes the next one of the 24 LTS line
-FROM node:24.22.3-slim AS deps
+FROM node:24.23.0-slim AS deps
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 # --- Runtime: TypeScript runs directly (type stripping of Node 24), no build step
-FROM node:24.22.3-slim
+FROM node:24.23.0-slim
 ENV NODE_ENV=production WEB_ROOT=/app/web PORT=4000
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
