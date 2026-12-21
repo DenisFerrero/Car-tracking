@@ -42,7 +42,7 @@ OpenStreetMap, nessun token Google.
 | Cartella | Contenuto |
 | :--- | :--- |
 | `firmware/` | Firmware Arduino del tracker (ESP32 + modem SIMCom A76xx) |
-| `backend/` | Node.js 24 + TypeScript (Fastify): API, autenticazione, realtime, gateway dei tracker |
+| `backend/` | Node.js 26 + TypeScript (Fastify): API, autenticazione, realtime, gateway dei tracker |
 | `app/` | App Flutter Android e web |
 | `hardware/` | Distinta della scheda di alimentazione |
 | `docs/` | Questa documentazione (GitHub Pages) |

@@ -22,10 +22,10 @@ updates:
       dev-tools:
         dependency-type: development
         update-types: [minor, patch]
-    # The Node types follow the Node version that runs (24 LTS), not the latest one.
+    # The Node types follow the Node version that runs (26 LTS), not the latest one.
     ignore:
       - dependency-name: "@types/node"
-        versions: [">= 25"]
+        versions: [">= 27"]
     commit-message:
       prefix: "Backend"
 
@@ -56,9 +56,9 @@ updates:
       default-days: 14
     ignore:
       - dependency-name: "ghcr.io/cirruslabs/flutter"
-      # Node stays on the LTS line (24); the next LTS is adopted by hand, odd versions are never LTS.
+      # Node stays on the LTS line (26); the next LTS is adopted by hand, odd versions are never LTS.
       - dependency-name: "node"
-        versions: [">= 25"]
+        versions: [">= 27"]
     commit-message:
       prefix: "Images"
 

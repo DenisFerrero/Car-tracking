@@ -1,7 +1,7 @@
 # Development environment and tests
 
-The backend needs **Node.js 24** (`engines`, LTS). With another local version use the
-`node:24` container.
+The backend needs **Node.js 26** (`engines`, LTS). With another local version use the
+`node:26` container.
 
 ```bash
 # Database
@@ -96,7 +96,7 @@ the browser (`main.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_i
 
 Firmware ↔ backend cross test (the same C++ encoder as the firmware, built on the PC with g++
 and mbedtls, package `libmbedtls-dev`, decoded by the TypeScript code of the backend; on
-Windows in a container, e.g. `node:24-bookworm`):
+Windows in a container, e.g. `node:26-bookworm`):
 
 ```bash
 g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmware/chacha_poly.cpp \

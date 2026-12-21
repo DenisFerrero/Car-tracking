@@ -1,7 +1,7 @@
 # Ambiente di sviluppo e test
 
-Il backend richiede **Node.js 24** (`engines`, LTS). Se in locale hai un'altra versione
-usa il container `node:24`.
+Il backend richiede **Node.js 26** (`engines`, LTS). Se in locale hai un'altra versione
+usa il container `node:26`.
 
 ```bash
 # Database
@@ -91,7 +91,7 @@ router reale con backend, canale realtime, browser dell'accesso e tile della map
 che gira solo su dispositivo o browser (`main.dart`, `phone_service.dart`, `ws_connect_*`, `login_browser_io` / `_web`).
 Test incrociato firmware ↔ backend (stesso encoder C++ del firmware, compilato sul
 PC con g++ e mbedtls, pacchetto `libmbedtls-dev`, decodificato con il codice TypeScript del
-backend; su Windows in un container, es. `node:24-bookworm`):
+backend; su Windows in un container, es. `node:26-bookworm`):
 ```bash
 g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmware/chacha_poly.cpp \
   firmware/signature.cpp -lmbedcrypto

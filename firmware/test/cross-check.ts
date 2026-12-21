@@ -2,7 +2,7 @@
  * Cross test between the firmware encoder (firmware/protocol.cpp) and the backend
  * decoder (backend/src/protocol/protocol.ts).
  *
- * Usage (Node 24): node firmware/test/cross-check.ts <path of the compiled protocol_test>
+ * Usage (Node 26): node firmware/test/cross-check.ts <path of the compiled protocol_test>
  */
 import assert from "node:assert";
 import crypto from "node:crypto";

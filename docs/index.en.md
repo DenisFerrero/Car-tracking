@@ -42,7 +42,7 @@ OpenStreetMap maps, no Google token.
 | Folder | Content |
 | :--- | :--- |
 | `firmware/` | Arduino firmware of the tracker (ESP32 + SIMCom A76xx modem) |
-| `backend/` | Node.js 24 + TypeScript (Fastify): API, authentication, realtime, tracker gateway |
+| `backend/` | Node.js 26 + TypeScript (Fastify): API, authentication, realtime, tracker gateway |
 | `app/` | Flutter app, Android and web |
 | `hardware/` | Bill of materials of the power board |
 | `docs/` | This documentation (GitHub Pages) |

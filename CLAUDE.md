@@ -25,7 +25,7 @@ bilingual documentation site. Full documentation: `docs/` (published on GitHub P
 
 ## Backend (`backend/`)
 
-- Node.js 24, Fastify 5, TypeScript, postgres.js, TimescaleDB.
+- Node.js 26, Fastify 5, TypeScript, postgres.js, TimescaleDB.
 - **zod validation on every call** (body, query, params, WebSocket messages), strict schemas.
 - Migrations in `backend/migrations/NNN_name.sql`, applied at startup.
 - The backend runs as a **dedicated database account**, not a superuser (`databases.toml` of
