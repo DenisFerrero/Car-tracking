@@ -26,6 +26,7 @@ export async function releaseDevice (sql: Sql, id: number, kind: DeviceKind): Pr
 		// Car of the previous owner: statistics, trip log, deadlines, odometer, costs
 		await tx`DELETE FROM daily_stats WHERE device_id = ${id}`;
 		await tx`DELETE FROM trip_tags WHERE device_id = ${id}`;
+		await tx`DELETE FROM driver_presence WHERE device_id = ${id}`;
 		await tx`DELETE FROM maintenance WHERE device_id = ${id}`;
 		await tx`DELETE FROM maintenance_log WHERE device_id = ${id}`;
 		await tx`DELETE FROM vehicle_rates WHERE device_id = ${id}`;

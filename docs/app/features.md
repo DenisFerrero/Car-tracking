@@ -100,7 +100,7 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
 
 - **Registro viaggi**: ogni viaggio si segna come *lavoro* o *personale* con una nota;
   *Registro viaggi del mese* scarica un CSV (italiano con `;` e virgola decimale, per Excel)
-  con data, orari, partenza, arrivo, km, durata, tipo, note e costi, e i totali. Un viaggio a
+  con data, orari, partenza, arrivo, km, durata, tipo, note, conducente e costi, e i totali. Un viaggio a
   cavallo della mezzanotte conta per intero nel giorno in cui parte, anche nelle statistiche, nel
   riepilogo del mese e nel rimborso (fino a 24 ore dopo la mezzanotte).
 - **Costi dei viaggi** (tracker, veicoli e telefoni): modello e **carburante** del veicolo
@@ -136,11 +136,85 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
   *colonnina*); tra due cariche complete il consumo reale in kWh/100 km, dall'importo il prezzo
   al kWh. Le metriche delle dashboard in litri non contano le elettriche e quelle in kWh solo
   loro.
-- **Statistiche nel tempo**: per 12 mesi o 26 settimane km (lavoro e personali), ore di guida
-  e viaggi; per i tracker anche salute della batteria, MB sulla SIM e allarmi. Riepilogo
+- **Statistiche nel tempo**: per 12 mesi o 26 settimane km (lavoro e personali), ore di guida,
+  viaggi e punteggio di guida; per i tracker anche salute della batteria, MB sulla SIM e allarmi. Riepilogo
   giornaliero conservato 3 anni per tracker e veicoli, 400 giorni per i telefoni. I punti arrivati
   in ritardo (coda del tracker rimasto senza rete, server spento per giorni) ricalcolano i loro
   giorni al giro successivo del job orario, qualunque sia il ritardo.
+
+## Stile di guida e urti
+
+- **Stile di guida** (*Analisi*): ogni viaggio ha un **punteggio** da 0 a 100 e le sue
+  **manovre brusche** (frenate, accelerazioni e curve). Il punteggio perde 2 punti per ogni
+  manovra brusca ogni 100 km (un viaggio sotto i 10 km conta come 10 km: una frenata in città
+  non è un'abitudine) e fino a 50 punti per il tempo sopra i 130 km/h. Il periodo mostra il
+  punteggio medio (pesato sui km), le manovre e gli urti; *Andamento* il punteggio per mese o
+  settimana; le [dashboard](dashboards.md) *Stile di guida (punteggio)*, *Manovre brusche* e
+  *Urti*.
+- **Tracker**: le manovre le rileva l'accelerometro della
+  [scheda](../devices/carrier-board.md#6-sensori) mentre l'auto
+  viaggia: conta l'accelerazione nel piano della strada, le buche no. Il tracker registra il
+  punto dopo la manovra e quello prima, e il server capisce dalla velocità se era una frenata,
+  un'accelerazione o una curva. **Veicoli con il telefono**: dalla variazione di velocità tra
+  posizioni vicine, meno preciso.
+- **Urti**: un urto oltre circa 4 g (un incidente, un'auto che urta quella parcheggiata) manda
+  subito la notifica **Possibile incidente** con la posizione al proprietario e a chi vede l'auto
+  in condivisione, senza impostazioni per silenziarla; il tocco apre la mappa dal vivo. Da
+  parcheggiata conta quando l'antifurto è attivo: la sua pausa la ferma.
+
+## Chi guidava
+
+- Il telefono che riconosce un'auto dal suo
+  [Bluetooth o da Android Auto](phone-vehicles.md#riconoscere-lauto-dal-bluetooth) dice al
+  server chi è alla guida, anche in un'auto con il tracker o in quella di un amico condivisa con
+  te. I viaggi di quel periodo hanno il **conducente** (*riconosciuto dal telefono*).
+- Nell'*Analisi*, toccando l'etichetta di un viaggio, il proprietario sceglie il conducente tra
+  sé, chi vede l'auto e i propri amici; *Dal telefono di chi guida* torna al riconoscimento. La
+  scelta vale più del telefono.
+- La scheda **Conducenti** del periodo mostra per ognuno viaggi, km e punteggio di guida; il
+  registro viaggi del mese ha la colonna *Conducente* quando un conducente è noto.
+- Le permanenze in auto si conservano quanto le posizioni (`RETENTION_DAYS`) e sono
+  nell'esportazione dei dati di chi guidava.
+
+## Distributori e prezzi
+
+- Il backend scarica ogni mattina i **prezzi dei distributori** pubblicati dal Ministero delle
+  Imprese e del Made in Italy (MIMIT, *Osservaprezzi carburanti*, dati aperti): anagrafica e
+  prezzi comunicati dai gestori di benzina, gasolio e GPL, self e servito.
+- **Distributori vicini** (*Rifornimenti*, icona in alto): i distributori entro 2-20 km
+  dall'ultima posizione dell'auto con il prezzo del suo carburante, dal più economico o dal più
+  vicino; toccandone uno si apre l'app di mappe del telefono (sul web OpenStreetMap).
+  Un'ibrida mostra la benzina; per le elettriche non ci sono prezzi.
+- **Prezzo del rifornimento**: aggiungendo un rifornimento, se quel giorno l'auto si è fermata
+  a un distributore (entro 150 m) l'app lo propone con il suo prezzo self; *Usa il prezzo*
+  calcola l'importo dai litri e mette il distributore nella nota.
+- Si disattiva con `FUEL_STATIONS_URL` vuoto ([installazione](../server/install.md)).
+
+## Widget sulla schermata home
+
+Su Android, nelle *Impostazioni* di un dispositivo, **Mostra nel widget** sceglie l'auto del
+widget Car Tracking (una per telefono; il widget si aggiunge dalla schermata home). Mostra il
+nome, se è in movimento o ferma e da quando, la sosta in corso con la sua scadenza oppure l'ora
+dell'ultimo aggiornamento, e l'allarme dell'antifurto dell'auto in rosso. L'app lo aggiorna
+quando è aperta, a ogni posizione dell'auto, e quando torna in primo piano o va in secondo
+piano; con le [notifiche push](../server/push.md) attive anche **ad app chiusa**: quando l'auto
+si spegne o riparte, scatta un allarme o un urto, inizia o finisce la sosta il server manda
+al telefono un push silenzioso e il widget si ridisegna (in viaggio al massimo uno ogni 5
+minuti). Con gli [indirizzi](../server/install.md#indirizzi) attivi mostra anche dove si
+trova; toccandolo si apre la pagina dell'auto.
+
+## Indirizzi
+
+Con gli [indirizzi](../server/install.md#indirizzi) attivi sul server, al posto delle
+coordinate:
+
+- **Viaggi** (*Analisi*): da dove a dove, sopra i km di ogni viaggio; il registro viaggi del
+  mese ha le colonne *Da* e *A* con l'indirizzo (le coordinate dove non è noto).
+- **Posizione dal vivo**: l'indirizzo sotto lo stato, con un fix GNSS (non per la posizione
+  stimata dalla cella).
+- **Notifiche** di allarmi, urti, soste lunghe, velocità, orari e sosta proposta: l'indirizzo
+  sotto il testo, anche nella notifica push.
+- **Widget** sulla schermata home.
 
 ## Riepilogo del mese
 

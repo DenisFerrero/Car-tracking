@@ -38,7 +38,12 @@ class RefuelsScreen extends ConsumerWidget {
     Future<void> edit(Map<String, dynamic> state, [Map<String, dynamic>? refuel]) async {
       final result = await showDialog<Object>(
         context: context,
-        builder: (_) => _RefuelDialog(refuel: refuel, odometerKm: state['odometerKm'] as int?, energy: state['energyUnit'] as String? ?? 'l'),
+        builder: (_) => _RefuelDialog(
+          deviceId: deviceId,
+          refuel: refuel,
+          odometerKm: state['odometerKm'] as int?,
+          energy: state['energyUnit'] as String? ?? 'l',
+        ),
       );
       if (result == null || !context.mounted) return;
       final api = ref.read(apiProvider);
@@ -61,7 +66,15 @@ class RefuelsScreen extends ConsumerWidget {
 
     final electric = data.value?['energyUnit'] == 'kWh';
     return Scaffold(
-      appBar: AppBar(title: Text(electric ? l.charges : l.refuels)),
+      appBar: AppBar(title: Text(electric ? l.charges : l.refuels), actions: [
+        if (data.hasValue && !electric)
+          IconButton(
+            key: const Key('openStations'),
+            tooltip: l.fuelStations,
+            icon: const Icon(Icons.local_gas_station),
+            onPressed: () => context.push('/devices/$deviceId/stations'),
+          ),
+      ]),
       floatingActionButton: data.whenOrNull(
         data: (state) => FloatingActionButton.extended(
           key: const Key('addRefuel'),
@@ -154,19 +167,51 @@ class RefuelsScreen extends ConsumerWidget {
 const _delete = 'delete';
 
 /// New or changed refuel: day, litres, amount (price per litre shown), odometer, full tank;
-/// for a charge kWh and the place
-class _RefuelDialog extends StatefulWidget {
-  const _RefuelDialog({this.refuel, this.odometerKm, this.energy = 'l'});
+/// for a charge kWh and the place. The station where the car stopped that day proposes its price
+class _RefuelDialog extends ConsumerStatefulWidget {
+  const _RefuelDialog({required this.deviceId, this.refuel, this.odometerKm, this.energy = 'l'});
 
+  final int deviceId;
   final Map<String, dynamic>? refuel;
   final int? odometerKm;
   final String energy;
 
   @override
-  State<_RefuelDialog> createState() => _RefuelDialogState();
+  ConsumerState<_RefuelDialog> createState() => _RefuelDialogState();
 }
 
-class _RefuelDialogState extends State<_RefuelDialog> {
+class _RefuelDialogState extends ConsumerState<_RefuelDialog> {
+  /// The station of the day (self service price), when the car stopped at one
+  Map<String, dynamic>? _station;
+
+  @override
+  void initState() {
+    super.initState();
+    _findStation();
+  }
+
+  /// The last station visited on the day of the refuel; nothing when the server has none
+  Future<void> _findStation() async {
+    if (_electric) return;
+    final day = _day(_date);
+    try {
+      final body = await ref.read(apiProvider).get('/api/devices/${widget.deviceId}/stations/visited', {'day': day}) as Map<String, dynamic>;
+      final stations = (body['stations'] as List).cast<Map<String, dynamic>>().where((station) => station['self'] != null);
+      if (mounted && _day(_date) == day) setState(() => _station = stations.firstOrNull);
+    } on ApiException {
+      // Only a help: the refuel is entered anyway
+    }
+  }
+
+  /// The amount from the litres at the price of the station, its name in the note
+  void _useStation() {
+    final litres = _parse(_litres)!;
+    final price = (_station!['self'] as num).toDouble();
+    setState(() {
+      _cost.text = _text((litres * price * 100).round() / 100);
+      if (_note.text.trim().isEmpty) _note.text = '${_station!['brand']} ${_station!['name']}';
+    });
+  }
   late final _litres = TextEditingController(text: _text(widget.refuel?['litres'] as num?));
   late final _cost = TextEditingController(text: _text(widget.refuel?['cost'] as num?));
   late final _odometer = TextEditingController(
@@ -225,10 +270,30 @@ class _RefuelDialogState extends State<_RefuelDialog> {
               label: Text(l.priceDate),
               onPressed: () async {
                 final picked = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2000), lastDate: DateTime.now());
-                if (picked != null) setState(() => _date = picked);
+                if (picked == null) return;
+                setState(() {
+                  _date = picked;
+                  _station = null;
+                });
+                await _findStation();
               },
             ),
           ]),
+          if (_station != null)
+            Card(
+              key: const Key('refuelStation'),
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.local_gas_station),
+                title: Text(l.refuelStation('${_station!['brand']} ${_station!['name']}', formatEuro(_station!['self'] as num, digits: 3))),
+                trailing: TextButton(
+                  key: const Key('useStationPrice'),
+                  onPressed: litres == null || litres <= 0 ? null : _useStation,
+                  child: Text(l.refuelUseStationPrice),
+                ),
+              ),
+            ),
           TextField(
             key: const Key('refuelLitres'),
             controller: _litres,

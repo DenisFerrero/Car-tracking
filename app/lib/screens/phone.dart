@@ -74,12 +74,19 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
     if (mounted && _phone.sharing) showMessage(context, context.l10n.shareAsChanged(name));
   }
 
-  /// The person or one of the vehicles of the user: a vehicle gets the trips and the costs
+  /// The person or one of the vehicles of the user: a vehicle gets the trips and the costs.
+  /// The Bluetooth and Android Auto recognize any car the user sees: in a car with a tracker
+  /// or of a friend the phone only tells who drives
   Widget _shareAs(BuildContext context) {
     final l = context.l10n;
+    final devices = ref.watch(devicesProvider).value ?? const <Device>[];
     final vehicles = [
-      for (final device in ref.watch(devicesProvider).value ?? const <Device>[])
+      for (final device in devices)
         if (device.isVehicle && device.isOwner && !device.archived) device,
+    ];
+    final cars = [
+      for (final device in devices)
+        if ((device.isVehicle || device.isTracker) && !device.archived) device,
     ];
     final current = vehicles.any((vehicle) => vehicle.id == _phone.vehicleId) ? _phone.vehicleId : null;
     Widget option(Key key, IconData icon, Color? color, String title, String subtitle, int? id) => ListTile(
@@ -115,11 +122,11 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
             ),
           ),
         ),
-        if (vehicles.isNotEmpty) ...[
+        if (cars.isNotEmpty) ...[
           const Divider(height: 1),
-          _bluetooth(context, vehicles),
+          _bluetooth(context, cars),
           const Divider(height: 1),
-          _androidAuto(context, vehicles),
+          _androidAuto(context, cars),
           const Divider(height: 1),
           SwitchListTile(
             key: const Key('onlyInCar'),
@@ -171,6 +178,11 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
           ),
         ),
         Text(l.bluetoothHint, style: theme.textTheme.bodySmall),
+        if (vehicles.any((vehicle) => !vehicle.isVehicle || !vehicle.isOwner))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(l.bluetoothTrackerHint, key: const Key('bluetoothTrackerHint'), style: theme.textTheme.bodySmall),
+          ),
       ]),
     );
   }

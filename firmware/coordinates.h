@@ -7,6 +7,10 @@
 bool initSensors();
 // Clears the latched motion interrupt of the LIS3DH, required before sleeping
 void clearAccelInterrupt();
+// An impact above CRASH_THRESHOLD_MG since the last call (latched by the LIS3DH)
+bool impactDetected();
+// One sample of the acceleration in mg. False without the LIS3DH.
+bool readAcceleration(int16_t sample[3]);
 
 // Reads GNSS, signal strength, BMP390 and vehicle voltage. Returns false without a valid
 // fix (and its UTC time).

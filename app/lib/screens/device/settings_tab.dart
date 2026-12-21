@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api.dart';
+import '../../core/car_widget.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
@@ -455,6 +456,18 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         _header(context, l.parking),
         ParkingPromptSwitch(deviceId: device.id, vehicle: device.isVehicle),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(l.parkingHint, style: Theme.of(context).textTheme.bodySmall)),
+      ],
+      // The widget of the home screen of Android: one car per phone
+      if (ref.watch(carWidgetHostProvider) != null) ...[
+        _header(context, l.widgetSection),
+        SwitchListTile(
+          key: const Key('carWidget'),
+          secondary: const Icon(Icons.widgets),
+          title: Text(l.widgetShow),
+          subtitle: Text(l.widgetShowHint),
+          value: ref.watch(carWidgetDeviceProvider).value == device.id,
+          onChanged: (value) => chooseCarWidgetDevice(ref, value ? device.id : null),
+        ),
       ],
       _header(context, l.sharing),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(l.sharingHint, style: Theme.of(context).textTheme.bodySmall)),

@@ -9,6 +9,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../widgets/base_map.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/track_layers.dart';
@@ -100,7 +101,11 @@ class AnalysisTab extends ConsumerWidget {
     final totals = data['totals'] as Map<String, dynamic>;
     final days = (data['days'] as List).cast<Map<String, dynamic>>();
     final trips = (data['trips'] as List).cast<Map<String, dynamic>>();
+    final drivers = (data['drivers'] as List? ?? const []).cast<Map<String, dynamic>>();
     final cost = totals['cost'] as Map<String, dynamic>?;
+    final score = totals['score'] as int?;
+    final harsh = ['harshBrakes', 'harshAccels', 'harshTurns'].fold<int>(0, (sum, key) => sum + (totals[key] as int? ?? 0));
+    final crashes = totals['crashes'] as int? ?? 0;
     return [
       _KpiGrid(children: [
         _Kpi(icon: Icons.route, label: l.kpiDistance, value: '${formatDecimal(_num(totals['distanceKm'])!, 1)} km'),
@@ -112,7 +117,37 @@ class AnalysisTab extends ConsumerWidget {
           _Kpi(icon: Icons.euro, label: l.kpiCost, value: formatEuro(cost!['cost'] as num))
         else if (cost?['fuelL'] != null)
           _Kpi(icon: Icons.local_gas_station, label: l.kpiFuel, value: '${formatDecimal((cost!['fuelL'] as num).toDouble(), 1)} l'),
+        // Driving style of the trips: score, harsh manoeuvres, crashes
+        if (score != null) ...[
+          _Kpi(icon: Icons.emoji_events, label: l.kpiDrivingScore, value: l.drivingScoreValue(score)),
+          _Kpi(icon: Icons.warning_amber, label: l.kpiHarsh, value: '$harsh'),
+        ],
+        if (crashes > 0) _Kpi(icon: Icons.minor_crash, label: l.kpiCrashes, value: '$crashes'),
       ]),
+      if (score != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Text(l.drivingStyleHint, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      // Who drove in the period, when a driver is known
+      if (drivers.any((driver) => driver['id'] != null))
+        Card(
+          key: const Key('drivers'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ListTile(leading: const Icon(Icons.people), title: Text(l.drivers)),
+            for (final driver in drivers)
+              ListTile(
+                dense: true,
+                leading: Icon(driver['id'] == null ? Icons.person_outline : Icons.person),
+                title: Text(driver['name'] as String? ?? l.driverUnknown),
+                subtitle: Text(l.driverTotals(
+                  driver['trips'] as int,
+                  formatDecimal(_num(driver['distanceKm'])!, 1),
+                  driver['score'] == null ? '-' : l.drivingScoreValue(driver['score'] as int),
+                )),
+              ),
+          ]),
+        ),
       if (days.length > 1)
         ChartCard(
           title: l.kmPerDay,
@@ -156,6 +191,9 @@ class AnalysisTab extends ConsumerWidget {
                   title: Text('${formatDayTime(DateTime.parse(trip['start'] as String).toLocal())} → '
                       '${formatTime(DateTime.parse(trip['end'] as String).toLocal())}'),
                   subtitle: Text([
+                    // Where from and where to, when the server knows the addresses
+                    if (trip['startAddress'] != null || trip['endAddress'] != null)
+                      '${trip['startAddress'] ?? '…'} → ${trip['endAddress'] ?? '…'}',
                     l.tripDetail(
                       formatDecimal(_num(trip['distanceKm'])!, 1),
                       formatDuration(l, trip['durationMin'] as int),
@@ -163,6 +201,8 @@ class AnalysisTab extends ConsumerWidget {
                       '${trip['maxSpeed']}',
                     ),
                     if (trip['cost'] != null) costText(l, trip['cost'] as Map<String, dynamic>),
+                    if (trip['score'] != null) _style(l, trip),
+                    if (trip['driver'] != null) _driver(l, trip['driver'] as Map<String, dynamic>),
                     if ((trip['note'] as String? ?? '').isNotEmpty) trip['note'] as String,
                   ].join('\n')),
                 ),
@@ -172,18 +212,50 @@ class AnalysisTab extends ConsumerWidget {
     ];
   }
 
-  /// Trip log: business or personal, with a note
+  /// Score of a trip, its harsh manoeuvres and a crash
+  static String _style(AppLocalizations l, Map<String, dynamic> trip) {
+    final counts = [for (final key in ['harshBrakes', 'harshAccels', 'harshTurns']) trip[key] as int? ?? 0];
+    return [
+      l.tripStyle(trip['score'] as int),
+      if (counts.any((count) => count > 0)) l.harshDetail('${counts[0]}', '${counts[1]}', '${counts[2]}'),
+      if ((trip['crashes'] as int? ?? 0) > 0) l.tripCrash,
+    ].join(' · ');
+  }
+
+  static String _driver(AppLocalizations l, Map<String, dynamic> driver) =>
+      driver['source'] == 'phone' ? l.tripDriverPhone(driver['name'] as String) : l.tripDriver(driver['name'] as String);
+
+  /// Trip log: business or personal, with a note and the driver (the people who can drive it)
   Future<void> _tag(BuildContext context, WidgetRef ref, Map<String, dynamic> trip) async {
-    final result = await showDialog<({String? purpose, String note})>(
+    final api = ref.read(apiProvider);
+    final List<({int id, String name})> drivers;
+    try {
+      final body = await api.get('/api/devices/${device.id}/drivers') as Map<String, dynamic>;
+      drivers = [
+        for (final user in (body['drivers'] as List).cast<Map<String, dynamic>>()) (id: user['id'] as int, name: user['name'] as String),
+      ];
+    } on ApiException catch (error) {
+      if (context.mounted) showError(context, error);
+      return;
+    }
+    if (!context.mounted) return;
+    final driver = trip['driver'] as Map<String, dynamic>?;
+    final result = await showDialog<({String? purpose, String note, int? driverId})>(
       context: context,
-      builder: (_) => _TagDialog(purpose: trip['purpose'] as String?, note: trip['note'] as String? ?? ''),
+      builder: (_) => _TagDialog(
+        purpose: trip['purpose'] as String?,
+        note: trip['note'] as String? ?? '',
+        drivers: drivers,
+        driverId: driver?['source'] == 'manual' ? driver!['id'] as int : null,
+      ),
     );
     if (result == null) return;
     try {
-      await ref.read(apiProvider).put('/api/devices/${device.id}/trips/tag', {
+      await api.put('/api/devices/${device.id}/trips/tag', {
         'start': trip['start'],
         'purpose': result.purpose,
         'note': result.note,
+        'driverId': result.driverId,
       });
       ref.invalidate(analysisProvider(('trips', period)));
     } on ApiException catch (error) {
@@ -514,10 +586,14 @@ class _ExportBarState extends ConsumerState<_ExportBar> {
 }
 
 class _TagDialog extends StatefulWidget {
-  const _TagDialog({required this.purpose, required this.note});
+  const _TagDialog({required this.purpose, required this.note, this.drivers = const [], this.driverId});
 
   final String? purpose;
   final String note;
+
+  /// Who can be chosen; the driver chosen (null: from the phones)
+  final List<({int id, String name})> drivers;
+  final int? driverId;
 
   @override
   State<_TagDialog> createState() => _TagDialogState();
@@ -526,6 +602,7 @@ class _TagDialog extends StatefulWidget {
 class _TagDialogState extends State<_TagDialog> {
   late String? _purpose = widget.purpose;
   late final _note = TextEditingController(text: widget.note);
+  late int? _driver = widget.driverId;
 
   @override
   void dispose() {
@@ -555,12 +632,23 @@ class _TagDialogState extends State<_TagDialog> {
           maxLength: 200,
           decoration: InputDecoration(labelText: l.tripNote),
         ),
+        DropdownButtonFormField<int?>(
+          key: const Key('tripDriver'),
+          initialValue: widget.drivers.any((driver) => driver.id == _driver) ? _driver : null,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: l.tripDriverLabel),
+          items: [
+            DropdownMenuItem(value: null, child: Text(l.tripDriverAuto)),
+            for (final driver in widget.drivers) DropdownMenuItem(value: driver.id, child: Text(driver.name)),
+          ],
+          onChanged: (value) => setState(() => _driver = value),
+        ),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
         FilledButton(
           key: const Key('tagSave'),
-          onPressed: () => Navigator.pop(context, (purpose: _purpose, note: _note.text.trim())),
+          onPressed: () => Navigator.pop(context, (purpose: _purpose, note: _note.text.trim(), driverId: _driver)),
           child: Text(l.save),
         ),
       ],

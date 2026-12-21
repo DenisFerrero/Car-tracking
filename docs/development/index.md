@@ -60,8 +60,10 @@ Senza hardware, il simulatore usa lo stesso protocollo binario del firmware:
 ```bash
 cd backend && npm run simulate -- 356938035643809 ws://localhost:4000/tracker 30
 ```
-Registra il dispositivo (HELLO → ACK), invia un breve percorso a lotti e resta
-collegato per ricevere i comandi, stampando i byte trasmessi. Per vederlo nell'app,
+Registra il dispositivo (HELLO → ACK), invia un breve percorso a lotti, con una frenata e una
+curva brusche come le segna l'accelerometro, e resta collegato per ricevere i comandi,
+stampando i byte trasmessi. Con `--crash` in fondo, dopo il percorso arriva un urto da
+parcheggiata (notifica *Possibile incidente*). Per vederlo nell'app,
 aggiungilo con il codice stampato da `npm run provision -- 356938035643809`.
 
 ## Test
@@ -97,7 +99,7 @@ g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmw
   firmware/signature.cpp -lmbedcrypto
 node firmware/test/cross-check.ts ./protocol_test
 # Campionamento adattivo, parser NMEA e AT+CPSI, firma delle immagini (vettore fatto con openssl)
-g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp firmware/cell.cpp \
+g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/driving_events.cpp firmware/nmea.cpp firmware/cell.cpp \
   firmware/signature.cpp -lmbedcrypto && ./units_test
 ```
 Compilazione del firmware con tutte le opzioni attive o con la libreria LilyGO, senza
@@ -126,7 +128,8 @@ per argomento in `e2e/tests/`:
 - **tracker** (`tracker.spec.ts`): un tracker simulato con il protocollo binario del firmware
   (`e2e/tests/tracker.ts`, cifrato con la chiave del suo IMEI) aggiunto con IMEI e codice di
   abbinamento, seguito in tempo reale; poi gli avvisi di un viaggio: velocità, orari, arrivo
-  in un'area, sosta proposta allo spegnimento, antifurto dell'auto;
+  in un'area, sosta proposta allo spegnimento, antifurto dell'auto; lo stile di guida di un
+  viaggio (manovre brusche) e un urto;
 - **condivisione** (`sharing.spec.ts`): due persone in due browser diventano amiche con il
   codice personale, il dispositivo condiviso in sola visione si vede in tempo reale, le API
   rifiutano il resto, la revoca lo toglie dalla pagina aperta;

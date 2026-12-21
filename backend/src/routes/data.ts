@@ -4,12 +4,14 @@ import type { Context } from "../context.ts";
 import { badRequest, parse } from "../http/errors.ts";
 import { requireDevice, viewerPosition } from "../services/access.ts";
 import type { PositionRow } from "../services/access.ts";
-import { CONNECTION_COST, CsvWriter, FRAME_OVERHEAD, GpxWriter, bucketFor, toLogbook, tripsOfKind } from "../services/analytics.ts";
+import { CONNECTION_COST, CsvWriter, FRAME_OVERHEAD, GpxWriter, averageScore, bucketFor, toLogbook, tripsOfKind } from "../services/analytics.ts";
 import { hasCosts, sumCosts, tripCost, vehicleProfile } from "../services/costs.ts";
 import { refreshDay } from "../services/daily.ts";
+import { driverChoices, driverTotals, tripDrivers } from "../services/drivers.ts";
 import { limiter } from "../db.ts";
 import { positionPages, textStream } from "../services/export.ts";
-import type { ExportPoint, TrackPoint } from "../services/analytics.ts";
+import type { ExportPoint, TrackPoint, Trip } from "../services/analytics.ts";
+import { DEFAULT_LOCALE, isLocale } from "../i18n.ts";
 import { deviceName } from "../services/notifier.ts";
 
 // History and analysis of a device, for its owner. Periods up to 93 days; the
@@ -21,6 +23,11 @@ import { deviceName } from "../services/notifier.ts";
 const MAX_PERIOD_DAYS = 93;
 const HISTORY_LIMIT = 50000;
 const VIEWER_HISTORY_MS = 24 * 3600e3;
+// Addresses of the trips: the last ones (the list of the app), waited at most a moment; the
+// trip log of a month waits longer (a download)
+const TRIPS_WITH_ADDRESS = 100;
+const TRIPS_ADDRESS_BUDGET_MS = 2500;
+const LOGBOOK_ADDRESS_BUDGET_MS = 10000;
 
 const idParams = z.strictObject({ id: z.coerce.number().int().positive().max(2 ** 31 - 1) });
 const date = z.iso.datetime({ offset: true }).transform(value => new Date(value));
@@ -52,6 +59,13 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 	};
 
 	const tripsOf = tripsOfKind;
+
+	/** Addresses of the start and the end of some trips, by their start (null: not known) */
+	const tripAddresses = async (trips: Trip[], locale: string | null, budgetMs: number) => {
+		const labels = await ctx.places.addresses(trips.flatMap(trip => [{ lat: trip.startLat, lon: trip.startLon }, { lat: trip.endLat, lon: trip.endLon }]),
+			isLocale(locale) ? locale : DEFAULT_LOCALE, budgetMs);
+		return new Map(trips.map((trip, i) => [trip.start.getTime(), [labels[2 * i] ?? null, labels[2 * i + 1] ?? null] as const]));
+	};
 
 	app.get("/api/devices/:id/positions", async (request) => {
 		const { id, from, to } = range(request);
@@ -116,20 +130,25 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 	app.get("/api/devices/:id/trips", async (request) => {
 		const { id, from, to, kind } = await load(request);
 		const points = await sql<TrackPoint[]>`
-			SELECT time, lat, lon, speed, status, stale FROM positions
+			SELECT time, lat, lon, speed, status, stale, events FROM positions
 			WHERE device_id = ${id} AND time BETWEEN ${from} AND ${to} ORDER BY time`;
 		const tags = await sql<{ start: Date; purpose: string | null; note: string }[]>`
 			SELECT start, purpose, note FROM trip_tags WHERE device_id = ${id} AND start BETWEEN ${from} AND ${to}`;
 		const byStart = new Map(tags.map(tag => [tag.start.getTime(), tag]));
-		// Trip log: purpose and note of each trip; cost when the owner entered consumption or
-		// wear, with the values valid on the day of the trip
+		// Trip log: purpose, note and driver of each trip; cost when the owner entered consumption
+		// or wear, with the values valid on the day of the trip
 		const profile = await vehicleProfile(sql, id);
 		const costs = hasCosts(profile) ? profile : null;
 		const localDay = (time: Date) => time.toLocaleDateString("sv-SE", { timeZone: ctx.config.TIMEZONE });
-		const trips = tripsOf(kind, points).map(trip => {
+		const split = tripsOf(kind, points);
+		const drivers = await tripDrivers(sql, id, split);
+		const places = await tripAddresses(split.slice(-TRIPS_WITH_ADDRESS), request.auth!.user.locale, TRIPS_ADDRESS_BUDGET_MS);
+		const trips = split.map((trip, i) => {
 			const tag = byStart.get(trip.start.getTime());
+			const [startAddress, endAddress] = places.get(trip.start.getTime()) ?? [null, null];
 			return {
-				...trip, purpose: tag?.purpose ?? null, note: tag?.note ?? "", cost: costs && tripCost(trip.distanceKm, costs, localDay(trip.start))
+				...trip, purpose: tag?.purpose ?? null, note: tag?.note ?? "", driver: drivers[i] ?? null, startAddress, endAddress,
+				cost: costs && tripCost(trip.distanceKm, costs, localDay(trip.start))
 			};
 		});
 
@@ -152,9 +171,22 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 				drivingMin: trips.reduce((sum, trip) => sum + trip.durationMin, 0),
 				maxSpeed: trips.reduce((max, trip) => Math.max(max, trip.maxSpeed), 0),
 				trips: trips.length,
-				cost: costs && sumCosts(trips.map(trip => trip.cost!))
-			}
+				cost: costs && sumCosts(trips.map(trip => trip.cost!)),
+				score: averageScore(trips),
+				harshBrakes: trips.reduce((sum, trip) => sum + trip.harshBrakes, 0),
+				harshAccels: trips.reduce((sum, trip) => sum + trip.harshAccels, 0),
+				harshTurns: trips.reduce((sum, trip) => sum + trip.harshTurns, 0),
+				crashes: trips.reduce((sum, trip) => sum + trip.crashes, 0)
+			},
+			drivers: driverTotals(trips)
 		};
+	});
+
+	/** Who can be chosen as the driver of a trip */
+	app.get("/api/devices/:id/drivers", async (request) => {
+		const { id } = parse(idParams, request.params);
+		await requireDevice(sql, request.auth!.user, id, "owner");
+		return { drivers: await driverChoices(sql, id) };
 	});
 
 	/** File of the period: GPX with a segment per trip, or CSV with every point */
@@ -226,15 +258,23 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 		const body = parse(z.strictObject({
 			start: z.iso.datetime({ offset: true }).transform(value => new Date(value)),
 			purpose: z.enum(["business", "personal"]).nullable(),
-			note: z.string().trim().max(200).default("")
+			note: z.string().trim().max(200).default(""),
+			// The driver of the trip (null: the phones decide); absent: unchanged
+			driverId: z.number().int().positive().max(2 ** 31 - 1).nullable().optional()
 		}), request.body);
 		const access = await requireDevice(sql, request.auth!.user, id, "owner");
-		if (body.purpose === null && body.note === "") {
+		if (body.driverId != null && !(await driverChoices(sql, id)).some(user => user.id === body.driverId)) {
+			throw badRequest("Not a possible driver of this device", "invalid_driver");
+		}
+		const [current] = await sql<{ driver_id: number | null }[]>`
+			SELECT driver_id FROM trip_tags WHERE device_id = ${id} AND start = ${body.start}`;
+		const driverId = body.driverId === undefined ? current?.driver_id ?? null : body.driverId;
+		if (body.purpose === null && body.note === "" && driverId === null) {
 			await sql`DELETE FROM trip_tags WHERE device_id = ${id} AND start = ${body.start}`;
 		} else {
 			await sql`
-				INSERT INTO trip_tags (device_id, start, purpose, note) VALUES (${id}, ${body.start}, ${body.purpose}, ${body.note})
-				ON CONFLICT (device_id, start) DO UPDATE SET purpose = excluded.purpose, note = excluded.note`;
+				INSERT INTO trip_tags (device_id, start, purpose, note, driver_id) VALUES (${id}, ${body.start}, ${body.purpose}, ${body.note}, ${driverId})
+				ON CONFLICT (device_id, start) DO UPDATE SET purpose = excluded.purpose, note = excluded.note, driver_id = excluded.driver_id`;
 		}
 		// Business / personal km of that day in the statistics
 		const day = body.start.toLocaleDateString("sv-SE", { timeZone: ctx.config.TIMEZONE });
@@ -256,7 +296,11 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 		const tags = await sql<{ start: Date; purpose: "business" | "personal" | null; note: string }[]>`
 			SELECT start, purpose, note FROM trip_tags WHERE device_id = ${id} AND start >= ${bounds!.start} AND start < ${bounds!.end}`;
 		const [device] = await sql<{ name: string; imei: string | null }[]>`SELECT name, imei FROM devices WHERE id = ${id}`;
-		const csv = toLogbook(tripsOf(access.kind, points), tags, request.auth!.user.locale, ctx.config.TIMEZONE, await vehicleProfile(sql, id));
+		const trips = tripsOf(access.kind, points);
+		const drivers = await tripDrivers(sql, id, trips);
+		const names = new Map(trips.flatMap((trip, i) => drivers[i] ? [[trip.start.getTime(), drivers[i].name] as const] : []));
+		const addresses = ctx.places.enabled ? await tripAddresses(trips, request.auth!.user.locale, LOGBOOK_ADDRESS_BUDGET_MS) : new Map();
+		const csv = toLogbook(trips, tags, request.auth!.user.locale, ctx.config.TIMEZONE, await vehicleProfile(sql, id), names, addresses);
 		const name = deviceName(device!).replace(/[^\w.-]+/g, "_");
 		reply.header("content-type", "text/csv; charset=utf-8");
 		reply.header("content-disposition", `attachment; filename="${name}-${month}.csv"`);

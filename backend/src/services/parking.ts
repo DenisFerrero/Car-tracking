@@ -84,10 +84,13 @@ async function propose (ctx: Context, deviceId: number, off: { time: Date; lat: 
 /** Job of every minute: parkings ended by leaving, reminders, ends, old parkings removed */
 export async function runParkings (ctx: Context): Promise<void> {
 	const { sql } = ctx;
-	await sql`
+	const left = await sql<{ device_id: number }[]>`
 		UPDATE parkings p SET ended_at = now() WHERE ended_at IS NULL AND EXISTS (
 			SELECT 1 FROM positions x WHERE x.device_id = p.device_id AND x.time > p.started_at + ${LEAVING_AFTER}::interval
-				AND x.status = ${STATUS.MOVING} AND x.speed >= ${LEAVING_SPEED})`;
+				AND x.status = ${STATUS.MOVING} AND x.speed >= ${LEAVING_SPEED})
+		RETURNING device_id`;
+	// The widgets that show the car: the parking is over, and so its end
+	for (const row of left) ctx.widgets.touch(row.device_id, true);
 
 	// Conditional updates: concurrent jobs don't notify twice
 	const reminders = await sql<(ParkingRow & { minutes: number })[]>`
@@ -105,5 +108,6 @@ export async function runParkings (ctx: Context): Promise<void> {
 	for (const row of expired.filter(item => !item.late)) {
 		await ctx.notifier.notifyParking(row.user_id, row.device_id, "parking_expired", row.expires_at!, {}, row);
 	}
+	for (const row of expired) ctx.widgets.touch(row.device_id, true);
 	await sql`DELETE FROM parkings WHERE ended_at < now() - ${KEEP_ENDED}::interval`;
 }

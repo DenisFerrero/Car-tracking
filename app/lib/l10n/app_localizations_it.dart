@@ -160,6 +160,12 @@ class AppLocalizationsIt extends AppLocalizations {
   String get eventCarAlarmEnd => 'Fine allarme dell\'auto';
 
   @override
+  String get eventCrash => 'Urto';
+
+  @override
+  String get eventHarsh => 'Manovra brusca';
+
+  @override
   String get kindMotion => 'Movimento ad auto parcheggiata';
 
   @override
@@ -3596,4 +3602,199 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get clientApp => 'app';
+
+  @override
+  String get kpiDrivingScore => 'Stile di guida';
+
+  @override
+  String drivingScoreValue(int n) {
+    return '$n/100';
+  }
+
+  @override
+  String get kpiHarsh => 'Manovre brusche';
+
+  @override
+  String get kpiCrashes => 'Urti';
+
+  @override
+  String tripStyle(int n) {
+    return 'Stile $n/100';
+  }
+
+  @override
+  String harshDetail(String brakes, String accels, String turns) {
+    return 'frenate $brakes · accelerazioni $accels · curve $turns';
+  }
+
+  @override
+  String get tripCrash => 'Urto durante il viaggio';
+
+  @override
+  String tripDriver(String name) {
+    return 'Guidava $name';
+  }
+
+  @override
+  String tripDriverPhone(String name) {
+    return 'Guidava $name (riconosciuto dal telefono)';
+  }
+
+  @override
+  String get drivers => 'Conducenti';
+
+  @override
+  String get driverUnknown => 'Conducente non noto';
+
+  @override
+  String driverTotals(int n, String km, String score) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n viaggi',
+      one: '1 viaggio',
+    );
+    return '$_temp0 · $km km · stile $score';
+  }
+
+  @override
+  String get drivingStyleHint =>
+      'Il punteggio scende con frenate, accelerazioni e curve brusche e con la velocità oltre i 130 km/h';
+
+  @override
+  String get tripDriverLabel => 'Conducente';
+
+  @override
+  String get tripDriverAuto => 'Dal telefono di chi guida';
+
+  @override
+  String kindCrash(String device) {
+    return 'Possibile incidente: $device';
+  }
+
+  @override
+  String notificationBodyCrash(String time) {
+    return 'Urto forte rilevato alle $time';
+  }
+
+  @override
+  String get mDrivingScore => 'Stile di guida (punteggio)';
+
+  @override
+  String get mHarshEvents => 'Manovre brusche';
+
+  @override
+  String get mCrashes => 'Urti';
+
+  @override
+  String get chartDrivingScore => 'Stile di guida';
+
+  @override
+  String get bluetoothTrackerHint =>
+      'In un\'auto con il tracker, o di un amico, il telefono non invia posizioni: dice solo chi guida';
+
+  @override
+  String get fuelStations => 'Distributori vicini';
+
+  @override
+  String stationsEmpty(String km) {
+    return 'Nessun distributore entro $km km';
+  }
+
+  @override
+  String get stationsOff =>
+      'I prezzi dei distributori non sono attivi su questo server';
+
+  @override
+  String get stationsNoFuel =>
+      'Indica il carburante del veicolo nei costi per vedere i prezzi';
+
+  @override
+  String get stationsNoPosition => 'Nessuna posizione del veicolo';
+
+  @override
+  String stationsSource(String date) {
+    return 'Prezzi comunicati dai gestori al MIMIT, estrazione del $date';
+  }
+
+  @override
+  String stationSelf(String price) {
+    return 'self $price';
+  }
+
+  @override
+  String stationServed(String price) {
+    return 'servito $price';
+  }
+
+  @override
+  String stationUpdated(String date) {
+    return 'prezzo del $date';
+  }
+
+  @override
+  String stationDistance(String km) {
+    return '$km km';
+  }
+
+  @override
+  String get sortByPrice => 'Prezzo';
+
+  @override
+  String get sortByDistance => 'Distanza';
+
+  @override
+  String radiusKm(int n) {
+    return 'Entro $n km';
+  }
+
+  @override
+  String get stationCheapest => 'Il più economico';
+
+  @override
+  String refuelStation(String station, String price) {
+    return 'Eri da $station: $price/l self';
+  }
+
+  @override
+  String get refuelUseStationPrice => 'Usa il prezzo';
+
+  @override
+  String get widgetSection => 'Widget sulla schermata home';
+
+  @override
+  String get widgetShow => 'Mostra nel widget';
+
+  @override
+  String get widgetShowHint =>
+      'Il widget di Android mostra dove si trova e la sosta: aggiungilo dalla schermata home';
+
+  @override
+  String widgetMoving(String speed) {
+    return 'In movimento, $speed km/h';
+  }
+
+  @override
+  String widgetStopped(String time) {
+    return 'Fermo dalle $time';
+  }
+
+  @override
+  String widgetParkingUntil(String time) {
+    return 'Sosta fino alle $time';
+  }
+
+  @override
+  String get widgetParked => 'Sosta in corso';
+
+  @override
+  String widgetUpdated(String time) {
+    return 'Aggiornato alle $time';
+  }
+
+  @override
+  String get widgetCarAlarm => 'Antifurto in allarme!';
+
+  @override
+  String get widgetNoPosition => 'Nessuna posizione';
 }

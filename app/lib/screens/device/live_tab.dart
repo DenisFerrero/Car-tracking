@@ -279,6 +279,8 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
                       l.cellSource(ref.read(sessionProvider).config!.cellAttribution!),
                   ].join(' · '),
           ),
+          // Where it is, with a fix (an estimate from the cell has no address)
+          if (p?.point != null && !p!.stale) PlaceText(point: p.point!),
           if (p != null && !device.isTracker && device.isOwner) ...[
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, children: [
@@ -377,4 +379,31 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         avatar: Icon(icon, size: 16, color: color),
         label: Text(label, style: const TextStyle(fontSize: 12)),
       );
+}
+
+/// Address of a point, about 10 m (the server rounds it the same way); null: not known
+final placeProvider = FutureProvider.autoDispose.family<String?, ({int lat, int lon})>((ref, point) async {
+  final body = await ref.watch(apiProvider).get('/api/places', {'lat': '${point.lat / 1e4}', 'lon': '${point.lon / 1e4}'}) as Map<String, dynamic>;
+  return body['address'] as String?;
+});
+
+/// The address of a point, when the server knows it (GEOCODING_URL); nothing otherwise
+class PlaceText extends ConsumerWidget {
+  const PlaceText({super.key, required this.point});
+
+  final LatLng point;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final address = ref.watch(placeProvider((lat: (point.latitude * 1e4).round(), lon: (point.longitude * 1e4).round()))).value;
+    if (address == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(children: [
+        const Icon(Icons.place, size: 16),
+        const SizedBox(width: 4),
+        Expanded(child: Text(address, key: const Key('placeText'), style: Theme.of(context).textTheme.bodyMedium)),
+      ]),
+    );
+  }
 }

@@ -198,6 +198,21 @@
 #ifndef TILT_THRESHOLD_DEG
   #define TILT_THRESHOLD_DEG 4
 #endif
+#ifndef HARSH_THRESHOLD_MG
+  #define HARSH_THRESHOLD_MG 350
+#endif
+#ifndef HARSH_MIN_MS
+  #define HARSH_MIN_MS 300
+#endif
+#ifndef CRASH_THRESHOLD_MG
+  #define CRASH_THRESHOLD_MG 4000
+#endif
+#ifndef CRASH_MIN_MS
+  #define CRASH_MIN_MS 20
+#endif
+#if CRASH_THRESHOLD_MG > 7800
+  #error "CRASH_THRESHOLD_MG must be at most 7800 (8g full scale of the LIS3DH)"
+#endif
 #ifndef TILT_CHECK_INTERVAL_SEC
   #define TILT_CHECK_INTERVAL_SEC 900
 #endif

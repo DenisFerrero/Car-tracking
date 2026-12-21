@@ -5,6 +5,7 @@ import { hashToken, randomToken } from "../auth/secrets.ts";
 import { badRequest, parse, unauthorized } from "../http/errors.ts";
 import { requireDevice, viewerPosition } from "../services/access.ts";
 import { alertDriving } from "../services/driving.ts";
+import { recordPresence } from "../services/drivers.ts";
 import { promptLeftVehicle } from "../services/parking.ts";
 import { idParams } from "./devices.ts";
 import { createVehicle, vehicleBody } from "../services/trackers.ts";
@@ -163,12 +164,16 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 			if (battery !== null) await alertBattery(id, battery);
 		}
 
-		// Vehicles named by the fixes: owned by the owner of the phone, the others are skipped
+		// Cars named by the fixes (the phone is in them): the vehicles of the owner of the phone get
+		// the fixes; any car the owner of the phone sees (its own, a tracker, a shared vehicle)
+		// records them as its driver, without the fixes (a tracker has its own, a viewer can't
+		// write). The others are skipped
 		const named = [...new Set([...body.positions.flatMap(point => point.vehicleId === undefined ? [] : [point.vehicleId]), ...body.parked ? [body.parked.vehicleId] : []])];
-		const vehicles = new Set(named.length === 0 ? [] : (await sql<{ id: number }[]>`
-			SELECT v.device_id AS id FROM device_users v JOIN devices d ON d.id = v.device_id
+		const cars = named.length === 0 ? [] : await sql<{ id: number; kind: string; role: string; user_id: number }[]>`
+			SELECT v.device_id AS id, d.kind, v.role, v.user_id FROM device_users v JOIN devices d ON d.id = v.device_id
 			JOIN device_users p ON p.user_id = v.user_id AND p.device_id = ${id} AND p.role = 'owner'
-			WHERE v.device_id = ANY (${named}) AND v.role = 'owner' AND d.kind = 'vehicle'`).map(row => row.id));
+			WHERE v.device_id = ANY (${named}) AND d.kind IN ('vehicle', 'tracker') AND (v.expires_at IS NULL OR v.expires_at > now())`;
+		const vehicles = new Set(cars.filter(car => car.kind === "vehicle" && car.role === "owner").map(car => car.id));
 
 		const now = Date.now();
 		// Positions of the person: the shorter retention of the phones
@@ -178,6 +183,14 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		const usable = body.positions.flatMap(point => normalizeFix(point) ?? []);
 		const invalid = body.positions.length - usable.length;
 		const result = (accepted: number) => invalid > 0 ? { accepted, invalid } : { accepted };
+
+		// The owner of the phone at the wheel of each car, from its first to its last fix of the batch
+		for (const car of cars) {
+			const times = usable.filter(point => point.vehicleId === car.id && point.time.getTime() > oldest(true)
+				&& point.time.getTime() < now + FUTURE_TOLERANCE_MS).map(point => point.time.getTime());
+			if (times.length === 0) continue;
+			await recordPresence(sql, car.id, car.user_id, new Date(Math.min(...times)), new Date(Math.max(...times)));
+		}
 		const rows = usable
 			.filter(point => point.vehicleId === undefined || vehicles.has(point.vehicleId))
 			.filter(point => point.time.getTime() > oldest(point.vehicleId !== undefined) && point.time.getTime() < now + FUTURE_TOLERANCE_MS)
@@ -195,7 +208,9 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 			}));
 		// After the fixes of the batch: the parking starts from the last position of the car
 		const park = async () => {
-			if (body.parked && vehicles.has(body.parked.vehicleId)) await promptLeftVehicle(ctx, body.parked.vehicleId, body.parked.time);
+			if (!body.parked || !vehicles.has(body.parked.vehicleId)) return;
+			await promptLeftVehicle(ctx, body.parked.vehicleId, body.parked.time);
+			ctx.widgets.touch(body.parked.vehicleId, true);
 		};
 		if (rows.length === 0) {
 			await park();
@@ -216,6 +231,7 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 				ctx.hub.toDevice(target, { type: "position", deviceId: target, position: row }, { type: "position", deviceId: target, position: viewerPosition(row) });
 			}
 			accepted += added.length;
+			if (added.length > 0) ctx.widgets.touch(target);
 		}
 		// Every fix of the batch, not only the new ones: the areas go on from the last point they
 		// checked, so a batch sent again after an error here (500, the app tries again) is

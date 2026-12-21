@@ -1,8 +1,8 @@
 // Unit tests of the plain C++ modules of the firmware: adaptive sampling, NMEA and AT+CPSI
 // parsers, signature and versions of the firmware images, window of the telemetry
-// confirmations, rules of the clock, session of the car alarm.
+// confirmations, rules of the clock, session of the car alarm, harsh manoeuvres.
 //
-// Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp
+// Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/driving_events.cpp firmware/nmea.cpp
 // firmware/cell.cpp firmware/signature.cpp -lmbedcrypto (libmbedtls-dev). Exit code 0 when every
 // check passes.
 
@@ -13,6 +13,7 @@
 #include "../car_alarm.h"
 #include "../clock.h"
 #include "../track_filter.h"
+#include "../driving_events.h"
 #include "../nmea.h"
 #include "../cell.h"
 #include "../signature.h"
@@ -273,6 +274,52 @@ static void testCarAlarm() {
   check(session.unsent == 0, "car alarm: no end without an alarm");
 }
 
+// Harsh manoeuvres: samples every 20 ms, 300 ms above 350 mg in the plane of the road
+static void testHarsh() {
+  HarshConfig config = {350, 300, 3000};
+  const int16_t flat[3] = {0, 0, 1000};
+  HarshDetector detector(config);
+  detector.reset(flat);
+  uint32_t now = 4000000000u;  // millis() about to wrap
+  auto run = [&](int16_t x, int16_t y, int16_t z, uint32_t ms) {
+    int events = 0;
+    const int16_t sample[3] = {x, y, z};
+    for (uint32_t t = 0; t < ms; t += 20) {
+      if (detector.push(sample, now)) events++;
+      now += 20;
+    }
+    return events;
+  };
+  check(run(0, 0, 1000, 1000) == 0, "harsh: standing still");
+  check(run(-400, 0, 1000, 200) == 0, "harsh: a braking shorter than the minimum");
+  check(run(0, 0, 1000, 100) == 0 && run(-400, 0, 1000, 1000) == 1, "harsh: a braking, once");
+  check(run(0, 0, 1000, 100) == 0 && run(400, 0, 1000, 400) == 0, "harsh: another one within the cooldown");
+  check(run(0, 0, 1000, 3000) == 0 && run(0, 450, 1000, 400) == 1, "harsh: a turn after the cooldown");
+  check(run(0, 0, 1000, 4000) == 0 && run(0, 0, 1700, 1000) == 0, "harsh: a bump along the gravity");
+  // A pause of the loop restarts the timing
+  run(0, 0, 1000, 4000);
+  run(-400, 0, 1000, 200);
+  now += 2000;
+  check(run(-400, 0, 1000, 200) == 0, "harsh: a gap restarts the minimum");
+
+  // The board on its side: the gravity on y and z
+  const int16_t tilted[3] = {0, 707, 707};
+  detector.reset(tilted);
+  check(run(0, 707, 707, 500) == 0 && run(400, 707, 707, 400) == 1, "harsh: the board in any orientation");
+
+  // No plausible gravity, or disabled
+  const int16_t none[3] = {0, 0, 0};
+  detector.reset(none);
+  check(run(-900, 0, 1000, 1000) == 0, "harsh: without the gravity");
+  HarshConfig off = {0, 300, 3000};
+  HarshDetector disabled(off);
+  disabled.reset(flat);
+  const int16_t hard[3] = {-900, 0, 1000};
+  bool any = false;
+  for (int i = 0; i < 50; i++) any = disabled.push(hard, i * 20) || any;
+  check(!any, "harsh: disabled");
+}
+
 int main() {
   testStraightRoad();
   testTurn();
@@ -285,6 +332,7 @@ int main() {
   testAckWindow();
   testClock();
   testCarAlarm();
+  testHarsh();
   printf(failures == 0 ? "ALL PASSED\n" : "%d FAILED\n", failures);
   return failures == 0 ? 0 : 1;
 }

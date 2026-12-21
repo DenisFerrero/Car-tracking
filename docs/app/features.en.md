@@ -94,7 +94,7 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
 
 - **Trip log**: every trip is marked *work* or *personal* with a note; *Trip log of the month*
   downloads a CSV (Italian format with `;` and decimal comma, for Excel) with date, times,
-  start, arrival, km, duration, kind, notes and costs, and the totals. A trip across midnight
+  start, arrival, km, duration, kind, notes, driver and costs, and the totals. A trip across midnight
   counts whole in the day it starts in, also in the statistics, the summary of the month and the
   allowance (up to 24 hours after midnight).
 - **Trip costs** (trackers, vehicles and phones): model and **fuel** of the vehicle (petrol,
@@ -130,11 +130,85 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
   *charging station*); between two full charges the real consumption in kWh/100 km, from the
   amount the price per kWh. The dashboard metrics in litres skip the electric ones and those in
   kWh count only them.
-- **Statistics over time**: for 12 months or 26 weeks km (work and personal), driving hours
-  and trips; for trackers also battery health, MB on the SIM and alarms. Daily summary kept 3
+- **Statistics over time**: for 12 months or 26 weeks km (work and personal), driving hours,
+  trips and driving score; for trackers also battery health, MB on the SIM and alarms. Daily summary kept 3
   years for trackers and vehicles, 400 days for phones. Points arriving late (queue of a tracker
   left without network, server off for days) recompute their days at the next run of the hourly
   job, whatever the delay.
+
+## Driving style and crashes
+
+- **Driving style** (*Analysis*): every trip has a **score** from 0 to 100 and its **harsh
+  manoeuvres** (brakings, accelerations and turns). The score loses 2 points for each harsh
+  manoeuvre every 100 km (a trip under 10 km counts as 10 km: one braking in town is not a
+  habit) and up to 50 points for the time above 130 km/h. The period shows the average score
+  (weighted by the km), the manoeuvres and the crashes; *Trends* the score per month or week;
+  the [dashboards](dashboards.md) *Driving style (score)*, *Harsh manoeuvres* and *Crashes*.
+- **Trackers**: the accelerometer of the
+  [board](../devices/carrier-board.md#6-sensors) detects the
+  manoeuvres while the car drives: the acceleration in the plane of the road counts, the bumps
+  don't. The tracker records the point after the manoeuvre and the one before, and the server
+  tells from the speed whether it was a braking, an acceleration or a turn. **Vehicles with the
+  phone**: from the speed change between close positions, less precise.
+- **Crashes**: an impact above about 4 g (an accident, a car hitting the parked one) sends at
+  once the notification **Possible crash** with the position to the owner and to the people the
+  car is shared with, with no settings to silence it; a tap opens the live map. While parked it
+  counts when the anti-theft is on: its pause stops it.
+
+## Who drove
+
+- The phone that recognizes a car by its
+  [Bluetooth or Android Auto](phone-vehicles.md#recognizing-the-car-by-its-bluetooth) tells the
+  server who is at the wheel, also in a car with a tracker or in a friend's car shared with you.
+  The trips of that time have the **driver** (*recognized by the phone*).
+- In the *Analysis*, tapping the label of a trip, the owner chooses the driver among
+  themselves, the people who see the car and their friends; *From the phone of the driver* goes
+  back to the recognition. The choice wins over the phone.
+- The **Drivers** card of the period shows trips, km and driving score of each one; the trip
+  log of the month has the *Driver* column when a driver is known.
+- The stays in a car are kept as long as the positions (`RETENTION_DAYS`) and are in the data
+  export of the driver.
+
+## Fuel stations and prices
+
+- Every morning the backend downloads the **prices of the fuel stations** published by the
+  Italian Ministry of Enterprises and Made in Italy (MIMIT, *Osservaprezzi carburanti*, open
+  data): registry and prices reported by the stations for petrol, diesel and LPG, self service
+  and served.
+- **Nearby fuel stations** (*Refuels*, icon at the top): the stations within 2-20 km of the
+  last position of the car with the price of its fuel, the cheapest or the nearest first; a tap
+  opens the maps app of the phone (on the web OpenStreetMap). A hybrid shows petrol; there are
+  no prices for the electric ones.
+- **Price of a refuel**: adding a refuel, when the car stopped at a station that day (within
+  150 m) the app proposes it with its self service price; *Use the price* computes the amount
+  from the litres and puts the station in the note.
+- Turned off with an empty `FUEL_STATIONS_URL` ([installation](../server/install.md)).
+
+## Home screen widget
+
+On Android, in the *Settings* of a device, **Show in the widget** chooses the car of the Car
+Tracking widget (one per phone; the widget is added from the home screen). It shows the name,
+whether it is moving or stopped and since when, the parking in progress with its end or the
+time of the last update, and the alarm of the car's own anti-theft in red. The app updates it
+while open, at every position of the car, and when it comes back or goes to the background;
+with the [push notifications](../server/push.md) on also **with the app closed**: when the car
+is switched off or starts again, an alarm or a crash goes off, a parking starts or ends, the
+server sends the phone a silent push and the widget is drawn again (while driving at most one
+every 5 minutes). With the [addresses](../server/install.md#addresses) on it also shows where
+the car is; a tap opens the page of the car.
+
+## Addresses
+
+With the [addresses](../server/install.md#addresses) on in the server, instead of the
+coordinates:
+
+- **Trips** (*Analysis*): from where to where, above the km of every trip; the trip log of the
+  month has the *From* and *To* columns with the address (the coordinates where unknown).
+- **Live position**: the address under the state, with a GNSS fix (not for the position
+  estimated from the cell).
+- **Notifications** of alarms, crashes, long stops, speed, hours and parking proposed: the
+  address under the text, also in the push notification.
+- **Widget** on the home screen.
 
 ## Monthly summary
 

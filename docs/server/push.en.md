@@ -68,12 +68,18 @@ disturb*):
 | Channel | Notifications | Priority |
 | :--- | :--- | :--- |
 | Car's own anti-theft | alarm of the car's anti-theft wired to the tracker | highest, wakes the phone, with its siren |
-| Anti-theft alarms | motion, tilt, power disconnected | highest, wakes the phone |
+| Anti-theft alarms | motion, tilt, power disconnected, possible crash | highest, wakes the phone |
 | Alerts | battery, tracker unreachable, areas, stops, new login | high, wakes the phone |
 | Information | monthly summary, maintenance and the rest | normal |
 
 On the lock screen the text stays hidden until the phone is unlocked. Tapping a notification
 opens the related page of the app (map, history, account...).
+
+The [widget](../app/features.md#home-screen-widget) gets **silent pushes** instead, without a
+notification: the app tells the server the car of the widget of the phone and, when the car
+changes (switched off, starting again, alarms, crashes, parking; while driving at most one every
+5 minutes), the server sends only the id of the car, encrypted as the notifications; the app
+reads the state again from the server and redraws the widget. Only while the user sees the car.
 
 ### Alarm of the car's own anti-theft
 

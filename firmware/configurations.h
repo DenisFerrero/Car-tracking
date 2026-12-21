@@ -129,6 +129,17 @@
 #define TILT_THRESHOLD_DEG 4
 #define TILT_CHECK_INTERVAL_SEC 900
 
+// --- Driving style and crashes (LIS3DH) ---
+// Harsh braking, acceleration or turn: the acceleration in the plane of the road above this
+// (mg) for HARSH_MIN_MS; the point after it and the sample before it are recorded (event
+// HARSH), the server computes the driving style. 0 disables it.
+#define HARSH_THRESHOLD_MG 350
+#define HARSH_MIN_MS 300
+// Crash: an impact above this (mg, at most 7800) for CRASH_MIN_MS, while driving or parked
+// (with the motion detection armed); its point is sent at once (event CRASH). 0 disables it.
+#define CRASH_THRESHOLD_MG 4000
+#define CRASH_MIN_MS 20
+
 // --- Optional hardware, see docs/devices/carrier-board.md (disabled: 0) ---
 // Vehicle battery voltage through a divider on an ADC1 pin (GPIO 32-39),
 // BOARD_PIN_VEHICLE_VOLTAGE or PIN_VEHICLE_VOLTAGE

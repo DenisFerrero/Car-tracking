@@ -165,6 +165,21 @@ Monta l'accelerometro **rigidamente** sulla scheda e la scheda rigidamente all'a
 rilevamento dell'auto sollevata confronta l'inclinazione con quella del parcheggio
 (soglia 4°), quindi una scheda libera di muoversi genera falsi allarmi.
 
+L'accelerometro lavora a fondo scala ±8 g e serve anche alla guida
+([stile di guida e urti](../app/features.md#stile-di-guida-e-urti)):
+
+- **Manovre brusche**: mentre l'auto viaggia il firmware legge l'accelerazione ogni 20 ms e
+  toglie la gravità misurata alla partenza (la scheda può stare in qualsiasi orientamento):
+  oltre `HARSH_THRESHOLD_MG` (350 mg) nel piano della strada per `HARSH_MIN_MS` (300 ms)
+  registra il punto successivo con l'evento `HARSH` e il campione prima, al massimo una manovra
+  ogni 3 secondi. Le buche, lungo la gravità, non contano.
+- **Urti**: il secondo generatore di interrupt del LIS3DH memorizza ogni urto oltre
+  `CRASH_THRESHOLD_MG` (4000 mg, al massimo 7800) per `CRASH_MIN_MS` (20 ms), anche brevissimo;
+  in viaggio il punto parte subito con l'evento `CRASH`, da parcheggiata insieme al movimento
+  che sveglia il tracker. `0` li disattiva (`configurations.h`).
+- **SIM**: ogni manovra costa al massimo due punti in più (~20 byte), un urto un invio
+  immediato: con qualche manovra al giorno pochi kB al mese, dentro il budget di 200 MB.
+
 ### 7. GNSS esterno (opzionale, non montato)
 
 Serve con un modem senza GNSS, per esempio l'**A7670G** (bande LTE di tutto il mondo,

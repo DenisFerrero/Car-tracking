@@ -119,7 +119,7 @@ describe("car: battery, deadlines, trip log, summaries", () => {
 	test("trip log CSV in Italian and English, weekly and monthly totals", () => {
 		const trip = (start: string, km: number) => ({
 			start: new Date(start), end: new Date(Date.parse(start) + 20 * 60e3), startLat: 45.1, startLon: 9.2, endLat: 45.2, endLon: 9.3,
-			distanceKm: km, durationMin: 20, maxSpeed: 60, avgSpeed: 30, points: 20
+			distanceKm: km, durationMin: 20, maxSpeed: 60, avgSpeed: 30, points: 20, harshBrakes: 0, harshAccels: 0, harshTurns: 0, score: 100, crashes: 0
 		});
 		const trips = [trip("2026-11-02T07:00:00Z", 12.34), trip("2026-11-03T16:00:00Z", 5), trip("2026-11-04T16:00:00Z", 1)];
 		const tags = [{ start: trips[0]!.start, purpose: "business" as const, note: 'Cliente "Rossi"' }, { start: trips[1]!.start, purpose: "personal" as const, note: "" }];
@@ -163,12 +163,12 @@ describe("car: battery, deadlines, trip log, summaries", () => {
 
 		const day = (iso: string, km: number, voltage: number | null) => ({
 			day: iso, distanceKm: km, businessKm: km / 2, personalKm: 0, drivingMin: 30, trips: 1, maxSpeed: 50 + km,
-			restVoltage: voltage, minVoltage: null, trafficBytes: 1000, alarms: 1, carAlarms: 0
+			restVoltage: voltage, minVoltage: null, trafficBytes: 1000, alarms: 1, carAlarms: 0, harshEvents: 0, drivingScore: null, crashes: 0
 		});
 		const months = summarize([day("2026-10-31", 10, 12.4), day("2026-11-01", 20, null), day("2026-11-02", 30, 12.6)], value => value.slice(0, 7));
 		assert.deepEqual(months[1], {
 			period: "2026-11", distanceKm: 50, businessKm: 25, personalKm: 0, drivingMin: 60, trips: 2, maxSpeed: 80,
-			trafficBytes: 2000, alarms: 2, restVoltage: 12.6, days: 2
+			trafficBytes: 2000, alarms: 2, restVoltage: 12.6, harshEvents: 0, drivingScore: null, crashes: 0, days: 2
 		});
 		assert.equal(months[0]!.restVoltage, 12.4);
 	});

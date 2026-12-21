@@ -25,6 +25,10 @@ class TrackEvents {
   /// Start and end of an alarm of the car's own anti-theft, wired to the tracker
   static const carAlarm = 0x10;
   static const carAlarmEnd = 0x20;
+
+  /// Accelerometer: a crash (an impact), a harsh braking, acceleration or turn
+  static const crash = 0x40;
+  static const harsh = 0x80;
 }
 
 /// Alarms of the car in the last 30 days (detail of the owner)
@@ -332,6 +336,7 @@ class NotificationData {
     this.agent,
     this.speed,
     this.limit,
+    this.address,
   });
 
   factory NotificationData.fromJson(Map<String, dynamic>? json, DateTime fallback) => NotificationData(
@@ -360,11 +365,15 @@ class NotificationData {
         agent: json?['agent'] as String?,
         speed: _int(json?['speed']),
         limit: _int(json?['limit']),
+        address: json?['address'] as String?,
         time: _date(json?['time']) ?? fallback,
       );
 
   final String device;
   final String? area;
+
+  /// Address of the position, when the server knows it
+  final String? address;
 
   /// phone_battery: % of the phone; long_stop: hours chosen by the owner
   final int? battery;
@@ -462,6 +471,7 @@ class AppNotification {
         'long_stop' => Icons.timer,
         'speeding' => Icons.speed,
         'usage_hours' => Icons.nightlight,
+        'crash' => Icons.minor_crash,
         'battery_health' => Icons.battery_3_bar,
         'maintenance' => Icons.build,
         'firmware' => Icons.system_update,

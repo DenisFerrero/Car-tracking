@@ -22,6 +22,8 @@ import { registerLinkRoutes } from "./routes/links.ts";
 import { registerTileRoutes, tileUrl } from "./routes/tiles.ts";
 import { registerParkingRoutes } from "./routes/parking.ts";
 import { registerRefuelRoutes } from "./routes/refuels.ts";
+import { registerStationRoutes } from "./routes/stations.ts";
+import { registerPlaceRoutes } from "./routes/places.ts";
 import { registerSummaryRoutes } from "./routes/summary.ts";
 import { registerVehicleRoutes } from "./routes/vehicle.ts";
 import { registerFriendRoutes } from "./routes/friends.ts";
@@ -214,6 +216,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	registerDataRoutes(app, ctx);
 	registerVehicleRoutes(app, ctx);
 	registerRefuelRoutes(app, ctx);
+	registerStationRoutes(app, ctx);
+	registerPlaceRoutes(app, ctx);
 	registerParkingRoutes(app, ctx);
 	registerLinkRoutes(app, ctx);
 	registerTileRoutes(app, ctx);

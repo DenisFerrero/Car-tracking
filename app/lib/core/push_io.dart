@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:car_widget/car_widget.dart' show updateCarWidget;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -9,8 +10,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import '../l10n/app_localizations.dart';
+import 'api.dart';
+import 'car_widget.dart';
 import 'models.dart';
 import 'push.dart';
 
@@ -119,9 +123,24 @@ Future<void> pushBackgroundMessage(RemoteMessage remote) async {
   await _startFirebase(jsonDecode(options) as Map<String, dynamic>);
   final message = await _open(remote);
   if (message == null) return;
+  // The car of the widget of the home screen changed: drawn again, nothing to show
+  if (message.kind == 'widget') return _redrawWidget(message);
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings(_icon)));
   await _show(plugin, message, await _storage.read(key: _languageKey) ?? 'en');
+}
+
+/// The widget of the home screen from the server, in the language of the account; failures
+/// leave it as it is (with the time of its last update)
+Future<void> _redrawWidget(PushMessage message) async {
+  if (message.deviceId == null) return;
+  final language = await _storage.read(key: _languageKey) ?? 'en';
+  await initializeDateFormatting(language);
+  try {
+    await refreshCarWidget(await ApiClient.create(), lookupAppLocalizations(Locale(language)), message.deviceId!, updateCarWidget);
+  } catch (_) {
+    // Offline or the session gone: the next push, or the app, will do
+  }
 }
 
 class AndroidPushDevice implements PushDevice {
@@ -197,7 +216,8 @@ class AndroidPushDevice implements PushDevice {
     // heads-up notification instead of the full screen)
     FirebaseMessaging.onMessage.listen((remote) async {
       final message = await _open(remote);
-      if (message == null) return;
+      // The widget follows the open app by itself (realtime channel)
+      if (message == null || message.kind == 'widget') return;
       await _show(_plugin, message, await _storage.read(key: _languageKey) ?? 'en');
       if (message.carAlarmCall case final call?) _calls.add(call);
     });

@@ -12,6 +12,10 @@ import { Cells } from "./services/cells.ts";
 import { Commands } from "./services/commands.ts";
 import { Firmware } from "./services/firmware.ts";
 import { FuelPrices } from "./services/fuel.ts";
+import { purgePresence } from "./services/drivers.ts";
+import { FuelStations } from "./services/stations.ts";
+import { Places } from "./services/places.ts";
+import { WidgetUpdates } from "./services/widgets.ts";
 import { Geofences } from "./services/geofences.ts";
 import { Hub } from "./services/hub.ts";
 import { Fcm, parseFirebaseApp, parseServiceAccount } from "./services/fcm.ts";
@@ -129,12 +133,15 @@ export async function runJobs (ctx: Context): Promise<string[]> {
 		await step("monthlySummaries", () => sendMonthlySummaries(ctx));
 		// Public data: each at most every 6 hours, failures only logged
 		await step("fuel", () => ctx.fuel.refreshIfStale());
+		await step("fuelStations", () => ctx.stations.refreshIfStale());
 		await step("releases", () => ctx.releases.checkIfDue());
 		await step("firmwareImages", () => ctx.firmware.prune());
 		// Minutes for a country: in the background, one download at a time
 		void ctx.cells.refreshIfStale().catch(error => ctx.log.warn({ err: error }, "OpenCelliD cells not checked"));
 		await step("slowQueries", () => ctx.platformLog.snapshotQueries(ctx.sql));
 		await step("links", () => purgeLinks(ctx));
+		await step("driverPresence", () => purgePresence(ctx.sql, ctx.config.RETENTION_DAYS));
+		await step("places", () => ctx.places.purge());
 	}
 
 	// Positions of the phones: shorter retention than the trackers. The ids as constants: with
@@ -190,7 +197,9 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 	} : null;
 	if (!android && (config.FCM_SERVICE_ACCOUNT || config.FCM_APP)) log.warn("Push on Android off: both FCM_SERVICE_ACCOUNT and FCM_APP are needed");
 	const push = new Push(sql, of("push"), android, new WebPush(config.CRYPTO_MASTER_KEY, config.PUBLIC_URL), config.TIMEZONE, config.OIDC_REAUTH_DAYS);
-	const notifier = new Notifier(sql, hub, push);
+	const places = new Places(sql, of("places"), config.GEOCODING_URL);
+	const notifier = new Notifier(sql, hub, push, places);
+	const widgets = new WidgetUpdates(push);
 	// Entries recorded so far wait in memory until here
 	const alerts: number[] = [];
 	platformLog.start(sql, async errors => {
@@ -214,6 +223,9 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		push,
 		geofences: new Geofences(sql, notifier, config.TIMEZONE),
 		fuel: new FuelPrices(sql, of("fuel"), config.FUEL_PRICES_URL),
+		stations: new FuelStations(sql, of("stations"), config.FUEL_STATIONS_URL),
+		places,
+		widgets,
 		releases: new Releases(sql, of("releases"), firmware, notifier, { repo: config.GITHUB_REPO, apiUrl: config.GITHUB_API_URL, token: config.GITHUB_TOKEN }),
 		cells: new Cells(sql, of("cells"), config.CELL_GEOLOCATION_URL, {
 			token: config.OPENCELLID_TOKEN, mcc: config.OPENCELLID_MCC, refreshDays: config.OPENCELLID_REFRESH_DAYS,
@@ -250,6 +262,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		address,
 		async close () {
 			for (const job of jobs) clearInterval(job);
+			widgets.close();
 			// The trackers first: the frames already received are saved while the database and
 			// the realtime channel are still there
 			await gateway.close();

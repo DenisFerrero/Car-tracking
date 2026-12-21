@@ -4,6 +4,7 @@ import type { Context } from "../context.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
 import { requireDevice, requireVehicle } from "../services/access.ts";
 import { searchAci } from "../services/aci.ts";
+import { averageScore } from "../services/analytics.ts";
 import { AVERAGE_FUEL, FUEL_TYPES, FUEL_UNITS, RATE_KINDS, convertConsumption, energyUnit, rateOn, vehicleProfile } from "../services/costs.ts";
 import { syncRefuelRates } from "../services/refuels.ts";
 import type { RateKind, VehicleProfile } from "../services/costs.ts";
@@ -125,13 +126,17 @@ function weekOf (iso: string): string {
 	return date.toISOString().slice(0, 10);
 }
 
-/** Totals of groups of days: km, business / personal km, driving, trips, top speed, SIM, alarms, voltage */
+/**
+ * Totals of groups of days: km, business / personal km, driving, trips, top speed, SIM, alarms,
+ * voltage, driving style (score weighted by the km of the days)
+ */
 export function summarize (days: DayStats[], key: (day: string) => string) {
 	const groups = new Map<string, DayStats[]>();
 	for (const item of days) groups.set(key(item.day), [...groups.get(key(item.day)) ?? [], item]);
 	const round = (value: number) => Math.round(value * 10) / 10;
 	return [...groups].map(([period, items]) => {
 		const voltages = items.map(item => item.restVoltage).filter((value): value is number => value !== null);
+		const scored = items.filter(item => item.drivingScore !== null);
 		return {
 			period,
 			distanceKm: round(items.reduce((sum, item) => sum + item.distanceKm, 0)),
@@ -143,6 +148,9 @@ export function summarize (days: DayStats[], key: (day: string) => string) {
 			trafficBytes: items.reduce((sum, item) => sum + item.trafficBytes, 0),
 			alarms: items.reduce((sum, item) => sum + item.alarms, 0),
 			restVoltage: voltages.length ? Math.round(voltages.reduce((a, b) => a + b, 0) / voltages.length * 100) / 100 : null,
+			harshEvents: items.reduce((sum, item) => sum + item.harshEvents, 0),
+			drivingScore: averageScore(scored.map(item => ({ score: item.drivingScore!, distanceKm: item.distanceKm }))),
+			crashes: items.reduce((sum, item) => sum + item.crashes, 0),
 			days: items.length
 		};
 	});

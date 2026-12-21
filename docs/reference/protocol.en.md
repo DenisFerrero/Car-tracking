@@ -17,7 +17,8 @@ In the TELEMETRY payload points are encoded as **differences from the previous p
 (zigzag varints): coordinates at 1e-5 degrees (~1 m), altitude in meters, pressure in tenths
 of hPa, temperature in tenths of °C, speed in km/h. Then, when present, satellites, signal
 power (dBm), car battery voltage, events (movement, car lifted, power cut, low battery, start
-and end of the alarm of the car's own anti-theft), serving cell, the *stale* flag and the
+and end of the alarm of the car's own anti-theft, crash `0x40`, harsh manoeuvre `0x80` with
+the sample before it recorded too), serving cell, the *stale* flag and the
 optional fields. A full point costs ~22 bytes, the
 following ones ~8-10 bytes.
 

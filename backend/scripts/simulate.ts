@@ -1,19 +1,21 @@
 import { WebSocket } from "ws";
 import { readSecretFiles } from "../src/config.ts";
 import { DeviceSecrets } from "../src/crypto/device.ts";
-import { COMMAND, DIRECTION_DOWNLINK, RESULT, STATUS, TYPE, decodeAck, decodeCommand, decryptFrame, encodeCommandResult,
+import { COMMAND, DIRECTION_DOWNLINK, EVENT, RESULT, STATUS, TYPE, decodeAck, decodeCommand, decryptFrame, encodeCommandResult,
 	encodeHello, encodeTelemetry, parseFrame } from "../src/protocol/protocol.ts";
 import type { Point } from "../src/protocol/protocol.ts";
 
 // Simulates a tracker with the binary protocol of the firmware: HELLO, ACK, a short drive
-// sent in batches, then it stays connected answering the commands for a while. Prints the
-// bytes exchanged.
-// Usage: npm run simulate -- [IMEI] [ws url] [seconds connected]
-// Default: 863820040182648 ws://localhost:4000/tracker 30
+// sent in batches (with a harsh braking and a harsh turn, as the accelerometer marks them),
+// then it stays connected answering the commands for a while. Prints the bytes exchanged.
+// Usage: npm run simulate -- [IMEI] [ws url] [seconds connected] [--crash]
+// Default: 863820040182648 ws://localhost:4000/tracker 30; --crash: an impact after the drive
 
-const imei = process.argv[2] ?? "863820040182648";
-const url = process.argv[3] ?? "ws://localhost:4000/tracker";
-const linger = Number(process.argv[4] ?? 30);
+const args = process.argv.slice(2).filter(arg => arg !== "--crash");
+const crash = process.argv.includes("--crash");
+const imei = args[0] ?? "863820040182648";
+const url = args[1] ?? "ws://localhost:4000/tracker";
+const linger = Number(args[2] ?? 30);
 
 const BATCH_SIZE = 6;
 const SAMPLE_SECONDS = 10;
@@ -87,15 +89,18 @@ function drive (): void {
 		altitude: 120 + Math.round(Math.sin(i / 10) * 4),
 		pressure: 1013.2 - i * 0.01,
 		temperature: 21.5 + i * 0.05,
-		speed: 40 + (i % 15),
+		// A harsh braking at the 21st sample (from 50 to 25 km/h), a harsh turn at the 41st
+		speed: i === 20 ? 25 : 40 + (i % 15),
 		satellites: 6 + (i % 7),
 		signal: -75 - (i % 30),
 		voltage: 12.6,
-		events: 0,
+		events: i === 20 || i === 40 ? EVENT.HARSH : 0,
 		cell: i % 20 === 0 ? { mcc: 222, mnc: 1, area: 16001, id: 123456789 } : null,
 		stale: false,
 		status: i === POINTS - 1 ? STATUS.ENGINE_OFF : STATUS.MOVING
 	}));
+	// Hit while parked, a few seconds after the drive
+	if (crash) points.push({ ...points.at(-1)!, time: new Date(), speed: 0, events: EVENT.CRASH | EVENT.MOTION, status: STATUS.ALARM });
 
 	let bytes = 0;
 	for (let i = 0; i < points.length; i += BATCH_SIZE) {
@@ -103,7 +108,7 @@ function drive (): void {
 		bytes += frame.length;
 		publish(frame);
 	}
-	console.log(`${POINTS} points in ${Math.ceil(POINTS / BATCH_SIZE)} frames, ${bytes} payload bytes (${(bytes / POINTS).toFixed(1)} bytes/point)`);
+	console.log(`${points.length} points in ${Math.ceil(points.length / BATCH_SIZE)} frames, ${bytes} payload bytes (${(bytes / points.length).toFixed(1)} bytes/point)`);
 	console.log(`Connected for ${linger} s to receive the commands...`);
 	setTimeout(() => {
 		console.log(`Frame bytes: sent ${sent}, received ${received}`);

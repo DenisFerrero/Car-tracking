@@ -380,6 +380,18 @@ abstract class AppLocalizations {
   /// **'Fine allarme dell\'auto'**
   String get eventCarAlarmEnd;
 
+  /// No description provided for @eventCrash.
+  ///
+  /// In it, this message translates to:
+  /// **'Urto'**
+  String get eventCrash;
+
+  /// No description provided for @eventHarsh.
+  ///
+  /// In it, this message translates to:
+  /// **'Manovra brusca'**
+  String get eventHarsh;
+
   /// No description provided for @kindMotion.
   ///
   /// In it, this message translates to:
@@ -5923,6 +5935,294 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'app'**
   String get clientApp;
+
+  /// No description provided for @kpiDrivingScore.
+  ///
+  /// In it, this message translates to:
+  /// **'Stile di guida'**
+  String get kpiDrivingScore;
+
+  /// No description provided for @drivingScoreValue.
+  ///
+  /// In it, this message translates to:
+  /// **'{n}/100'**
+  String drivingScoreValue(int n);
+
+  /// No description provided for @kpiHarsh.
+  ///
+  /// In it, this message translates to:
+  /// **'Manovre brusche'**
+  String get kpiHarsh;
+
+  /// No description provided for @kpiCrashes.
+  ///
+  /// In it, this message translates to:
+  /// **'Urti'**
+  String get kpiCrashes;
+
+  /// No description provided for @tripStyle.
+  ///
+  /// In it, this message translates to:
+  /// **'Stile {n}/100'**
+  String tripStyle(int n);
+
+  /// No description provided for @harshDetail.
+  ///
+  /// In it, this message translates to:
+  /// **'frenate {brakes} · accelerazioni {accels} · curve {turns}'**
+  String harshDetail(String brakes, String accels, String turns);
+
+  /// No description provided for @tripCrash.
+  ///
+  /// In it, this message translates to:
+  /// **'Urto durante il viaggio'**
+  String get tripCrash;
+
+  /// No description provided for @tripDriver.
+  ///
+  /// In it, this message translates to:
+  /// **'Guidava {name}'**
+  String tripDriver(String name);
+
+  /// No description provided for @tripDriverPhone.
+  ///
+  /// In it, this message translates to:
+  /// **'Guidava {name} (riconosciuto dal telefono)'**
+  String tripDriverPhone(String name);
+
+  /// No description provided for @drivers.
+  ///
+  /// In it, this message translates to:
+  /// **'Conducenti'**
+  String get drivers;
+
+  /// No description provided for @driverUnknown.
+  ///
+  /// In it, this message translates to:
+  /// **'Conducente non noto'**
+  String get driverUnknown;
+
+  /// No description provided for @driverTotals.
+  ///
+  /// In it, this message translates to:
+  /// **'{n, plural, =1{1 viaggio} other{{n} viaggi}} · {km} km · stile {score}'**
+  String driverTotals(int n, String km, String score);
+
+  /// No description provided for @drivingStyleHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Il punteggio scende con frenate, accelerazioni e curve brusche e con la velocità oltre i 130 km/h'**
+  String get drivingStyleHint;
+
+  /// No description provided for @tripDriverLabel.
+  ///
+  /// In it, this message translates to:
+  /// **'Conducente'**
+  String get tripDriverLabel;
+
+  /// No description provided for @tripDriverAuto.
+  ///
+  /// In it, this message translates to:
+  /// **'Dal telefono di chi guida'**
+  String get tripDriverAuto;
+
+  /// No description provided for @kindCrash.
+  ///
+  /// In it, this message translates to:
+  /// **'Possibile incidente: {device}'**
+  String kindCrash(String device);
+
+  /// No description provided for @notificationBodyCrash.
+  ///
+  /// In it, this message translates to:
+  /// **'Urto forte rilevato alle {time}'**
+  String notificationBodyCrash(String time);
+
+  /// No description provided for @mDrivingScore.
+  ///
+  /// In it, this message translates to:
+  /// **'Stile di guida (punteggio)'**
+  String get mDrivingScore;
+
+  /// No description provided for @mHarshEvents.
+  ///
+  /// In it, this message translates to:
+  /// **'Manovre brusche'**
+  String get mHarshEvents;
+
+  /// No description provided for @mCrashes.
+  ///
+  /// In it, this message translates to:
+  /// **'Urti'**
+  String get mCrashes;
+
+  /// No description provided for @chartDrivingScore.
+  ///
+  /// In it, this message translates to:
+  /// **'Stile di guida'**
+  String get chartDrivingScore;
+
+  /// No description provided for @bluetoothTrackerHint.
+  ///
+  /// In it, this message translates to:
+  /// **'In un\'auto con il tracker, o di un amico, il telefono non invia posizioni: dice solo chi guida'**
+  String get bluetoothTrackerHint;
+
+  /// No description provided for @fuelStations.
+  ///
+  /// In it, this message translates to:
+  /// **'Distributori vicini'**
+  String get fuelStations;
+
+  /// No description provided for @stationsEmpty.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessun distributore entro {km} km'**
+  String stationsEmpty(String km);
+
+  /// No description provided for @stationsOff.
+  ///
+  /// In it, this message translates to:
+  /// **'I prezzi dei distributori non sono attivi su questo server'**
+  String get stationsOff;
+
+  /// No description provided for @stationsNoFuel.
+  ///
+  /// In it, this message translates to:
+  /// **'Indica il carburante del veicolo nei costi per vedere i prezzi'**
+  String get stationsNoFuel;
+
+  /// No description provided for @stationsNoPosition.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessuna posizione del veicolo'**
+  String get stationsNoPosition;
+
+  /// No description provided for @stationsSource.
+  ///
+  /// In it, this message translates to:
+  /// **'Prezzi comunicati dai gestori al MIMIT, estrazione del {date}'**
+  String stationsSource(String date);
+
+  /// No description provided for @stationSelf.
+  ///
+  /// In it, this message translates to:
+  /// **'self {price}'**
+  String stationSelf(String price);
+
+  /// No description provided for @stationServed.
+  ///
+  /// In it, this message translates to:
+  /// **'servito {price}'**
+  String stationServed(String price);
+
+  /// No description provided for @stationUpdated.
+  ///
+  /// In it, this message translates to:
+  /// **'prezzo del {date}'**
+  String stationUpdated(String date);
+
+  /// No description provided for @stationDistance.
+  ///
+  /// In it, this message translates to:
+  /// **'{km} km'**
+  String stationDistance(String km);
+
+  /// No description provided for @sortByPrice.
+  ///
+  /// In it, this message translates to:
+  /// **'Prezzo'**
+  String get sortByPrice;
+
+  /// No description provided for @sortByDistance.
+  ///
+  /// In it, this message translates to:
+  /// **'Distanza'**
+  String get sortByDistance;
+
+  /// No description provided for @radiusKm.
+  ///
+  /// In it, this message translates to:
+  /// **'Entro {n} km'**
+  String radiusKm(int n);
+
+  /// No description provided for @stationCheapest.
+  ///
+  /// In it, this message translates to:
+  /// **'Il più economico'**
+  String get stationCheapest;
+
+  /// No description provided for @refuelStation.
+  ///
+  /// In it, this message translates to:
+  /// **'Eri da {station}: {price}/l self'**
+  String refuelStation(String station, String price);
+
+  /// No description provided for @refuelUseStationPrice.
+  ///
+  /// In it, this message translates to:
+  /// **'Usa il prezzo'**
+  String get refuelUseStationPrice;
+
+  /// No description provided for @widgetSection.
+  ///
+  /// In it, this message translates to:
+  /// **'Widget sulla schermata home'**
+  String get widgetSection;
+
+  /// No description provided for @widgetShow.
+  ///
+  /// In it, this message translates to:
+  /// **'Mostra nel widget'**
+  String get widgetShow;
+
+  /// No description provided for @widgetShowHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Il widget di Android mostra dove si trova e la sosta: aggiungilo dalla schermata home'**
+  String get widgetShowHint;
+
+  /// No description provided for @widgetMoving.
+  ///
+  /// In it, this message translates to:
+  /// **'In movimento, {speed} km/h'**
+  String widgetMoving(String speed);
+
+  /// No description provided for @widgetStopped.
+  ///
+  /// In it, this message translates to:
+  /// **'Fermo dalle {time}'**
+  String widgetStopped(String time);
+
+  /// No description provided for @widgetParkingUntil.
+  ///
+  /// In it, this message translates to:
+  /// **'Sosta fino alle {time}'**
+  String widgetParkingUntil(String time);
+
+  /// No description provided for @widgetParked.
+  ///
+  /// In it, this message translates to:
+  /// **'Sosta in corso'**
+  String get widgetParked;
+
+  /// No description provided for @widgetUpdated.
+  ///
+  /// In it, this message translates to:
+  /// **'Aggiornato alle {time}'**
+  String widgetUpdated(String time);
+
+  /// No description provided for @widgetCarAlarm.
+  ///
+  /// In it, this message translates to:
+  /// **'Antifurto in allarme!'**
+  String get widgetCarAlarm;
+
+  /// No description provided for @widgetNoPosition.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessuna posizione'**
+  String get widgetNoPosition;
 }
 
 class _AppLocalizationsDelegate

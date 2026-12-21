@@ -53,6 +53,11 @@ disconnected they go back to the choice above. A pause ends when the car is reco
   addresses stay on the phone: they don't go to the server.
 - The car must be paired first in the Bluetooth settings of the phone; the connected devices
   count (hands-free or audio), headphones connected at the same time don't matter.
+- **A car with a tracker or a friend's car**: the Bluetooth (and Android Auto) can be linked to
+  a tracker or to a vehicle shared with you too. In that car the phone sends no positions (the
+  tracker has its own, a shared vehicle is only seen): it only tells the server you are at the
+  wheel, and the trips of that time have you as their [driver](features.md#who-drove). In your
+  own vehicles too the phone marks you as the driver.
 
 ### With Android Auto
 

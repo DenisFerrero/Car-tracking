@@ -62,8 +62,10 @@ Without hardware, the simulator uses the same binary protocol as the firmware:
 cd backend && npm run simulate -- 356938035643809 ws://localhost:4000/tracker 30
 ```
 
-It registers the device (HELLO → ACK), sends a short route in batches and stays connected to
-receive commands, printing the bytes sent. To see it in the app, add it with the code printed
+It registers the device (HELLO → ACK), sends a short route in batches, with a harsh braking and
+a harsh turn as the accelerometer marks them, and stays connected to receive commands, printing
+the bytes sent. With `--crash` at the end, a hit while parked follows the route (notification
+*Possible crash*). To see it in the app, add it with the code printed
 by `npm run provision -- 356938035643809`.
 
 ## Tests
@@ -103,7 +105,7 @@ g++ -o protocol_test firmware/test/protocol_test.cpp firmware/protocol.cpp firmw
   firmware/signature.cpp -lmbedcrypto
 node firmware/test/cross-check.ts ./protocol_test
 # Adaptive sampling, NMEA and AT+CPSI parsers, signature of the images (vector made with openssl)
-g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/nmea.cpp firmware/cell.cpp \
+g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/driving_events.cpp firmware/nmea.cpp firmware/cell.cpp \
   firmware/signature.cpp -lmbedcrypto && ./units_test
 ```
 
@@ -133,7 +135,8 @@ official image) on the same Docker network. The scenarios, one file per topic in
 - **tracker** (`tracker.spec.ts`): a simulated tracker with the binary protocol of the
   firmware (`e2e/tests/tracker.ts`, encrypted with the key of its IMEI) added with IMEI and
   pairing code, followed in real time; then the alerts of a drive: speed, hours, arrival in an
-  area, parking suggested at ignition off, car alarm;
+  area, parking suggested at ignition off, car alarm; the driving style of a trip (harsh
+  manoeuvres) and a crash;
 - **sharing** (`sharing.spec.ts`): two people in two browsers become friends with the personal
   code, the device shared view only is seen in real time, the API refuses the rest, the
   revocation takes it away from the open page;

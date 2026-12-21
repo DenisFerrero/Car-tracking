@@ -66,12 +66,18 @@ disturbare*):
 | Canale | Notifiche | Priorità |
 | :--- | :--- | :--- |
 | Antifurto dell'auto | allarme dell'antifurto dell'auto collegato al tracker | massima, sveglia il telefono, con la sua sirena |
-| Allarmi antifurto | movimento, inclinazione, alimentazione staccata | massima, sveglia il telefono |
+| Allarmi antifurto | movimento, inclinazione, alimentazione staccata, possibile incidente | massima, sveglia il telefono |
 | Avvisi | batteria, tracker non raggiungibile, aree, soste, nuovo accesso | alta, sveglia il telefono |
 | Informazioni | riepilogo del mese, manutenzioni e il resto | normale |
 
 Sulla schermata di blocco il testo resta nascosto finché il telefono non viene sbloccato.
 Toccando una notifica l'app apre la pagina collegata (mappa, storico, account...).
+
+Il [widget](../app/features.md#widget-sulla-schermata-home) riceve invece **push
+silenziosi**, senza notifica: l'app comunica al server l'auto del widget del telefono e, quando
+l'auto cambia stato (spegnimento, ripartenza, allarmi, urti, sosta; in viaggio al massimo uno
+ogni 5 minuti), il server manda solo l'identificativo dell'auto, cifrato come le notifiche;
+l'app rilegge lo stato dal server e ridisegna il widget. Solo finché l'utente vede l'auto.
 
 ### Allarme dell'antifurto dell'auto
 

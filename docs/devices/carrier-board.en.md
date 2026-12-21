@@ -159,6 +159,21 @@ Mount the accelerometer **rigidly** on the board and the board rigidly to the ca
 detection compares the tilt with the parked one (4° threshold), so a loose board causes false
 alarms.
 
+The accelerometer works at ±8 g full scale and also serves the driving
+([driving style and crashes](../app/features.md#driving-style-and-crashes)):
+
+- **Harsh manoeuvres**: while the car drives the firmware reads the acceleration every 20 ms
+  and removes the gravity measured at the start (the board can be in any orientation): above
+  `HARSH_THRESHOLD_MG` (350 mg) in the plane of the road for `HARSH_MIN_MS` (300 ms) it records
+  the next point with the `HARSH` event and the sample before, at most one manoeuvre every 3
+  seconds. Bumps, along the gravity, don't count.
+- **Crashes**: the second interrupt generator of the LIS3DH latches every impact above
+  `CRASH_THRESHOLD_MG` (4000 mg, at most 7800) for `CRASH_MIN_MS` (20 ms), even a very short
+  one; while driving the point is sent at once with the `CRASH` event, while parked together
+  with the motion that wakes the tracker up. `0` disables them (`configurations.h`).
+- **SIM**: each manoeuvre costs at most two more points (~20 bytes), a crash an immediate
+  send: with a few manoeuvres a day a few kB a month, within the 200 MB budget.
+
 ### 7. External GNSS (optional, not fitted)
 
 Needed with a modem without GNSS, e.g. the **A7670G** (worldwide LTE bands, no built-in GNSS),

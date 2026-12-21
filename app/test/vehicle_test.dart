@@ -191,7 +191,7 @@ void main() {
       await tapAndSettle(tester, find.text(it.purposeBusiness));
       await tester.enterText(find.byKey(const Key('tripNote')), ' Cliente Rossi ');
       await tapAndSettle(tester, find.byKey(const Key('tagSave')));
-      expect(backend.lastBody('/api/devices/1/trips/tag'), {'start': start, 'purpose': 'business', 'note': 'Cliente Rossi'});
+      expect(backend.lastBody('/api/devices/1/trips/tag'), {'start': start, 'purpose': 'business', 'note': 'Cliente Rossi', 'driverId': null});
       expect(find.textContaining('Cliente Rossi'), findsOneWidget);
       expect(find.byIcon(Icons.work), findsOneWidget);
 

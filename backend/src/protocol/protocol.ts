@@ -110,8 +110,14 @@ export const STATUS = { MOVING: 0, ENGINE_OFF: 1, HEARTBEAT: 2, ALARM: 3 } as co
 
 // Why a point was recorded besides the regular tracking
 // CAR_ALARM / CAR_ALARM_END: start and end of an alarm of the car's own anti-theft (its output
-// wired to the tracker, never paused)
-export const EVENT = { MOTION: 0x01, TILT: 0x02, POWER_LOST: 0x04, LOW_BATTERY: 0x08, CAR_ALARM: 0x10, CAR_ALARM_END: 0x20 } as const;
+// wired to the tracker, never paused). CRASH: an impact above the threshold of the
+// accelerometer (a crash while driving, a hit while parked). HARSH: a harsh braking,
+// acceleration or turn just before the point (the sample before it is recorded too)
+export const EVENT = {
+	MOTION: 0x01, TILT: 0x02, POWER_LOST: 0x04, LOW_BATTERY: 0x08, CAR_ALARM: 0x10, CAR_ALARM_END: 0x20, CRASH: 0x40, HARSH: 0x80
+} as const;
+/** Events of the alarms (the points counted as alarms of the day): not the driving style */
+export const ALARM_EVENTS = 0xff & ~EVENT.HARSH;
 
 /** Optional hardware of the tracker, in the HELLO */
 export const FEATURE = { CAR_ALARM: 0x01 } as const;

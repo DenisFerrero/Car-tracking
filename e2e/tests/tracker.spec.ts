@@ -5,7 +5,8 @@ import { EVENT, FEATURE, STATUS, Tracker, point } from "./tracker.ts";
 // A tracker from its label to the notifications: the owner adds it with IMEI and pairing
 // code, the tracker (the binary protocol of the firmware on /tracker) connects and drives;
 // the page follows it in real time, the history has its points. Then the alerts of a drive:
-// speed, hours, arrival in an area, parking proposed at ignition off, alarm of the car.
+// speed, hours, arrival in an area, parking proposed at ignition off, alarm of the car; the
+// driving style of a trip (harsh manoeuvres of the accelerometer) and a crash.
 
 test.describe.configure({ mode: "serial" });
 
@@ -102,4 +103,25 @@ test("alerts of a drive: speed, hours, area, parking proposed, alarm of the car"
 	await expect(shown(page, t("kindCarAlarmEnd"))).toBeVisible();
 	await open(page, `/devices/${device}`);
 	await expect(shown(page, textStart("carAlarmBanner"))).toHaveCount(0);
+});
+
+test("driving style of a trip and a crash", async () => {
+	// A trip 50 minutes ago: a harsh braking (60 → 35 km/h), a harsh turn
+	const speeds = [40, 60, 35, 37, 50];
+	tracker.send([
+		...speeds.map((speed, i) => point(ago(3000 - i * 20), START.lat + i * 0.001, START.lon - 0.01,
+			{ speed, events: i === 2 || i === 3 ? EVENT.HARSH : 0 })),
+		point(ago(2880), START.lat + 0.005, START.lon - 0.01, { speed: 0, status: STATUS.ENGINE_OFF })
+	]);
+	// Two harsh manoeuvres on a short trip: 2 every 10 km, 60/100
+	await open(page, `/devices/${device}?tab=2`);
+	const list = page.getByRole("button", { name: textStart("tripsList") }).first();
+	await reveal(page, list);
+	await press(list);
+	await expect(shown(page, new RegExp(`${t("tripStyle", { n: 60 })} · ${t("harshDetail", { brakes: "1", accels: "0", turns: "1" })}`))).toBeVisible();
+
+	// Hit while parked: the owner told at once
+	tracker.send([point(ago(5), AREA.lat, AREA.lon, { speed: 0, status: STATUS.ALARM, events: EVENT.CRASH | EVENT.MOTION })]);
+	await open(page, "/notifications");
+	await expect(shown(page, t("kindCrash", { device: NAME }))).toBeVisible();
 });

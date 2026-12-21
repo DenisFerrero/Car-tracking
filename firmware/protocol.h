@@ -61,6 +61,10 @@ const uint8_t EVENT_LOW_BATTERY = 0x08;
 // Output of the car's own anti-theft (ALARM_INPUT_SENSE): start and end of an alarm
 const uint8_t EVENT_CAR_ALARM = 0x10;
 const uint8_t EVENT_CAR_ALARM_END = 0x20;
+// Accelerometer while driving: an impact above CRASH_THRESHOLD_MG (also wakes up a parked
+// tracker), a harsh braking, acceleration or turn (the sample before it is recorded too)
+const uint8_t EVENT_CRASH = 0x40;
+const uint8_t EVENT_HARSH = 0x80;
 
 // Optional hardware of the tracker, told to the server in the HELLO
 const uint32_t FEATURE_CAR_ALARM = 0x01;

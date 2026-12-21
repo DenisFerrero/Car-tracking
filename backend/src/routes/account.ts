@@ -6,6 +6,7 @@ import { allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import { badRequest, forbidden, notFound, parse } from "../http/errors.ts";
 import { requireRecentLogin } from "../http/session.ts";
 import { LOCALES } from "../i18n.ts";
+import { requireDevice } from "../services/access.ts";
 import { deleteUser } from "../services/accounts.ts";
 import { positionPages, textStream } from "../services/export.ts";
 import { allowedEndpoint, PUSH_HOSTS } from "../services/web-push.ts";
@@ -63,12 +64,26 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		}
 		const session = request.auth!.tokenHash;
 		await sql.begin(async tx => {
-			// The same device after a new login, or a new token of this session
+			// The same device after a new login, or a new token of this session: the car of its
+			// widget stays
+			const [before] = await tx<{ widget_device_id: number | null }[]>`
+				SELECT widget_device_id FROM push_targets WHERE session_hash = ${session} OR address = ${address} LIMIT 1`;
 			await tx`DELETE FROM push_targets WHERE session_hash = ${session} OR address = ${address}`;
 			await tx`
-				INSERT INTO push_targets (session_hash, user_id, kind, address, key, auth, locale)
-				VALUES (${session}, ${request.auth!.user.id}, ${body.kind}, ${address}, ${key}, ${auth}, ${body.locale})`;
+				INSERT INTO push_targets (session_hash, user_id, kind, address, key, auth, locale, widget_device_id)
+				VALUES (${session}, ${request.auth!.user.id}, ${body.kind}, ${address}, ${key}, ${auth}, ${body.locale},
+					${before?.widget_device_id ?? null})`;
 		});
+		return { ok: true };
+	});
+
+	/** The car shown by the widget of the home screen of this phone (null: none): silent pushes when it changes */
+	app.put("/api/account/push/widget", async (request) => {
+		const { deviceId } = parse(z.strictObject({ deviceId: z.number().int().positive().max(2 ** 31 - 1).nullable() }), request.body);
+		if (deviceId !== null) await requireDevice(sql, request.auth!.user, deviceId);
+		const updated = await sql`
+			UPDATE push_targets SET widget_device_id = ${deviceId} WHERE session_hash = ${request.auth!.tokenHash} AND kind = 'fcm'`;
+		if (updated.count === 0) throw badRequest("No push notifications on this phone", "push_not_registered");
 		return { ok: true };
 	});
 
@@ -116,7 +131,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		// One connection with one snapshot instead of all the pool. The positions (up to 200k per
 		// device, also minutes on the compressed chunks) only as the period of each device here,
 		// then read a page at a time while the file goes out
-		const [events, friends, areas, notifications, settings, periods, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks] = await sql.begin("isolation level repeatable read read only", async tx => {
+		const [events, friends, areas, notifications, settings, periods, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks, driving] = await sql.begin("isolation level repeatable read read only", async tx => {
 			await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
 			return Promise.all([
 				tx`SELECT event, host(ip) AS ip, user_agent AS "userAgent", created_at AS "createdAt" FROM auth_events WHERE user_id = ${userId} ORDER BY created_at`,
@@ -151,7 +166,8 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 				tx`
 					SELECT device_id AS "deviceId", label, created_at AS "createdAt", expires_at AS "expiresAt", revoked_at AS "revokedAt",
 						last_viewed_at AS "lastViewedAt"
-					FROM live_links WHERE user_id = ${userId} ORDER BY created_at`
+					FROM live_links WHERE user_id = ${userId} ORDER BY created_at`,
+				tx`SELECT device_id AS "deviceId", start, "end" FROM driver_presence WHERE user_id = ${userId} ORDER BY start`
 			]);
 		});
 		const day = new Date().toISOString().slice(0, 10);
@@ -159,7 +175,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		reply.type("application/json; charset=utf-8");
 		const head = JSON.stringify({
 			exportedAt: new Date(), profile, authEvents: events, friends, devices, areas, notifications, notificationSettings: settings,
-			dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks
+			dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks, driving
 		});
 		const columns = sql`device_id AS "deviceId", time, lat, lon, altitude, speed, accuracy, satellites, signal, voltage, temperature,
 			pressure, status, stale, events`;

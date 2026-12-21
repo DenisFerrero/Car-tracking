@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
+import '../core/car_widget.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
@@ -25,12 +26,64 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   StreamSubscription<Map<String, dynamic>>? _events;
+  AppLifecycleListener? _lifecycle;
+  Timer? _widgetSync;
+  /// The car of the widget told to the server (-1: not yet)
+  int? _widgetOnServer = -1;
 
   @override
   void initState() {
     super.initState();
     _events = ref.read(liveProvider).events.listen(_onEvent);
     _checkAppUpdate();
+    // The widget of the home screen: the page of its car when tapped, its state written now,
+    // when the app comes back and when it goes away (a parking changed)
+    if (ref.read(carWidgetHostProvider) != null) {
+      _lifecycle = AppLifecycleListener(onHide: () => _scheduleWidget(Duration.zero), onResume: () {
+        _openWidgetRoute();
+        _scheduleWidget(Duration.zero);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openWidgetRoute();
+        _scheduleWidget(Duration.zero);
+      });
+    }
+  }
+
+  Future<void> _openWidgetRoute() async {
+    final route = await ref.read(carWidgetHostProvider)!.takeRoute();
+    if (route != null && mounted) context.go(route);
+  }
+
+  /// The state of the car of the widget written again, at most every few seconds (a live
+  /// car sends a position every 5 seconds)
+  void _scheduleWidget([Duration delay = const Duration(seconds: 10)]) {
+    if (_widgetSync?.isActive ?? false) return;
+    _widgetSync = Timer(delay, () => _syncWidget().ignore());
+  }
+
+  Future<void> _syncWidget() async {
+    final host = ref.read(carWidgetHostProvider)!;
+    final id = await ref.read(carWidgetDeviceProvider.future);
+    final api = ref.read(apiProvider);
+    // The server sends a silent push to this phone when the car changes (the app closed)
+    if (id != _widgetOnServer) {
+      try {
+        await api.put('/api/account/push/widget', {'deviceId': id});
+        _widgetOnServer = id;
+      } on ApiException {
+        // No push notifications on this phone: the widget follows the app only
+      }
+    }
+    if (id == null) return host.update(null);
+    if (!mounted) return;
+    try {
+      // The car gone (removed, share ended): null, the widget asks to choose another one
+      final state = await readCarWidget(api, context.l10n, id);
+      await host.update(state);
+    } on ApiException {
+      // Offline: the widget keeps what it shows, with the time of its last update
+    }
   }
 
   /// Android app older than the latest release: a banner to download it, once per version
@@ -75,6 +128,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   void _onEvent(Map<String, dynamic> event) {
     if (!mounted) return;
+    // Anything about the car of the widget
+    if (_lifecycle != null &&
+        (event['deviceId'] == null || event['deviceId'] == ref.read(carWidgetDeviceProvider).value) &&
+        const {'position', 'device', 'car_alarm', 'resync', 'access'}.contains(event['type'])) {
+      _scheduleWidget();
+    }
     switch (event['type']) {
       case 'notification':
         final notification = AppNotification.fromJson(event['notification'] as Map<String, dynamic>);
@@ -148,6 +207,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   @override
   void dispose() {
     _events?.cancel();
+    _lifecycle?.dispose();
+    _widgetSync?.cancel();
     super.dispose();
   }
 
@@ -161,6 +222,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       (icon: Icons.notifications_outlined, selected: Icons.notifications, label: l.navNotifications),
       (icon: Icons.person_outline, selected: Icons.person, label: l.navAccount),
     ];
+    // Another car chosen for the widget
+    if (_lifecycle != null) ref.listen(carWidgetDeviceProvider, (_, _) => _scheduleWidget(Duration.zero));
     final unread = ref.watch(notificationsProvider).value?.unread ?? 0;
     final wide = MediaQuery.sizeOf(context).width >= 840;
 

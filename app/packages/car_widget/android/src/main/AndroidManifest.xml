@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- The widget of the home screen: redrawn by the app (CarWidgetPlugin), no updates of its own -->
+        <receiver
+            android:name="com.cartracking.car_widget.CarWidgetProvider"
+            android:exported="false"
+            android:label="@string/car_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/car_widget_info" />
+        </receiver>
+    </application>
+</manifest>

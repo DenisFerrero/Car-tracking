@@ -77,6 +77,8 @@ export class Harness {
 			AUTH_RATE_LIMIT: "100000",
 			// No public data from the internet in the tests
 			FUEL_PRICES_URL: "",
+			FUEL_STATIONS_URL: "",
+			GEOCODING_URL: "",
 			// No provider unless the test starts one (the client contacts it only at the login)
 			OIDC_ISSUER: "http://127.0.0.1:9",
 			OIDC_CLIENT_SECRET: OIDC_SECRET,

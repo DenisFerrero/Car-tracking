@@ -1,0 +1,22 @@
+# Widget of the home screen of Android: a car of the user, where it is and its parking. The app
+# writes the texts (in its language) and the widget shows them, also with the app closed. Part
+# of the app, not published.
+name: car_widget
+description: Home screen widget of Android with the state of a car, written by the app.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.cartracking.car_widget
+        pluginClass: CarWidgetPlugin

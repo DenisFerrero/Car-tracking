@@ -1,7 +1,9 @@
 import type { Sql } from "../db.ts";
-import type { NotificationData, NotificationKind } from "../i18n.ts";
+import { DEFAULT_LOCALE } from "../i18n.ts";
+import type { Locale, NotificationData, NotificationKind } from "../i18n.ts";
 import { EVENT } from "../protocol/protocol.ts";
 import type { Hub } from "./hub.ts";
+import type { Places } from "./places.ts";
 import type { NewError } from "./platform-log.ts";
 import type { Push } from "./push.ts";
 import type { MonthTotals } from "./summary.ts";
@@ -13,6 +15,7 @@ import type { MonthTotals } from "./summary.ts";
 // - alarms and state of the tracker (KINDS): only the owner, per kind settings
 // - alarm of the car's own anti-theft (CAR_ALARM_KINDS): always the owner, the viewers unless
 //   they turned it off
+// - crash (an impact): the owner and the viewers, always
 // - arrival areas: the user who created the area (owner or viewer)
 // - long stop, low battery of a phone, speed and hours of the trips: each user, by their own
 //   settings on the device
@@ -22,6 +25,10 @@ import type { MonthTotals } from "./summary.ts";
 // - new login of the user while other sessions of theirs are open: a login that wasn't them
 //   shows up on the phone they use, which can end that session (Account > Sessions)
 
+// Notifications told with the address of the position (when known within ADDRESS_BUDGET_MS)
+const ADDRESS_KINDS = new Set<NotificationKind>(["motion", "tilt", "power_lost", "car_alarm", "crash", "long_stop", "speeding", "usage_hours", "parking_prompt"]);
+const ADDRESS_BUDGET_MS = 1500;
+
 export const KINDS = ["motion", "tilt", "power_lost", "low_battery", "offline", "online", "battery_health", "maintenance", "firmware"] as const;
 export type Kind = typeof KINDS[number];
 
@@ -30,12 +37,12 @@ export type CarAlarmKind = typeof CAR_ALARM_KINDS[number];
 
 export function kindsOfEvents (events: number): Kind[] {
 	const kinds: Kind[] = [];
-	// The car alarm says more than the motion and the tilt that come with it; tilt and power
-	// loss are more specific than the motion
+	// The car alarm says more than the motion and the tilt that come with it, a crash (its own
+	// notification) more than the motion; tilt and power loss are more specific than the motion
 	const carAlarm = (events & EVENT.CAR_ALARM) !== 0;
 	if ((events & EVENT.TILT) && !carAlarm) kinds.push("tilt");
 	if (events & EVENT.POWER_LOST) kinds.push("power_lost");
-	if ((events & EVENT.MOTION) && kinds.length === 0 && !carAlarm) kinds.push("motion");
+	if ((events & EVENT.MOTION) && kinds.length === 0 && !carAlarm && !(events & EVENT.CRASH)) kinds.push("motion");
 	if (events & EVENT.LOW_BATTERY) kinds.push("low_battery");
 	return kinds;
 }
@@ -71,11 +78,13 @@ export class Notifier {
 	readonly #sql: Sql;
 	readonly #hub: Hub;
 	readonly #push: Push | null;
+	readonly #places: Places | null;
 
-	constructor (sql: Sql, hub: Hub, push: Push | null = null) {
+	constructor (sql: Sql, hub: Hub, push: Push | null = null, places: Places | null = null) {
 		this.#sql = sql;
 		this.#hub = hub;
 		this.#push = push;
+		this.#places = places;
 	}
 
 	/** Alarm or state change of a tracker, health of the car and deadlines, for its owner */
@@ -103,6 +112,22 @@ export class Notifier {
 			ORDER BY du.role = 'owner' DESC, du.user_id`;
 		for (const recipient of recipients) {
 			await this.#deliver(recipient.user_id, deviceId, kind, { device: deviceName(recipient), time: at.toISOString() }, position);
+		}
+	}
+
+	/**
+	 * Crash (an impact above the threshold of the accelerometer): the owner and every viewer of
+	 * an active share, with no settings to silence it, the people who could help
+	 */
+	async notifyCrash (deviceId: number, at: Date, position: Position): Promise<void> {
+		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null }[]>`
+			SELECT du.user_id, d.name, d.imei FROM device_users du
+			JOIN users u ON u.id = du.user_id AND NOT u.disabled
+			JOIN devices d ON d.id = du.device_id
+			WHERE du.device_id = ${deviceId} AND (du.expires_at IS NULL OR du.expires_at > now())
+			ORDER BY du.role = 'owner' DESC, du.user_id`;
+		for (const recipient of recipients) {
+			await this.#deliver(recipient.user_id, deviceId, "crash", { device: deviceName(recipient), time: at.toISOString() }, position);
 		}
 	}
 
@@ -160,6 +185,12 @@ export class Notifier {
 	}
 
 	async #deliver (userId: number, deviceId: number | null, kind: NotificationKind, data: NotificationData, position: Position): Promise<void> {
+		// The address in the language of the user: a moment at most, an alarm can't wait
+		if (this.#places?.enabled && ADDRESS_KINDS.has(kind) && position.lat !== null && position.lon !== null) {
+			const [user] = await this.#sql<{ locale: Locale | null }[]>`SELECT locale FROM users WHERE id = ${userId}`;
+			const address = await this.#places.address(position.lat, position.lon, user?.locale ?? DEFAULT_LOCALE, ADDRESS_BUDGET_MS);
+			if (address) data = { ...data, address };
+		}
 		const [notification] = await this.#sql<{ id: number; created_at: Date }[]>`
 			INSERT INTO notifications (user_id, device_id, kind, data, lat, lon)
 			VALUES (${userId}, ${deviceId}, ${kind}, ${this.#sql.json(data as never)}, ${position.lat}, ${position.lon})

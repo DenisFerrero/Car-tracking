@@ -11,6 +11,8 @@ export interface TrackPoint {
 	speed: number | null;
 	status: number;
 	stale: boolean;
+	/** EVENT_* of the tracker (driving style and crashes), when read */
+	events?: number;
 }
 
 export interface Trip {
@@ -25,6 +27,13 @@ export interface Trip {
 	maxSpeed: number;
 	avgSpeed: number;
 	points: number;
+	/** Driving style: harsh brakings, accelerations and turns, score 0-100 (100: smooth) */
+	harshBrakes: number;
+	harshAccels: number;
+	harshTurns: number;
+	score: number;
+	/** Points with a crash (impact) during the trip */
+	crashes: number;
 }
 
 const EARTH_RADIUS = 6371000;
@@ -46,11 +55,82 @@ export function distanceMeters (lat1: number, lon1: number, lat2: number, lon2: 
 	return 2 * EARTH_RADIUS * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+// Driving style. Trackers: the accelerometer marks a harsh manoeuvre (event HARSH) and the
+// sample before it is recorded too: the speed between the two tells a braking (slower by
+// HARSH_SPEED_KMH), an acceleration (faster) or a turn. Phones: no accelerometer data, the
+// speed change between close fixes (at most SPEED_STEP_MAX_S apart) above the thresholds.
+const EVENT_CRASH = 0x40;
+const EVENT_HARSH = 0x80;
+const HARSH_SPEED_KMH = 8;
+const SPEED_STEP_MAX_S = 6;
+const HARSH_BRAKE_MS2 = -3.5;
+const HARSH_ACCEL_MS2 = 3;
+// Manoeuvres of the phones closer than this are the same one
+const HARSH_GAP_MS = 10e3;
+// Above this speed (the highest limit in Italy) a point counts as speeding
+const SPEEDING_KMH = 130;
+
+export interface DrivingStyle {
+	harshBrakes: number;
+	harshAccels: number;
+	harshTurns: number;
+	crashes: number;
+	/** Share of the moving points above SPEEDING_KMH, 0-1 */
+	speeding: number;
+}
+
+/** Harsh manoeuvres and crashes of the points of a trip (in order) */
+export function drivingStyle (points: TrackPoint[], fromSpeed: boolean): DrivingStyle {
+	const style = { harshBrakes: 0, harshAccels: 0, harshTurns: 0, crashes: 0, speeding: 0 };
+	const count = (change: number) => {
+		if (change <= -HARSH_SPEED_KMH) style.harshBrakes++;
+		else if (change >= HARSH_SPEED_KMH) style.harshAccels++;
+		else style.harshTurns++;
+	};
+	let lastHarsh = -Infinity;
+	let moving = 0, fast = 0;
+	for (let i = 0; i < points.length; i++) {
+		const point = points[i]!;
+		const previous = points[i - 1];
+		const events = point.events ?? 0;
+		if (events & EVENT_CRASH) style.crashes++;
+		if (point.speed !== null && point.status === STATUS_MOVING) {
+			moving++;
+			if (point.speed > SPEEDING_KMH) fast++;
+		}
+		if (events & EVENT_HARSH) {
+			count(previous?.speed != null && point.speed !== null ? point.speed - previous.speed : 0);
+		} else if (fromSpeed && previous && previous.speed !== null && point.speed !== null) {
+			const seconds = (point.time.getTime() - previous.time.getTime()) / 1000;
+			if (seconds <= 0 || seconds > SPEED_STEP_MAX_S || point.time.getTime() - lastHarsh < HARSH_GAP_MS) continue;
+			const acceleration = (point.speed - previous.speed) / 3.6 / seconds;
+			if (acceleration <= HARSH_BRAKE_MS2) style.harshBrakes++;
+			else if (acceleration >= HARSH_ACCEL_MS2) style.harshAccels++;
+			else continue;
+			lastHarsh = point.time.getTime();
+		}
+	}
+	style.speeding = moving > 0 ? fast / moving : 0;
+	return style;
+}
+
+/**
+ * Score 0-100 of a trip: 2 points less for each harsh manoeuvre every 100 km (trips under
+ * 10 km count as 10 km, one braking on a short trip is not a habit), up to 50 less for the
+ * time above 130 km/h
+ */
+export function drivingScore (style: DrivingStyle, distanceKm: number): number {
+	const harsh = style.harshBrakes + style.harshAccels + style.harshTurns;
+	const per100Km = harsh * 100 / Math.max(distanceKm, 10);
+	return Math.max(0, Math.min(100, Math.round(100 - 2 * per100Km - 50 * style.speeding)));
+}
+
 /**
  * Splits a chronological track in trips: consecutive driving points, closed by the engine
  * off point or by a long gap. Stale points (no fix) don't contribute to the distance.
+ * [fromSpeed]: harsh manoeuvres from the speed changes (phones), else from the events.
  */
-export function splitTrips (points: TrackPoint[]): Trip[] {
+export function splitTrips (points: TrackPoint[], fromSpeed = false): Trip[] {
 	const trips: Trip[] = [];
 	let current: { points: TrackPoint[]; distance: number; maxSpeed: number } | null = null;
 	let last: TrackPoint | null = null;
@@ -64,6 +144,8 @@ export function splitTrips (points: TrackPoint[]): Trip[] {
 			const start = current.points[0]!.time;
 			const end = current.points[current.points.length - 1]!.time;
 			const hours = (end.getTime() - start.getTime()) / 3600e3;
+			const distanceKm = Math.round(current.distance) / 1000;
+			const { speeding, ...style } = drivingStyle(current.points, fromSpeed);
 			trips.push({
 				start,
 				end,
@@ -71,11 +153,13 @@ export function splitTrips (points: TrackPoint[]): Trip[] {
 				startLon: first.lon!,
 				endLat: final.lat!,
 				endLon: final.lon!,
-				distanceKm: Math.round(current.distance) / 1000,
+				distanceKm,
 				durationMin: Math.round(hours * 60),
 				maxSpeed: current.maxSpeed,
 				avgSpeed: hours > 0 ? Math.round(current.distance / 1000 / hours) : 0,
-				points: current.points.length
+				points: current.points.length,
+				...style,
+				score: drivingScore({ ...style, speeding }, distanceKm)
 			});
 		}
 		current = null;
@@ -105,7 +189,15 @@ export function splitTrips (points: TrackPoint[]): Trip[] {
 
 /** Trips of a tracker, or of a phone and a vehicle fed by it (no engine: stops longer than 5 minutes) */
 export function tripsOfKind<T extends TrackPoint> (kind: DeviceKind, points: T[]): Trip[] {
-	return splitTrips(kind === "tracker" ? points : phoneTrack(points));
+	return kind === "tracker" ? splitTrips(points) : splitTrips(phoneTrack(points), true);
+}
+
+/** Score of several trips, weighted by their distance; null without trips */
+export function averageScore (trips: Pick<Trip, "score" | "distanceKm">[]): number | null {
+	const km = trips.reduce((sum, trip) => sum + trip.distanceKm, 0);
+	if (trips.length === 0) return null;
+	if (km <= 0) return Math.round(trips.reduce((sum, trip) => sum + trip.score, 0) / trips.length);
+	return Math.round(trips.reduce((sum, trip) => sum + trip.score * trip.distanceKm, 0) / km);
 }
 
 // A phone stopped for longer than this ends a trip (traffic lights and queues don't)
@@ -253,7 +345,8 @@ export const toCsv = (points: ExportPoint[], trips: Trip[]): string => exportTex
  * not marked. Italian: semicolons and decimal commas (what Excel expects in Italy).
  */
 export function toLogbook (trips: Trip[], tags: { start: Date; purpose: "business" | "personal" | null; note: string }[],
-	locale: string | null, timeZone: string, profile: VehicleProfile | null = null): string {
+	locale: string | null, timeZone: string, profile: VehicleProfile | null = null, drivers: Map<number, string> = new Map(),
+	addresses: Map<number, readonly [string | null, string | null]> = new Map()): string {
 	const it = locale === "it";
 	const separator = it ? ";" : ",";
 	const number = (value: number, digits: number) => it ? value.toFixed(digits).replace(".", ",") : value.toFixed(digits);
@@ -267,10 +360,17 @@ export function toLogbook (trips: Trip[], tags: { start: Date; purpose: "busines
 	const costs = profile !== null && hasCosts(profile) ? profile : null;
 	const allowance = profile !== null && profile.rates.reimbursement.length > 0 ? profile : null;
 	const quantity = profile?.fuelType === "electric" ? "kWh" : it ? "Litri" : "Litres";
+	// The driver of each trip, when one is known in the month; the addresses of start and end
+	// (GEOCODING_URL), the coordinates where unknown
+	const withDrivers = drivers.size > 0;
+	const places = addresses.size > 0;
+	const where = (trip: Trip, end: boolean) => addresses.get(trip.start.getTime())?.[end ? 1 : 0]
+		?? (end ? `${trip.endLat.toFixed(5)} ${trip.endLon.toFixed(5)}` : `${trip.startLat.toFixed(5)} ${trip.startLon.toFixed(5)}`);
 	const header = [
 		...it
-			? ["Data", "Partenza", "Arrivo", "Da (lat, lon)", "A (lat, lon)", "Km", "Durata (min)", "Tipo", "Note"]
-			: ["Date", "Start", "End", "From (lat, lon)", "To (lat, lon)", "Km", "Duration (min)", "Purpose", "Note"],
+			? ["Data", "Partenza", "Arrivo", places ? "Da" : "Da (lat, lon)", places ? "A" : "A (lat, lon)", "Km", "Durata (min)", "Tipo", "Note"]
+			: ["Date", "Start", "End", places ? "From" : "From (lat, lon)", places ? "To" : "To (lat, lon)", "Km", "Duration (min)", "Purpose", "Note"],
+		...withDrivers ? [it ? "Conducente" : "Driver"] : [],
 		...costs ? it ? [quantity, "Carburante (€)", "Usura (€)", "Costo (€)"] : [quantity, "Fuel (€)", "Wear (€)", "Cost (€)"] : [],
 		...allowance ? [it ? "Rimborso (€)" : "Allowance (€)"] : []
 	];
@@ -289,13 +389,14 @@ export function toLogbook (trips: Trip[], tags: { start: Date; purpose: "busines
 		if (cost) tripCosts[purpose].push(cost);
 		const refund = allowance && purpose === "business" ? reimbursement(trip.distanceKm, allowance, date(trip.start)) : null;
 		if (refund !== null) allowances.push(refund);
-		return [date(trip.start), time(trip.start), time(trip.end), text(`${trip.startLat.toFixed(5)} ${trip.startLon.toFixed(5)}`),
-			text(`${trip.endLat.toFixed(5)} ${trip.endLon.toFixed(5)}`), number(trip.distanceKm, 1), trip.durationMin, label[purpose],
-			text(tag?.note ?? ""), ...costCells(cost), ...allowance ? [money(refund)] : []].join(separator);
+		return [date(trip.start), time(trip.start), time(trip.end), text(where(trip, false)), text(where(trip, true)), number(trip.distanceKm, 1), trip.durationMin, label[purpose],
+			text(tag?.note ?? ""), ...withDrivers ? [text(drivers.get(trip.start.getTime()) ?? "")] : [], ...costCells(cost),
+			...allowance ? [money(refund)] : []].join(separator);
 	});
 	const refunds = allowances.length ? Math.round(allowances.reduce((a, b) => a + b, 0) * 100) / 100 : null;
 	const total = (name: string, km: number, items: TripCost[], refund: number | null) =>
-		[name, "", "", "", "", number(km, 1), "", "", "", ...costCells(costs && sumCosts(items)), ...allowance ? [money(refund)] : []].join(separator);
+		[name, "", "", "", "", number(km, 1), "", "", "", ...withDrivers ? [""] : [], ...costCells(costs && sumCosts(items)),
+			...allowance ? [money(refund)] : []].join(separator);
 	return [header.join(separator), ...rows, "",
 		total(it ? "Totale lavoro" : "Total business", totals.business, tripCosts.business, refunds),
 		total(it ? "Totale personale" : "Total personal", totals.personal, tripCosts.personal, null),

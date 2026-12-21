@@ -20,7 +20,7 @@ import type { WebPush } from "./web-push.ts";
  */
 export type Channel = "car_alarm" | "alarm" | "alert" | "info";
 
-const ALARM = new Set<NotificationKind>(["motion", "tilt", "power_lost"]);
+const ALARM = new Set<NotificationKind>(["motion", "tilt", "power_lost", "crash"]);
 const ALERT = new Set<NotificationKind>([
 	"low_battery", "offline", "geofence_enter", "geofence_exit", "phone_battery", "long_stop",
 	"parking_prompt", "parking_reminder", "parking_expired", "new_login"
@@ -34,13 +34,13 @@ export function channelOf (kind: NotificationKind): Channel {
 /**
  * Page of the app opened by the notification, as in the inbox of the app: the summary of the
  * month, the log for the errors, the account for a new login, the live map for arrivals,
- * parkings, the car alarm and viewers, the history for the other alarms of the owner
+ * parkings, the car alarm, crashes and viewers, the history for the other alarms of the owner
  */
 export function targetRoute (kind: NotificationKind, deviceId: number | null, data: NotificationData, owner: boolean): string {
 	if (kind === "platform_error") return "/account/admin/logs";
 	if (kind === "new_login") return "/account";
 	if (deviceId === null) return `/account/summary?month=${data.month ?? ""}`;
-	const live = !owner || kind.startsWith("geofence") || kind.startsWith("parking") || kind.startsWith("car_alarm");
+	const live = !owner || kind.startsWith("geofence") || kind.startsWith("parking") || kind.startsWith("car_alarm") || kind === "crash";
 	return `/devices/${deviceId}?tab=${live ? 0 : 1}`;
 }
 
@@ -114,8 +114,34 @@ export class Push {
 		}
 	}
 
+	/**
+	 * Silent push to the phones whose widget shows this device (and whose user still sees it):
+	 * the app redraws the widget. Never throws
+	 */
+	async sendWidget (deviceId: number): Promise<void> {
+		try {
+			if (!this.#fcm) return;
+			const targets = await this.#sql<Target[]>`
+				SELECT t.id, t.kind, t.address, t.key, t.auth, t.locale
+				FROM push_targets t JOIN sessions s ON s.token_hash = t.session_hash JOIN users u ON u.id = t.user_id
+				JOIN device_users du ON du.user_id = t.user_id AND du.device_id = t.widget_device_id
+				WHERE t.widget_device_id = ${deviceId} AND t.kind = 'fcm' AND (du.expires_at IS NULL OR du.expires_at > now())
+					AND ${validSession(this.#sql, this.#reauthDays)}`;
+			const payload = JSON.stringify({ id: 0, kind: "widget", deviceId });
+			for (const target of targets) {
+				const result = await this.#fcm.send(target.address, { c: sealForPhone(payload, target.key) }, false);
+				if (result === "invalid") await this.#sql`DELETE FROM push_targets WHERE id = ${target.id}`;
+			}
+		} catch (error) {
+			this.#log.warn({ reason: error instanceof Error ? error.message : String(error) }, "Widget update not sent");
+		}
+	}
+
 	async #sendTo (target: Target, notification: PushNotification, route: string, channel: Channel, call: boolean): Promise<void> {
-		const { title, body } = notificationText(target.locale, notification.kind, notification.data, this.#timeZone);
+		const text = notificationText(target.locale, notification.kind, notification.data, this.#timeZone);
+		const title = text.title;
+		// Where it happened, when the address is known
+		const body = notification.data.address ? `${text.body}\n${notification.data.address}` : text.body;
 		// Car alarm: the device lets the app replace the alarm with its end (it stops the siren)
 		const carAlarm = notification.kind.startsWith("car_alarm") ? { deviceId: notification.deviceId, call } : {};
 		const payload = JSON.stringify({ id: notification.id, kind: notification.kind, channel, title, body, route, ...carAlarm });

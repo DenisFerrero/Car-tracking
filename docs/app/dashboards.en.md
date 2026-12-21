@@ -77,6 +77,8 @@ The **preview** at the bottom shows the real values right away.
 | :--- | :--- | :--- | :--- |
 | Trips | distance, business and personal km, driving time, number of trips, top speed | all | 3 years |
 | Trips | alarms, car alarms (car's own anti-theft), data on the SIM, battery at rest | trackers | 3 years |
+| Trips | driving style (score), harsh manoeuvres ([driving style](features.md#driving-style-and-crashes)) | trackers and vehicles | 3 years |
+| Trips | crashes | trackers | 3 years |
 | Costs | estimated cost, fuel cost, wear, litres (from the consumption, prices and wear entered) | all | 3 years |
 | Costs | kWh of the trips (electric ones, from the consumption entered) | all | 3 years |
 | Costs | mileage allowance (business km at the allowance per km) | all | 3 years |

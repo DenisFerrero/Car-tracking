@@ -107,7 +107,7 @@ MSYS_NO_PATHCONV=1 docker run -d --name "$APP" --network "$NET" $WEB -e NODE_ENV
 	-e OIDC_ISSUER="$ISSUER" -e OIDC_CLIENT_SECRET="$SECRET" \
 	-e CRYPTO_MASTER_KEY="$MASTER_KEY" \
 	-e PUBLIC_URL="$URL" -e TIMEZONE=Europe/Rome -e LOG_LEVEL=warn \
-	-e MAP_TILE_URL="$URL/tiles/{z}/{x}/{y}.png" -e FUEL_PRICES_URL= -e AUTH_RATE_LIMIT=100 \
+	-e MAP_TILE_URL="$URL/tiles/{z}/{x}/{y}.png" -e FUEL_PRICES_URL= -e FUEL_STATIONS_URL= -e AUTH_RATE_LIMIT=100 \
 	"$IMAGE" > /dev/null
 app_ready
 restarts &

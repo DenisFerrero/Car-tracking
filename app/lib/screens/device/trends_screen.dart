@@ -85,6 +85,14 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
         title: l.trendsTrips,
         child: Bars(labels: labels, values: values('trips'), color: Colors.indigo),
       ),
+      // Driving style: score of the trips of the period (0 without trips)
+      if (rows.any((row) => row['drivingScore'] != null))
+        ChartCard(
+          key: const Key('trendsDrivingScore'),
+          title: l.chartDrivingScore,
+          subtitle: l.drivingStyleHint,
+          child: Bars(labels: labels, values: [for (final row in rows) ((row['drivingScore'] as num?) ?? 0).toDouble()], unit: '/100', color: Colors.green),
+        ),
       if (budget != null) ...[
         ChartCard(
           title: l.trendsSim,

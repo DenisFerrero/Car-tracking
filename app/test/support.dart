@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:car_tracking/app.dart';
 import 'package:car_tracking/core/api.dart';
 import 'package:car_tracking/core/app_lock.dart';
+import 'package:car_tracking/core/car_widget.dart';
 import 'package:car_tracking/core/live.dart';
 import 'package:car_tracking/core/login_browser.dart';
 import 'package:car_tracking/core/models.dart';
@@ -203,6 +204,12 @@ FakeBackend fullBackend({String stage = 'full', bool admin = true, String? local
       });
   b.on('PUT', '/api/devices/1/notification-settings', (_) => {'ok': true});
   b.on('POST', '/api/devices/1/commands', (_) => {'id': 1});
+  b.on('GET', '/api/devices/1/drivers', (_) => {
+        'drivers': [
+          {'id': 1, 'name': 'Anna'},
+          {'id': 5, 'name': 'Luca'},
+        ],
+      });
   return b;
 }
 
@@ -541,7 +548,7 @@ class FakePushDevice implements PushDevice {
 /// The whole app on a fake backend
 class TestApp {
   TestApp(this.backend,
-      {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token, FakeLoginBrowser? browser, this.lock, this.pushDevice})
+      {bool web = true, String server = 'https://tracking.test', Locale locale = const Locale('it'), String? token, FakeLoginBrowser? browser, this.lock, this.pushDevice, this.carWidget})
       : store = MemoryTokenStore(token),
         browser = browser ?? FakeLoginBrowser() {
     api = ApiClient(web ? 'https://tracking.test' : server, token, client: backend.client, store: store, web: web);
@@ -565,6 +572,9 @@ class TestApp {
 
   /// Push notifications of the device, none without
   final FakePushDevice? pushDevice;
+
+  /// Widget of the home screen of Android, none without
+  final FakeCarWidget? carWidget;
   PushNotifications? push;
   final sockets = <FakeSocket>[];
   late final ApiClient api;
@@ -608,6 +618,7 @@ class TestApp {
         pushProvider.overrideWithValue(push),
         fileSaverProvider.overrideWithValue((name, mimeType, bytes) async => saved.add((name: name, mimeType: mimeType, bytes: bytes))),
         appBuildProvider.overrideWithValue(appBuild),
+        carWidgetHostProvider.overrideWithValue(carWidget == null ? null : (update: carWidget!.update, takeRoute: carWidget!.takeRoute)),
         urlOpenerProvider.overrideWithValue((uri) async {
           opened.add(uri);
           return canOpen;
@@ -656,4 +667,18 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder, [int frames = 12])
 Future<void> clearSnackbars(WidgetTester tester) async {
   ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).clearSnackBars();
   await settle(tester, 4);
+}
+
+/// Widget of the home screen: the states written by the app, the page asked by a tap
+class FakeCarWidget {
+  final states = <CarWidgetState?>[];
+  String? route;
+
+  Future<void> update(CarWidgetState? state) async => states.add(state);
+
+  Future<String?> takeRoute() async {
+    final value = route;
+    route = null;
+    return value;
+  }
 }

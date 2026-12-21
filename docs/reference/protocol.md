@@ -18,7 +18,8 @@ zigzag): coordinate a 1e-5 gradi (~1 m), altitudine in metri, pressione in decim
 temperatura in decimi di °C, velocità in km/h. Seguono, se presenti, satelliti, potenza del
 segnale (dBm), tensione della batteria dell'auto, eventi (movimento, auto sollevata,
 alimentazione staccata, batteria scarica, inizio e fine dell'allarme dell'antifurto
-dell'auto), cella servente, il flag *stale* e i campi facoltativi. Un punto completo costa ~22 byte, i successivi ~8-10 byte.
+dell'auto, urto `0x40`, manovra brusca `0x80` col campione prima registrato anch'esso),
+cella servente, il flag *stale* e i campi facoltativi. Un punto completo costa ~22 byte, i successivi ~8-10 byte.
 
 ## Canale
 

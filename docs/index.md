@@ -31,8 +31,10 @@ OpenStreetMap, nessun token Google.
 - **Piattaforma**: utenti creati in lldap (nessuna registrazione pubblica), accesso con
   Authelia (password e passkey, lo stesso degli altri servizi di casa), amici e condivisioni temporanee, aree di arrivo, notifiche nell'app e [push](server/push.md).
 - **Analisi** ([funzioni](app/features.md)): viaggi, registro viaggi per i rimborsi, costi con
-  storico di prezzo, consumo e usura, prezzo medio nazionale dei carburanti, statistiche nel
-  tempo, scadenze (tagliando, revisione, assicurazione, bollo).
+  storico di prezzo, consumo e usura, prezzo medio nazionale dei carburanti e distributori
+  vicini con i loro prezzi, stile di guida e chi guidava, avviso di possibile incidente,
+  statistiche nel tempo, scadenze (tagliando, revisione, assicurazione, bollo), widget sulla
+  schermata home di Android.
 - **Dashboard personalizzate** ([dashboard](app/dashboards.md)): widget scelti da un catalogo
   di dati per uno o più veicoli; quella corrente sostituisce l'analisi di ogni veicolo, il
   layout si condivide con gli amici.

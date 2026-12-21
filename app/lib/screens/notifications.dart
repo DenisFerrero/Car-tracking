@@ -48,7 +48,10 @@ class NotificationsScreen extends ConsumerWidget {
                     return ListTile(
                       leading: CircleAvatar(backgroundColor: device?.color ?? Colors.grey, child: Icon(n.icon, color: Colors.white)),
                       title: Text(text.title, style: TextStyle(fontWeight: unread ? FontWeight.bold : FontWeight.normal)),
-                      subtitle: Text('${text.body} · ${formatAgo(l, n.createdAt)}'),
+                      subtitle: Text([
+                        '${text.body} · ${formatAgo(l, n.createdAt)}',
+                        if (n.data.address != null) n.data.address!,
+                      ].join('\n')),
                       trailing: unread ? const Icon(Icons.circle, size: 10, color: Colors.blue) : null,
                       onTap: () async {
                         if (unread) {
@@ -67,12 +70,12 @@ class NotificationsScreen extends ConsumerWidget {
 }
 
 /// Page of a notification: the summary of the month, the log for the errors of the platform,
-/// the sessions of the account for a new login, the live map for arrivals and parkings (and
+/// the sessions of the account for a new login, the live map for arrivals, parkings and crashes (and
 /// for viewers), the history for the alarms of the owner
 String notificationTarget(AppNotification n, {required bool owner}) {
   if (n.kind == 'platform_error') return '/account/admin/logs';
   if (n.kind == 'new_login') return '/account';
   if (n.deviceId == null) return '/account/summary?month=${n.data.month}';
-  final live = !owner || n.kind.startsWith('geofence') || n.kind.startsWith('parking') || n.kind.startsWith('car_alarm');
+  final live = !owner || n.kind.startsWith('geofence') || n.kind.startsWith('parking') || n.kind.startsWith('car_alarm') || n.kind == 'crash';
   return '/devices/${n.deviceId}?tab=${live ? 0 : 1}';
 }

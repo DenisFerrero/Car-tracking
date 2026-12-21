@@ -4,6 +4,7 @@
 #include "clock.h"
 #include "connections.h"
 #include "coordinates.h"
+#include "driving_events.h"
 #include "gnss.h"
 #include "modem.h"
 #include "ota.h"
@@ -463,6 +464,14 @@ static void runDriving() {
   uint8_t pendingEvents = 0;
   bool hadPower = externalPowerPresent();
 
+  // Driving style and crashes: the gravity of the car standing at the start; a crash latched
+  // before the trip (parked, motion detection paused) is not this trip's
+  HarshConfig harshConfig = {HARSH_THRESHOLD_MG, HARSH_MIN_MS, 3000};
+  HarshDetector harsh(harshConfig);
+  int16_t gravity[3];
+  if (readGravity(gravity)) harsh.reset(gravity);
+  impactDetected();
+
   auto record = [&](Point &point) {
     addCellWithFix(point);
     limitEnvironment(point);
@@ -491,6 +500,15 @@ static void runDriving() {
     if (hadPower && !hasPower && !antitheftPaused()) pendingEvents |= EVENT_POWER_LOST;
     hadPower = hasPower;
 
+    // A crash: its point recorded and sent right away. A harsh manoeuvre: on the next point
+    if (impactDetected()) {
+      pendingEvents |= EVENT_CRASH;
+      forceSend = true;
+      lastSample = 0;
+    }
+    int16_t acceleration[3];
+    if (readAcceleration(acceleration) && harsh.push(acceleration, millis())) pendingEvents |= EVENT_HARSH;
+
     // The car alarm starts or ends: its point is recorded and sent right away
     carAlarmPoll();
     if (rtcCarAlarm.unsent) {
@@ -518,7 +536,10 @@ static void runDriving() {
         lastFixAt = millis();
         Point out;
         if (pendingEvents) {
-          // An event is always recorded, and restarts the route from its point
+          // An event is always recorded, and restarts the route from its point; before a
+          // harsh manoeuvre the sample before it too (the speed before tells what it was)
+          Point before;
+          if ((pendingEvents & EVENT_HARSH) && filter.flush(before)) record(before);
           addEvents(point, pendingEvents);
           pendingEvents = 0;
           filter.reset();
@@ -750,6 +771,8 @@ void setup() {
 #endif
     if ((pins & (1ULL << PIN_ACCEL_INT)) && motionArmed()) {
       events |= EVENT_MOTION;
+      // Hit while parked (latched by the accelerometer): sent at once like the motion
+      if (impactDetected()) events |= EVENT_CRASH;
       if (checkTilt()) events |= EVENT_TILT;
     }
   } else if (cause == ESP_SLEEP_WAKEUP_TIMER && motionArmed() && rtcTiltReferenceValid &&

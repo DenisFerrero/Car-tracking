@@ -78,6 +78,8 @@ List<String> eventLabels(AppLocalizations l, int events) => [
       if (events & TrackEvents.lowBattery != 0) l.eventLowBattery,
       if (events & TrackEvents.carAlarm != 0) l.eventCarAlarm,
       if (events & TrackEvents.carAlarmEnd != 0) l.eventCarAlarmEnd,
+      if (events & TrackEvents.crash != 0) l.eventCrash,
+      if (events & TrackEvents.harsh != 0) l.eventHarsh,
     ];
 
 String kindLabel(AppLocalizations l, String kind) => switch (kind) {
@@ -148,6 +150,7 @@ String costText(AppLocalizations l, Map<String, dynamic> cost) {
     'long_stop' => (title: l.kindLongStop(data.device, data.hours ?? 1), body: l.notificationBodyLongStop(time)),
     'speeding' => (title: l.kindSpeeding(data.device, data.speed ?? 0), body: l.notificationBodySpeeding(data.limit ?? 0, time)),
     'usage_hours' => (title: l.kindUsageHours(data.device), body: l.notificationBodyUsageHours(time)),
+    'crash' => (title: l.kindCrash(data.device), body: l.notificationBodyCrash(time)),
     'firmware' => (
         title: l.firmwareNewTitle(data.version ?? ''),
         body: data.automatic == true ? l.firmwareNewAutomatic(data.device) : l.firmwareNewManual(data.device),

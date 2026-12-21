@@ -43,7 +43,7 @@ done
 (cd backend && NODE_ENV=development PORT=4000 LOG_LEVEL=warn TIMEZONE=Europe/Rome \
 	DATABASE_URL="postgres://postgres:dev@localhost:$DB_PORT/car_tracking" \
 	CRYPTO_MASTER_KEY=authelia-master-key-0123456789abcdef0123456789 \
-	PUBLIC_URL=http://localhost:4000 WEB_ROOT="$ROOT/$WEB" FUEL_PRICES_URL= \
+	PUBLIC_URL=http://localhost:4000 WEB_ROOT="$ROOT/$WEB" FUEL_PRICES_URL= FUEL_STATIONS_URL= \
 	OIDC_ISSUER=https://127.0.0.1:9091 OIDC_CLIENT_SECRET_FILE="$SECRETS/oidc_client_car_tracking" \
 	OIDC_CA_FILE="$SECRETS/tls.crt" exec node src/main.ts) &
 BACKEND=$!

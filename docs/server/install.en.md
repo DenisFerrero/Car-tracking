@@ -26,6 +26,8 @@ are files, see [Secrets](#secrets).
 | `BACKEND_MEMORY_LIMIT`, `BACKEND_HEAP_MB` | Maximum memory of the backend container (default `1g`, Docker units) and heap of Node in MB (default 768, about 3/4 of the limit): a bug or a heavy request don't take memory from the database on the same server |
 | `GITHUB_REPO` | Firmware and app versions from the releases of the repository (`owner/name`); if the repository is renamed only this variable changes. Optional token in `secrets/github_token` |
 | `FUEL_PRICES_URL` | Weekly average fuel prices of the Italian ministry (MASE); empty to disable |
+| `FUEL_STATIONS_URL` | Folder of the fuel stations and their prices of the Italian ministry (MIMIT, open data, every morning), for the [nearby stations](../app/features.md#fuel-stations-and-prices); empty to disable |
+| `GEOCODING_URL` | [Addresses](#addresses) instead of coordinates: the Photon of homelab-edge, `http://homelab-photon:2322`; empty (default) = coordinates only |
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Map tiles (OpenStreetMap by default, see below) |
 | `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache of the tiles](#maps) on the server (by default in the volume `tiles`, 2048 MB, 600 tiles a minute per address, 300 downloaded a minute from the provider by the whole server); empty `MAP_TILE_CACHE_DIR` to turn it off |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Position estimated from the cell](opencellid.md) without a GNSS fix: countries of OpenCelliD always downloaded (default `222`, Italy), days the countries where the trackers have been are kept (90) and an API for the missing cells, e.g. `https://api.beacondb.net/v1/geolocate` |
@@ -57,6 +59,27 @@ provider a day per address (IPv6 by /64; above it the missing ones answer 429) a
 only the cached ones; going over ends up in the [platform log](logs.md)). With many users set a
 compatible provider or your own tile server in `MAP_TILE_URL`; with an empty
 `MAP_TILE_CACHE_DIR` the app asks `MAP_TILE_URL` directly.
+
+### Addresses
+
+Trips, trip log, live position, notifications and widget show the address ("Via Roma 12,
+Torino") with the reverse geocoding of [Photon](https://github.com/komoot/photon) on
+OpenStreetMap. The backend asks every point once (rounded to about 10 m, in the language of the
+user) and keeps it in the database for 180 days; when Photon doesn't answer the coordinates
+stay. It is **optional**: without it car-tracking works the same with the coordinates, and the
+positions of the cars never go to a public service.
+
+Photon is a shared service of homelab-edge, also used by Travel Planner: it is turned on there
+with the `geocoding` profile and the data of the country (guide *Ricerca dei luoghi* of
+homelab-edge, `docs/geocoding.md`). Then in the `.env` of car-tracking:
+
+```bash
+GEOCODING_URL=http://homelab-photon:2322
+```
+
+and `docker compose up -d`. The backend reaches it from the `edge` network, which it is already
+on. When Photon doesn't have the language of the user, the backend asks for it once and then uses
+the local names. Another Photon of your own works the same: just its address in `GEOCODING_URL`.
 
 ### Position from the cell
 

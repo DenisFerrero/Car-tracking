@@ -128,9 +128,12 @@ describe("automatic updates, releases, fuel prices", { skip: SKIP }, () => {
 		assert.deepEqual(signed!.sha256, offer!.sha256);
 		// The tracker checks the signature of the SHA-256 of the image with the public key
 		assert.ok(crypto.verify("sha256", data, keys.publicKey, signed!.signature!));
-		const traffic = await h.sql<{ frame_type: number }[]>`
-			SELECT frame_type FROM traffic WHERE device_id = ${id} AND NOT uplink AND frame_type IN (${TYPE.FW_OFFER}, ${TYPE.FW_OFFER_SIGNED})`;
-		assert.deepEqual(traffic.map(row => row.frame_type).sort((a, b) => a - b), [TYPE.FW_OFFER, TYPE.FW_OFFER_SIGNED]);
+		// The traffic of a frame is written after it is sent: the tracker can have it first
+		const offers = async () => (await h.sql<{ frame_type: number }[]>`
+			SELECT frame_type FROM traffic WHERE device_id = ${id} AND NOT uplink AND frame_type IN (${TYPE.FW_OFFER}, ${TYPE.FW_OFFER_SIGNED})`)
+			.map(row => row.frame_type).sort((a, b) => a - b);
+		await waitFor(async () => (await offers()).length === 2);
+		assert.deepEqual(await offers(), [TYPE.FW_OFFER, TYPE.FW_OFFER_SIGNED]);
 		await tracker.close();
 	});
 

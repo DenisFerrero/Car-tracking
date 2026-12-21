@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_widget_label">Car Tracking</string>
+    <string name="car_widget_description">Where your car is and its parking</string>
+    <string name="car_widget_empty">Open the app and choose a car</string>
+</resources>

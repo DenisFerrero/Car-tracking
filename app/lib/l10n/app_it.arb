@@ -85,6 +85,8 @@
   "eventLowBattery": "Batteria scarica",
   "eventCarAlarm": "Antifurto dell'auto",
   "eventCarAlarmEnd": "Fine allarme dell'auto",
+  "eventCrash": "Urto",
+  "eventHarsh": "Manovra brusca",
   "kindMotion": "Movimento ad auto parcheggiata",
   "kindTilt": "Auto sollevata o inclinata",
   "kindPowerLost": "Alimentazione scollegata",
@@ -2488,5 +2490,208 @@
   },
   "newLoginUnknown": "Dispositivo sconosciuto",
   "clientWeb": "web",
-  "clientApp": "app"
+  "clientApp": "app",
+  "kpiDrivingScore": "Stile di guida",
+  "drivingScoreValue": "{n}/100",
+  "@drivingScoreValue": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "kpiHarsh": "Manovre brusche",
+  "kpiCrashes": "Urti",
+  "tripStyle": "Stile {n}/100",
+  "@tripStyle": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "harshDetail": "frenate {brakes} · accelerazioni {accels} · curve {turns}",
+  "@harshDetail": {
+    "placeholders": {
+      "brakes": {
+        "type": "String"
+      },
+      "accels": {
+        "type": "String"
+      },
+      "turns": {
+        "type": "String"
+      }
+    }
+  },
+  "tripCrash": "Urto durante il viaggio",
+  "tripDriver": "Guidava {name}",
+  "@tripDriver": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tripDriverPhone": "Guidava {name} (riconosciuto dal telefono)",
+  "@tripDriverPhone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "drivers": "Conducenti",
+  "driverUnknown": "Conducente non noto",
+  "driverTotals": "{n, plural, =1{1 viaggio} other{{n} viaggi}} · {km} km · stile {score}",
+  "@driverTotals": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "km": {
+        "type": "String"
+      },
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "drivingStyleHint": "Il punteggio scende con frenate, accelerazioni e curve brusche e con la velocità oltre i 130 km/h",
+  "tripDriverLabel": "Conducente",
+  "tripDriverAuto": "Dal telefono di chi guida",
+  "kindCrash": "Possibile incidente: {device}",
+  "@kindCrash": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationBodyCrash": "Urto forte rilevato alle {time}",
+  "@notificationBodyCrash": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mDrivingScore": "Stile di guida (punteggio)",
+  "mHarshEvents": "Manovre brusche",
+  "mCrashes": "Urti",
+  "chartDrivingScore": "Stile di guida",
+  "bluetoothTrackerHint": "In un'auto con il tracker, o di un amico, il telefono non invia posizioni: dice solo chi guida",
+  "fuelStations": "Distributori vicini",
+  "stationsEmpty": "Nessun distributore entro {km} km",
+  "@stationsEmpty": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "stationsOff": "I prezzi dei distributori non sono attivi su questo server",
+  "stationsNoFuel": "Indica il carburante del veicolo nei costi per vedere i prezzi",
+  "stationsNoPosition": "Nessuna posizione del veicolo",
+  "stationsSource": "Prezzi comunicati dai gestori al MIMIT, estrazione del {date}",
+  "@stationsSource": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "stationSelf": "self {price}",
+  "@stationSelf": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "stationServed": "servito {price}",
+  "@stationServed": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "stationUpdated": "prezzo del {date}",
+  "@stationUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "stationDistance": "{km} km",
+  "@stationDistance": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "sortByPrice": "Prezzo",
+  "sortByDistance": "Distanza",
+  "radiusKm": "Entro {n} km",
+  "@radiusKm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "stationCheapest": "Il più economico",
+  "refuelStation": "Eri da {station}: {price}/l self",
+  "@refuelStation": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "refuelUseStationPrice": "Usa il prezzo",
+  "widgetSection": "Widget sulla schermata home",
+  "widgetShow": "Mostra nel widget",
+  "widgetShowHint": "Il widget di Android mostra dove si trova e la sosta: aggiungilo dalla schermata home",
+  "widgetMoving": "In movimento, {speed} km/h",
+  "@widgetMoving": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetStopped": "Fermo dalle {time}",
+  "@widgetStopped": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetParkingUntil": "Sosta fino alle {time}",
+  "@widgetParkingUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetParked": "Sosta in corso",
+  "widgetUpdated": "Aggiornato alle {time}",
+  "@widgetUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetCarAlarm": "Antifurto in allarme!",
+  "widgetNoPosition": "Nessuna posizione"
 }

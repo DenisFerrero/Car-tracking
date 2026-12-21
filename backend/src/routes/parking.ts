@@ -71,6 +71,7 @@ export function registerParkingRoutes (app: FastifyInstance, ctx: Context): void
 				VALUES (${id}, ${request.auth!.user.id}, ${where?.lat ?? null}, ${where?.lon ?? null}, ${body.expiresAt}, ${body.remindMinutes}, ${body.note})
 				ON CONFLICT (device_id) WHERE ended_at IS NULL DO NOTHING`;
 		}
+		ctx.widgets.touch(id, true);
 		return state(id);
 	});
 
@@ -79,6 +80,7 @@ export function registerParkingRoutes (app: FastifyInstance, ctx: Context): void
 		await requireVehicle(sql, request.auth!.user, id);
 		const ended = await sql`UPDATE parkings SET ended_at = now() WHERE device_id = ${id} AND ended_at IS NULL`;
 		if (ended.count === 0) throw notFound("No parking");
+		ctx.widgets.touch(id, true);
 		return state(id);
 	});
 

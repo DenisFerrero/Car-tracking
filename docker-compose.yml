@@ -76,6 +76,10 @@ services:
       OPENCELLID_REFRESH_DAYS: ${OPENCELLID_REFRESH_DAYS:-30}
       CELL_GEOLOCATION_URL: ${CELL_GEOLOCATION_URL:-}
       FUEL_PRICES_URL: ${FUEL_PRICES_URL-https://sisen.mase.gov.it/dgsaie/api/v1/weekly-prices/report/export?format=CSV&lang=it}
+      FUEL_STATIONS_URL: ${FUEL_STATIONS_URL-https://www.mimit.gov.it/images/exportCSV/}
+      # Addresses of the positions (Photon): http://homelab-photon:2322 with the "geocoding"
+      # profile of homelab-edge (network edge); empty = coordinates only (docs/server/install.md)
+      GEOCODING_URL: ${GEOCODING_URL:-}
       GITHUB_REPO: ${GITHUB_REPO:-}
       GITHUB_TOKEN_FILE: /run/secrets/github_token
       # Push notifications on Android (docs/server/push.md): key of the service account and

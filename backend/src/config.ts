@@ -124,6 +124,14 @@ const schema = z.object({
 	// National average prices of the fuels (weekly survey of the Ministry, CSV), for the
 	// costs of the trips. Empty = disabled
 	FUEL_PRICES_URL: z.string().default("https://sisen.mase.gov.it/dgsaie/api/v1/weekly-prices/report/export?format=CSV&lang=it"),
+	// Fuel stations of Italy and their prices (open data of the Ministry of Enterprises, a new
+	// extraction every morning): the folder of anagrafica_impianti_attivi.csv and
+	// prezzo_alle_8.csv. Empty = disabled
+	FUEL_STATIONS_URL: z.string().default("https://www.mimit.gov.it/images/exportCSV/"),
+	// Addresses of the positions: Photon (reverse geocoding on OpenStreetMap), the optional one of
+	// homelab-edge (http://homelab-photon:2322). Empty = coordinates only: the positions of the
+	// cars never go to a public service by default
+	GEOCODING_URL: z.string().default(""),
 	// GitHub repository of the project (owner/name): new firmware images and app versions
 	// from its latest release. Empty = disabled. Optional token for the API rate limit
 	GITHUB_REPO: z.string().regex(/^$|^[\w.-]+\/[\w.-]+$/, "owner/name").default(""),

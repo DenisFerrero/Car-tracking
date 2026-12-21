@@ -1,14 +1,15 @@
 import type { Context } from "../context.ts";
 import type { DeviceKind } from "./access.ts";
-import { EVENT } from "../protocol/protocol.ts";
+import { ALARM_EVENTS, EVENT } from "../protocol/protocol.ts";
 import { allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import type { Sql } from "../db.ts";
-import { CONNECTION_COST, FRAME_OVERHEAD, tripsOfKind } from "./analytics.ts";
+import { CONNECTION_COST, FRAME_OVERHEAD, averageScore, tripsOfKind } from "./analytics.ts";
 import type { TrackPoint } from "./analytics.ts";
 
 // Summary of a device per local day (TIMEZONE): km, driving time, trips with the business /
 // personal km of the trip log (each trip whole in the day it starts in, as in the trip log),
-// resting voltage of the car battery, bytes on the SIM, alarm points. The job stores the past
+// resting voltage of the car battery, bytes on the SIM, alarm points, driving style (harsh
+// manoeuvres, score of the trips, crashes). The job stores the past
 // days (the last ones again: the offline spool of a tracker sends late points; older ones are
 // marked in daily_pending), today is computed when asked. It feeds the statistics over months,
 // the health of the car battery and the odometer.
@@ -43,6 +44,12 @@ export interface DayStats {
 	alarms: number;
 	/** Alarms of the car's own anti-theft (their starts) */
 	carAlarms: number;
+	/** Harsh brakings, accelerations and turns of the trips */
+	harshEvents: number;
+	/** Score 0-100 of the trips, weighted by their km; null without trips */
+	drivingScore: number | null;
+	/** Points with a crash (impact) */
+	crashes: number;
 }
 
 interface Device {
@@ -114,22 +121,26 @@ export async function computeDay (sql: Sql, timeZone: string, device: Device, da
 		restVoltage: device.kind === "tracker" ? restVoltage(points, before!.time) : null,
 		minVoltage: voltages.length ? round(Math.min(...voltages), 2) : null,
 		trafficBytes: traffic!.bytes + traffic!.frames * FRAME_OVERHEAD + traffic!.connections * CONNECTION_COST,
-		alarms: points.filter(point => point.events !== 0).length,
-		carAlarms: points.filter(point => (point.events & EVENT.CAR_ALARM) !== 0).length
+		alarms: points.filter(point => (point.events & ALARM_EVENTS) !== 0).length,
+		carAlarms: points.filter(point => (point.events & EVENT.CAR_ALARM) !== 0).length,
+		harshEvents: trips.reduce((sum, trip) => sum + trip.harshBrakes + trip.harshAccels + trip.harshTurns, 0),
+		drivingScore: averageScore(trips),
+		crashes: points.filter(point => (point.events & EVENT.CRASH) !== 0).length
 	};
 }
 
 export async function storeDay (sql: Sql, deviceId: number, stats: DayStats): Promise<void> {
 	await sql`
 		INSERT INTO daily_stats (device_id, day, distance_km, business_km, personal_km, driving_min, trips, max_speed,
-			rest_voltage, min_voltage, traffic_bytes, alarms, car_alarms)
+			rest_voltage, min_voltage, traffic_bytes, alarms, car_alarms, harsh_events, driving_score, crashes)
 		VALUES (${deviceId}, ${stats.day}, ${stats.distanceKm}, ${stats.businessKm}, ${stats.personalKm}, ${stats.drivingMin},
 			${stats.trips}, ${stats.maxSpeed}, ${stats.restVoltage}, ${stats.minVoltage}, ${stats.trafficBytes}, ${stats.alarms},
-			${stats.carAlarms})
+			${stats.carAlarms}, ${stats.harshEvents}, ${stats.drivingScore}, ${stats.crashes})
 		ON CONFLICT (device_id, day) DO UPDATE SET distance_km = excluded.distance_km, business_km = excluded.business_km,
 			personal_km = excluded.personal_km, driving_min = excluded.driving_min, trips = excluded.trips,
 			max_speed = excluded.max_speed, rest_voltage = excluded.rest_voltage, min_voltage = excluded.min_voltage,
-			traffic_bytes = excluded.traffic_bytes, alarms = excluded.alarms, car_alarms = excluded.car_alarms`;
+			traffic_bytes = excluded.traffic_bytes, alarms = excluded.alarms, car_alarms = excluded.car_alarms,
+			harsh_events = excluded.harsh_events, driving_score = excluded.driving_score, crashes = excluded.crashes`;
 }
 
 /** Marks of late points given back (a failed run): the earliest time stays */
@@ -205,7 +216,8 @@ export async function daysOf (sql: Sql, timeZone: string, device: Device, from: 
 	const rows = await sql<DayStats[]>`
 		SELECT to_char(day, 'YYYY-MM-DD') AS day, distance_km AS "distanceKm", business_km AS "businessKm", personal_km AS "personalKm",
 			driving_min AS "drivingMin", trips, max_speed AS "maxSpeed", rest_voltage AS "restVoltage", min_voltage AS "minVoltage",
-			traffic_bytes::float AS "trafficBytes", alarms, car_alarms AS "carAlarms"
+			traffic_bytes::float AS "trafficBytes", alarms, car_alarms AS "carAlarms", harsh_events AS "harshEvents",
+			driving_score AS "drivingScore", crashes
 		FROM daily_stats WHERE device_id = ${device.id} AND day >= ${from}::date AND day <= ${last}::date AND day < ${current}::date
 		ORDER BY day`;
 	return from <= current && last >= current ? [...rows, await computeDay(sql, timeZone, device, current)] : rows;

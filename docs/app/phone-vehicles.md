@@ -53,6 +53,12 @@ alla scelta sopra. Una pausa finisce quando l'auto viene riconosciuta.
   Bluetooth restano sul telefono: non vanno al server.
 - L'auto va prima associata nelle impostazioni Bluetooth del telefono; contano i dispositivi
   collegati (vivavoce o audio), un auricolare collegato insieme non dà fastidio.
+- **Auto con il tracker o di un amico**: il Bluetooth (e Android Auto) si collega anche a un
+  tracker o a un veicolo condiviso con te. In quell'auto il telefono non invia posizioni (il
+  tracker ha le sue, un veicolo condiviso si vede soltanto): dice solo al server che sei alla
+  guida, e i viaggi di quel periodo hanno te come
+  [conducente](features.md#chi-guidava). Anche nei tuoi veicoli il telefono ti segna come
+  conducente.
 
 ### Con Android Auto
 

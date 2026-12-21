@@ -1,7 +1,7 @@
 import type { WebSocket } from "ws";
 import type { Context } from "../context.ts";
 import { IMEI_PATTERN } from "../crypto/device.ts";
-import { FW_CHUNK_SIZE, FW_MAX_WINDOW, MAX_FRAME_SIZE, ProtocolError, STATUS, TYPE, decodeCommandResult, decodeFirmwareRequest,
+import { EVENT, FW_CHUNK_SIZE, FW_MAX_WINDOW, MAX_FRAME_SIZE, ProtocolError, STATUS, TYPE, decodeCommandResult, decodeFirmwareRequest,
 	decodeFirmwareResult, decodeHello, decodeTelemetry, decryptFrame, encodeFirmwareChunk, parseFrame, plainType } from "../protocol/protocol.ts";
 import type { Point } from "../protocol/protocol.ts";
 import { viewerPosition } from "../services/access.ts";
@@ -550,6 +550,9 @@ export class Gateway implements Downlink {
 			for (const kind of carAlarmKinds(row.events)) {
 				await this.#afterSave(deviceId, () => this.#onCarAlarm(deviceId, kind, row.time, { lat: row.lat, lon: row.lon }));
 			}
+			if (row.events & EVENT.CRASH) {
+				await this.#afterSave(deviceId, () => notifier.notifyCrash(deviceId, row.time, { lat: row.lat, lon: row.lon }));
+			}
 		}
 		// Every point of the frame, not only the new ones: the areas go on from the last point
 		// they checked (checked_at), so a frame sent again after a failure is evaluated, and the
@@ -558,6 +561,12 @@ export class Gateway implements Downlink {
 		await this.#afterSave(deviceId, () => this.#ctx.geofences.evaluate(deviceId, rows));
 		await this.#afterSave(deviceId, () => promptParking(this.#ctx, deviceId, rows));
 		await this.#afterSave(deviceId, () => alertDriving(this.#ctx, deviceId, rows));
+		// The widgets that show the car: at once for the engine off, alarms and crashes
+		const added = rows.filter(row => fresh.has(row.time.getTime()));
+		if (added.length > 0) {
+			const urgent = added.some(row => row.status === STATUS.ENGINE_OFF || (row.events & (EVENT.CAR_ALARM | EVENT.CAR_ALARM_END | EVENT.CRASH)) !== 0);
+			this.#ctx.widgets.touch(deviceId, urgent);
+		}
 	}
 
 	/** Start or end of an alarm of the car: state of the device for the apps, then the notifications */

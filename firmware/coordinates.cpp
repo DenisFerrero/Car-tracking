@@ -60,16 +60,25 @@ bool initSensors() {
   }
 
   if (lisReady) {
-    // Wake-on-motion on INT1, direct register writes (not exposed by the Adafruit library)
+    // Wake-on-motion on INT1, direct register writes (not exposed by the Adafruit library).
+    // 8g full scale: a crash goes well beyond 2g; the library reads the scale from CTRL_REG4
     writeRegisterI2C(lisAddress, 0x20, 0x57);  // CTRL_REG1: 100Hz ODR, X/Y/Z enabled
     // High-pass filter only on INT1: the output registers keep the gravity for the tilt
     writeRegisterI2C(lisAddress, 0x21, 0x01);  // CTRL_REG2: High-pass filter enabled for INT1
     writeRegisterI2C(lisAddress, 0x22, 0x40);  // CTRL_REG3: Route IA1 (Interrupt Activity 1) to INT1
-    writeRegisterI2C(lisAddress, 0x23, 0x00);  // CTRL_REG4: 2g full scale
-    writeRegisterI2C(lisAddress, 0x24, 0x08);  // CTRL_REG5: Latch interrupt on INT1 pin
-    writeRegisterI2C(lisAddress, 0x32, 0x10);  // INT1_THS: Movement threshold (~250mg)
+    writeRegisterI2C(lisAddress, 0x23, 0x20);  // CTRL_REG4: 8g full scale (62mg per threshold step)
+    writeRegisterI2C(lisAddress, 0x24, 0x0A);  // CTRL_REG5: Latch IA1 (INT1 pin) and IA2
+    writeRegisterI2C(lisAddress, 0x32, 0x04);  // INT1_THS: Movement threshold (~250mg)
     writeRegisterI2C(lisAddress, 0x33, 0x00);  // INT1_DURATION: Trigger immediately
     writeRegisterI2C(lisAddress, 0x30, 0x2A);  // INT1_CFG: Enable X-High, Y-High, Z-High interrupts
+#if CRASH_THRESHOLD_MG > 0
+    // Crash on IA2, not routed to a pin: latched, read by impactDetected() while awake and at
+    // the wake up of a motion. Without the high-pass filter: the gravity is part of it, far
+    // below the threshold
+    writeRegisterI2C(lisAddress, 0x36, (uint8_t)(CRASH_THRESHOLD_MG / 62));  // INT2_THS
+    writeRegisterI2C(lisAddress, 0x37, (uint8_t)(CRASH_MIN_MS / 10));         // INT2_DURATION: samples at 100Hz
+    writeRegisterI2C(lisAddress, 0x34, 0x2A);  // INT2_CFG: X-High, Y-High, Z-High
+#endif
     Serial.println("LIS3DH initialized for wake-on-motion");
   } else {
     Serial.println("LIS3DH not found, check wiring!");
@@ -79,8 +88,30 @@ bool initSensors() {
 }
 
 void clearAccelInterrupt() {
-  // Reading INT1_SRC (0x31) clears the latch
-  if (lisReady) readRegisterI2C(lisAddress, 0x31);
+  // Reading INT1_SRC (0x31) clears the latch; INT2_SRC (0x35) the one of the crash: a crash
+  // seen while asleep counts only when its motion wakes the tracker up (impactDetected first)
+  if (!lisReady) return;
+  readRegisterI2C(lisAddress, 0x31);
+  readRegisterI2C(lisAddress, 0x35);
+}
+
+bool impactDetected() {
+#if CRASH_THRESHOLD_MG > 0
+  // INT2_SRC: IA (0x40) set by an impact since the last read, which clears it
+  return lisReady && (readRegisterI2C(lisAddress, 0x35) & 0x40);
+#else
+  return false;
+#endif
+}
+
+bool readAcceleration(int16_t sample[3]) {
+  if (!lisReady) return false;
+  sensors_event_t event;
+  lis.getEvent(&event);
+  sample[0] = (int16_t)lroundf(event.acceleration.x / 9.80665f * 1000.0f);
+  sample[1] = (int16_t)lroundf(event.acceleration.y / 9.80665f * 1000.0f);
+  sample[2] = (int16_t)lroundf(event.acceleration.z / 9.80665f * 1000.0f);
+  return true;
 }
 
 bool samplePoint(Point &point, Status status) {
