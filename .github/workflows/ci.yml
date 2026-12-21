@@ -97,7 +97,9 @@ jobs:
 
   # The image built as the release does (backend + web app), a TimescaleDB, Playwright in a
   # browser: login at a fake OpenID Connect provider and reload, refuels, areas, summary, users
-  # outside the group refused (e2e/run.sh)
+  # outside the group refused; a simulated tracker and its alerts, sharing between two users,
+  # phone uploads, administration, English, restarts of the database and of the backend
+  # (e2e/run.sh)
   e2e:
     runs-on: ubuntu-24.04
     steps:

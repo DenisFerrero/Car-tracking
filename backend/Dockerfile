@@ -7,6 +7,8 @@ FROM ghcr.io/cirruslabs/flutter:3.44.0 AS web
 ARG APP_VERSION=0.0.0
 WORKDIR /src/app
 COPY app/pubspec.yaml app/pubspec.lock ./
+# Local packages of the pubspec (path dependencies)
+COPY app/packages/ ./packages/
 RUN flutter pub get
 COPY app/ ./
 RUN flutter build web --release --no-web-resources-cdn --pwa-strategy=none --dart-define=APP_VERSION=$APP_VERSION

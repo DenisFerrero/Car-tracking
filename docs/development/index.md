@@ -115,23 +115,47 @@ arduino-cli compile --fqbn esp32:esp32:esp32 firmware --library <LilyGo-Modem-Se
 `e2e/run.sh` prova la web app come la usa una persona: costruisce l'immagine del backend
 (backend e web app, come la release), avvia un TimescaleDB e un provider OpenID Connect finto
 al posto di Authelia (stessa immagine, una pagina con un pulsante per utente) e lancia
-Playwright (Chromium, immagine ufficiale) sulla stessa rete Docker. Gli scenari, uno dopo
-l'altro sullo stesso account: accesso dell'amministratore e pagina ricaricata (il codice
-monouso non resta nell'indirizzo); veicolo senza tracker; due pieni e il consumo reale; area
-poligonale disegnata sulla mappa; riepilogo del mese; link temporaneo alla posizione aperto
-da un altro browser senza account e revocato; uscita, utente senza gruppo rifiutato e utente
-del gruppo riportato sulla pagina chiesta. Le mappe usano tasselli del backend stesso (nessuna richiesta ai server OSM).
+Playwright (Chromium, immagine ufficiale) sulla stessa rete Docker. Gli scenari, un file
+per argomento in `e2e/tests/`:
+
+- **piattaforma** (`platform.spec.ts`): accesso dell'amministratore e pagina ricaricata (il
+  codice monouso non resta nell'indirizzo); veicolo senza tracker; due pieni e il consumo
+  reale; area poligonale disegnata sulla mappa; riepilogo del mese; link temporaneo alla
+  posizione aperto da un altro browser senza account e revocato; uscita, utente senza gruppo
+  rifiutato e utente del gruppo riportato sulla pagina chiesta;
+- **tracker** (`tracker.spec.ts`): un tracker simulato con il protocollo binario del firmware
+  (`e2e/tests/tracker.ts`, cifrato con la chiave del suo IMEI) aggiunto con IMEI e codice di
+  abbinamento, seguito in tempo reale; poi gli avvisi di un viaggio: velocità, orari, arrivo
+  in un'area, sosta proposta allo spegnimento, antifurto dell'auto;
+- **condivisione** (`sharing.spec.ts`): due persone in due browser diventano amiche con il
+  codice personale, il dispositivo condiviso in sola visione si vede in tempo reale, le API
+  rifiutano il resto, la revoca lo toglie dalla pagina aperta;
+- **telefono** (`phone.spec.ts`): le posizioni caricate con il token del telefono vanno al
+  veicolo o alla persona, un token sbagliato è rifiutato, scendendo dall'auto la sosta viene
+  proposta;
+- **amministrazione** (`admin.spec.ts`): stato dei backup (i file di homelab-edge creati da
+  `run.sh`), utenti, un utente bloccato e sbloccato, il log della piattaforma senza l'indirizzo
+  del client;
+- **inglese** (`english.spec.ts`): la lingua scelta nell'account, numeri e importi
+  all'inglese, nessun testo italiano rimasto nelle pagine principali;
+- **riavvii** (`restart.spec.ts`, per ultimi): il database e poi il backend riavviati con una
+  pagina aperta e un tracker collegato; la sessione resta valida, pagina e tracker si
+  ricollegano da soli, i dati ci sono. `run.sh` riavvia i container su richiesta dei test (un
+  file in `e2e/control/`).
+
+Le mappe usano tasselli del backend stesso (nessuna richiesta ai server OSM).
 
 ```sh
 sh e2e/run.sh                                         # costruisce l'immagine e prova
 E2E_IMAGE=ct-e2e:local sh e2e/run.sh                  # immagine già costruita
+E2E_IMAGE=ct-e2e:local sh e2e/run.sh tests/tracker.spec.ts   # solo alcuni test
 E2E_IMAGE=ct-e2e:local E2E_WEB=app/build/web sh e2e/run.sh   # web app di un flutter build locale
 ```
 
 Flutter disegna su un canvas: i test accendono la semantica (l'albero di accessibilità dà al
 DOM testi, pulsanti e campi) e cercano gli elementi per ruolo ed etichetta, con i testi
-italiani letti da `app/lib/l10n/app_it.arb`. Screenshot e trace dei test falliti in
-`e2e/results/`, report in `e2e/report/`; la CI li allega al job `e2e`.
+italiani (e inglesi) letti da `app/lib/l10n/app_it.arb` (`app_en.arb`). Screenshot e trace dei
+test falliti in `e2e/results/`, report in `e2e/report/`; la CI li allega al job `e2e`.
 
 
 ### Accesso con Authelia vera

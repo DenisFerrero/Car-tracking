@@ -25,7 +25,9 @@ OpenStreetMap maps, no Google token.
   automatic).
 - **Phone as a tracker** ([phone and vehicles](app/phone-vehicles.md)): without hardware, the
   phone shares the position of the person or of a **vehicle** of the user, which has trips,
-  costs, odometer and deadlines like a tracker.
+  costs, odometer and deadlines like a tracker; it recognizes the car by its
+  [Bluetooth](app/phone-vehicles.md#recognizing-the-car-by-its-bluetooth) or by
+  [Android Auto](app/phone-vehicles.md#with-android-auto) and switches to its vehicle by itself.
 - **Platform**: users created in lldap (no public sign-up), login with Authelia (password and
   passkeys, the same as the other home services), friends and temporary shares, arrival areas, notifications in the app and [push](server/push.md).
 - **Analysis** ([features](app/features.md)): trips, trip log for reimbursements, costs with

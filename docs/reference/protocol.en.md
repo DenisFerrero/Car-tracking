@@ -147,4 +147,6 @@ end up more than 10 minutes in the future and the server drops them.
 
 Phones don't use this protocol: they send positions as JSON over HTTPS
 (`POST /api/phones/positions`) with the upload token of the phone; every point can name the
-vehicle of the user it's shared from (`vehicleId`).
+vehicle of the user it's shared from (`vehicleId`). When the phone leaves the car it
+recognized, `parked` (`vehicleId` and time) comes with the last batch: the server suggests the
+parking.

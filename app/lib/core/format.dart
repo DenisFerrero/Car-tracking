@@ -146,6 +146,8 @@ String costText(AppLocalizations l, Map<String, dynamic> cost) {
     'geofence_exit' => (title: l.kindGeofenceExit(data.device), body: l.notificationBodyExit(data.area ?? '', time)),
     'phone_battery' => (title: l.kindPhoneBattery(data.device, data.battery ?? 0), body: l.notificationBodyPhoneBattery(time)),
     'long_stop' => (title: l.kindLongStop(data.device, data.hours ?? 1), body: l.notificationBodyLongStop(time)),
+    'speeding' => (title: l.kindSpeeding(data.device, data.speed ?? 0), body: l.notificationBodySpeeding(data.limit ?? 0, time)),
+    'usage_hours' => (title: l.kindUsageHours(data.device), body: l.notificationBodyUsageHours(time)),
     'firmware' => (
         title: l.firmwareNewTitle(data.version ?? ''),
         body: data.automatic == true ? l.firmwareNewAutomatic(data.device) : l.firmwareNewManual(data.device),

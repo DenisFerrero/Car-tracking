@@ -1,3 +1,4 @@
+import 'package:car_tracking/core/api.dart';
 import 'package:car_tracking/core/login_browser.dart';
 import 'package:car_tracking/screens/auth.dart';
 import 'package:car_tracking/screens/map_overview.dart';
@@ -149,9 +150,44 @@ void main() {
     expect(auth.backend.calls('/api/auth/oidc/exchange'), isEmpty);
   });
 
+  testWidgets('session ended on the server: back to the login with the reason, by a call or by the channel', (tester) async {
+    final auth = AuthBackend('full');
+    final app = TestApp(auth.backend);
+    await app.start(tester);
+    expect(find.byType(MapOverviewScreen), findsOneWidget);
+    // A login to confirm is not the end of the session
+    auth.backend.on('GET', '/api/account/export', (_) => Reply.error(401, 'step_up_required'));
+    await expectLater(app.api.get('/api/account/export'), throwsA(isA<ApiException>()));
+    await settle(tester);
+    expect(app.session.loggedIn, isTrue);
+
+    // Blocked, or closed from another device: the next call is refused
+    auth.stage = 'none';
+    auth.backend.on('GET', '/api/devices', (_) => Reply.error(401, 'unauthorized'));
+    await expectLater(app.api.get('/api/devices'), throwsA(isA<ApiException>()));
+    await settle(tester);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text(it.loginErrEnded), findsOneWidget);
+    expect(app.live.active, isFalse);
+
+    // The realtime channel closed by the server for the session (4001), even without calls
+    await tester.pumpWidget(const SizedBox());
+    final channel = AuthBackend('full');
+    final other = TestApp(channel.backend);
+    await other.start(tester);
+    expect(other.session.loggedIn, isTrue);
+    channel.stage = 'none';
+    await other.socket.drop(4001);
+    await settle(tester);
+    expect(find.text(it.loginErrEnded), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    expect(other.sockets, hasLength(1));
+  });
+
   test('texts of the failures', () {
     for (final (code, text) in [
       ('unauthorized', it.loginErrUnauthorized),
+      ('ended', it.loginErrEnded),
       ('disabled', it.loginErrDisabled),
       ('expired', it.loginErrExpired),
       ('unavailable', it.loginErrUnavailable),

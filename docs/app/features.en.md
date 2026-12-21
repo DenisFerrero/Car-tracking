@@ -79,6 +79,13 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
   the end comes before the start it goes past midnight, e.g. 23:00-6:00).
 - **Long stop**: alert when the device stays still for more than 1-48 hours outside the areas
   of the user.
+- **Speed alert**: a trip above 50-150 km/h (a new driver, a car lent).
+- **Moving at certain times**: the device moves on the chosen days and time range (the car at
+  night, e.g. 23:00-6:00; every night by default).
+- The two trip alerts come **once per trip** (a stop longer than 5 minutes starts another),
+  with the time and the place; everyone chooses their own, people it's shared with too, in the
+  *Settings* of the device or its menu. Points arriving more than 30 minutes late (the queue of
+  a tracker left without network) don't alert.
 - **Low battery** of a shared phone: threshold 10-50%.
 - **Car battery health** (trackers): average resting voltage of the last 7 days; < 12.2 V weak
   (alert at most every 14 days).
@@ -168,7 +175,10 @@ For trackers and vehicles, from the panel of the live map (*Park*):
   after the start) or with *End parking*; ended parkings are deleted after 30 days.
 
 With *Settings → Suggest the parking at ignition off* (trackers) a notification at ignition off
-suggests setting it, at most once every 10 minutes and not while one is active. If the backend
+suggests setting it, at most once every 10 minutes and not while one is active. For
+[vehicles without a tracker](phone-vehicles.md#when-you-get-out-of-the-car) *Suggest the
+parking when you get out* does the same when the phone leaves the car (Bluetooth or Android
+Auto disconnected for more than 2 minutes), where the car was last seen. If the backend
 was down at the end and more than 60 minutes have passed, the notice doesn't arrive late.
 
 ## Your data

@@ -154,6 +154,8 @@ class Device {
     this.battery,
     this.pausedUntil,
     this.stopAlertHours,
+    this.speedAlert,
+    this.usageSchedule,
     this.batteryAlert,
     this.archived = false,
     this.installations = const [],
@@ -186,6 +188,8 @@ class Device {
         battery: json['battery'] as int?,
         pausedUntil: _date(json['pausedUntil']),
         stopAlertHours: json['stopAlertHours'] as int?,
+        speedAlert: json['speedAlert'] as int?,
+        usageSchedule: json['usageSchedule'] == null ? null : AreaSchedule.fromJson(json['usageSchedule'] as Map<String, dynamic>),
         batteryAlert: json['batteryAlert'] as int?,
         archived: json['archived'] == true,
         installations: [
@@ -221,9 +225,12 @@ class Device {
   int? battery;
   DateTime? pausedUntil;
 
-  /// Alerts of the logged user: long stop after these hours outside their areas, low
-  /// battery (%) of a phone shared with them; null = off
+  /// Alerts of the logged user: long stop after these hours outside their areas, a trip faster
+  /// than this (km/h), a trip in these hours of the week, low battery (%) of a phone shared with
+  /// them; null = off
   int? stopAlertHours;
+  int? speedAlert;
+  AreaSchedule? usageSchedule;
   int? batteryAlert;
 
   /// Vehicle kept for its history, hidden from the map
@@ -323,6 +330,8 @@ class NotificationData {
     this.others,
     this.client,
     this.agent,
+    this.speed,
+    this.limit,
   });
 
   factory NotificationData.fromJson(Map<String, dynamic>? json, DateTime fallback) => NotificationData(
@@ -349,6 +358,8 @@ class NotificationData {
         others: _int(json?['others']),
         client: json?['client'] as String?,
         agent: json?['agent'] as String?,
+        speed: _int(json?['speed']),
+        limit: _int(json?['limit']),
         time: _date(json?['time']) ?? fallback,
       );
 
@@ -393,6 +404,10 @@ class NotificationData {
   /// new_login: 'web' or 'app', and the browser or phone (e.g. "Chrome su Windows", may be empty)
   final String? client;
   final String? agent;
+
+  /// speeding: speed of the point and limit chosen by the user (km/h)
+  final int? speed;
+  final int? limit;
   final DateTime time;
 }
 
@@ -445,6 +460,8 @@ class AppNotification {
         'geofence_exit' => Icons.logout,
         'phone_battery' => Icons.battery_alert,
         'long_stop' => Icons.timer,
+        'speeding' => Icons.speed,
+        'usage_hours' => Icons.nightlight,
         'battery_health' => Icons.battery_3_bar,
         'maintenance' => Icons.build,
         'firmware' => Icons.system_update,

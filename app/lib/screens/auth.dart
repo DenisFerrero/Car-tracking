@@ -48,6 +48,7 @@ String loginErrorText(AppLocalizations l, String code) => switch (code) {
       'unauthorized' => l.loginErrUnauthorized,
       'disabled' => l.loginErrDisabled,
       'expired' => l.loginErrExpired,
+      'ended' => l.loginErrEnded,
       'unavailable' => l.loginErrUnavailable,
       'cancelled' => l.loginCancelled,
       _ => l.loginErrFailed,

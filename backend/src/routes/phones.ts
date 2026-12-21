@@ -4,6 +4,8 @@ import type { Context } from "../context.ts";
 import { hashToken, randomToken } from "../auth/secrets.ts";
 import { badRequest, parse, unauthorized } from "../http/errors.ts";
 import { requireDevice, viewerPosition } from "../services/access.ts";
+import { alertDriving } from "../services/driving.ts";
+import { promptLeftVehicle } from "../services/parking.ts";
 import { idParams } from "./devices.ts";
 import { createVehicle, vehicleBody } from "../services/trackers.ts";
 
@@ -20,7 +22,9 @@ import { createVehicle, vehicleBody } from "../services/trackers.ts";
 // Vehicles: the cars of a user without a tracker (kind 'vehicle'). While driving the phone
 // shares "from the vehicle": its fixes carry the id of the vehicle and become the positions
 // of the car (trips, costs, odometer, deadlines, areas, shares of the car), not of the
-// person. Only the owner of the phone and of the vehicle can do it.
+// person. Only the owner of the phone and of the vehicle can do it. When the phone leaves the
+// car it recognized (its Bluetooth or Android Auto disconnected) the app says so ("parked"):
+// the owner gets the proposal of a parking, as at the ignition off of a tracker.
 
 export const MAX_PHONES = 5;
 export { MAX_VEHICLES } from "../services/trackers.ts";
@@ -135,8 +139,14 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 			positions: z.array(fix).max(MAX_BATCH).default([]),
 			battery: z.number().int().min(0).max(100).optional(),
 			pausedUntil: z.iso.datetime({ offset: true }).transform(value => new Date(value))
-				.refine(value => value.getTime() < Date.now() + MAX_PAUSE_MS, "Pause too long").nullable().optional()
-		}).refine(value => value.positions.length > 0 || value.battery !== undefined || value.pausedUntil !== undefined, "Nothing to save"), request.body);
+				.refine(value => value.getTime() < Date.now() + MAX_PAUSE_MS, "Pause too long").nullable().optional(),
+			// The phone left this vehicle at this time (after its last fixes, in this batch or before)
+			parked: z.strictObject({
+				vehicleId: z.number().int().positive().max(2 ** 31 - 1),
+				time: z.iso.datetime({ offset: true }).transform(value => new Date(value))
+			}).optional()
+		}).refine(value => value.positions.length > 0 || value.battery !== undefined || value.pausedUntil !== undefined || value.parked !== undefined,
+			"Nothing to save"), request.body);
 		const [phone] = token.length < 20 || token.length > 100 ? [] : await sql<{ id: number }[]>`
 			SELECT id FROM devices WHERE upload_token_hash = ${hashToken(token)} AND kind = 'phone'`;
 		if (!phone) throw unauthorized("Unknown upload token", "invalid_token");
@@ -154,7 +164,7 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		}
 
 		// Vehicles named by the fixes: owned by the owner of the phone, the others are skipped
-		const named = [...new Set(body.positions.flatMap(point => point.vehicleId === undefined ? [] : [point.vehicleId]))];
+		const named = [...new Set([...body.positions.flatMap(point => point.vehicleId === undefined ? [] : [point.vehicleId]), ...body.parked ? [body.parked.vehicleId] : []])];
 		const vehicles = new Set(named.length === 0 ? [] : (await sql<{ id: number }[]>`
 			SELECT v.device_id AS id FROM device_users v JOIN devices d ON d.id = v.device_id
 			JOIN device_users p ON p.user_id = v.user_id AND p.device_id = ${id} AND p.role = 'owner'
@@ -183,7 +193,14 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 				stale: false,
 				events: 0
 			}));
-		if (rows.length === 0) return result(0);
+		// After the fixes of the batch: the parking starts from the last position of the car
+		const park = async () => {
+			if (body.parked && vehicles.has(body.parked.vehicleId)) await promptLeftVehicle(ctx, body.parked.vehicleId, body.parked.time);
+		};
+		if (rows.length === 0) {
+			await park();
+			return result(0);
+		}
 
 		const inserted = await sql<{ time: Date; device_id: number }[]>`
 			INSERT INTO positions ${sql(rows)} ON CONFLICT (device_id, time) DO NOTHING RETURNING time, device_id`;
@@ -204,8 +221,11 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		// checked, so a batch sent again after an error here (500, the app tries again) is
 		// evaluated, and the fixes already seen are skipped
 		for (const target of targets) {
-			await ctx.geofences.evaluate(target, rows.filter(row => row.device_id === target && row.accuracy <= AREA_ACCURACY));
+			const precise = rows.filter(row => row.device_id === target && row.accuracy <= AREA_ACCURACY);
+			await ctx.geofences.evaluate(target, precise);
+			await alertDriving(ctx, target, precise);
 		}
+		await park();
 		return result(accepted);
 	});
 }

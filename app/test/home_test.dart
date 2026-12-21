@@ -263,6 +263,7 @@ void main() {
     });
 
     testWidgets('name, first contact in realtime, open the device', (tester) async {
+      final semantics = tester.ensureSemantics();
       final backend = claimBackend();
       final app = TestApp(backend);
       await app.start(tester);
@@ -289,6 +290,8 @@ void main() {
       await tapAndSettle(tester, find.text(it.addToAccount));
       expect(backend.lastBody('/api/devices/claim')['color'], '#E53935');
       expect(find.text(it.waitingTracker), findsOneWidget);
+      // Announced on its own, not merged in the step as a progress bar
+      expect(tester.getSemantics(find.text(it.waitingTracker)), isSemantics(label: it.waitingTracker, isLiveRegion: true));
 
       app.socket.emit({'type': 'device', 'deviceId': 1, 'online': false});
       await settle(tester);
@@ -296,8 +299,10 @@ void main() {
       app.socket.emit({'type': 'registered', 'deviceId': 1});
       await settle(tester);
       expect(find.text(it.trackerConnected), findsOneWidget);
+      expect(tester.getSemantics(find.text(it.trackerConnected)), isSemantics(label: it.trackerConnected, isLiveRegion: true));
       await tapAndSettle(tester, find.text(it.openDevice));
       expect(find.byType(DeviceScreen), findsOneWidget);
+      semantics.dispose();
     });
 
     testWidgets('first contact found by the slow poll, or later', (tester) async {

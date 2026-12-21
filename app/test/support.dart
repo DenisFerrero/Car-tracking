@@ -250,6 +250,7 @@ class FakePhoneService implements PhoneService {
   int? battery = 80;
   Duration uploadEvery = Duration.zero;
   Duration? keepAlive;
+  Duration leaveAfter = const Duration(minutes: 2);
   final fixes = StreamController<Fix>.broadcast();
   final _status = StreamController<PhoneStatus>.broadcast();
   final titles = <String>[];
@@ -270,7 +271,8 @@ class FakePhoneService implements PhoneService {
     uploader?.stop();
     stored = config;
     titles.add(labels['title']!);
-    uploader = PhoneUploader(config, fixes.stream, client: _client, uploadEvery: uploadEvery, keepAlive: keepAlive, battery: () async => battery, onStatus: (status) {
+    uploader = PhoneUploader(config, fixes.stream,
+        client: _client, uploadEvery: uploadEvery, keepAlive: keepAlive, leaveAfter: leaveAfter, battery: () async => battery, onStatus: (status) {
       // The service stops by itself, like on the phone
       if (status.gone) {
         stored = null;
@@ -309,8 +311,44 @@ class FakePhoneService implements PhoneService {
   @override
   void drive(int? vehicleId) {
     uploader?.drive(vehicleId);
-    if (stored case final config?) stored = config.withVehicle(vehicleId);
+    if (stored case final config?) stored = config.withChoices(vehicle: vehicleId, car: config.carVehicleId, bluetooth: config.bluetoothVehicles);
   }
+
+  @override
+  void carVehicle(int? vehicleId) {
+    uploader?.carVehicle(vehicleId);
+    if (stored case final config?) stored = config.withChoices(vehicle: config.vehicleId, car: vehicleId, bluetooth: config.bluetoothVehicles);
+  }
+
+  @override
+  void linkBluetooth(Map<String, int> vehicles) {
+    uploader?.linkBluetooth(vehicles);
+    if (stored case final config?) stored = config.withChoices(vehicle: config.vehicleId, car: config.carVehicleId, bluetooth: vehicles);
+  }
+
+  @override
+  void onlyInCar(bool value) {
+    uploader?.carOnly(value);
+    if (stored case final config?) {
+      stored = config.withChoices(vehicle: config.vehicleId, car: config.carVehicleId, bluetooth: config.bluetoothVehicles, onlyInCar: value);
+    }
+  }
+
+  /// "Nearby devices" granted, and the devices paired with the phone
+  bool bluetoothGranted = true;
+  List<PairedDevice> paired = const [];
+
+  @override
+  Future<bool> requestBluetooth() async => bluetoothGranted;
+
+  @override
+  Future<List<PairedDevice>> pairedDevices() async => paired;
+
+  /// Android Auto connected or not, as the background service hears it
+  void car(bool connected) => uploader?.car(connected);
+
+  /// The Bluetooth addresses connected, as the background service hears them
+  void bluetooth(Set<String> connected) => uploader?.bluetooth(connected);
 
   void emit({double lat = 45.07, double lon = 7.68, double accuracy = 8, double? speed = 30, DateTime? time}) =>
       fixes.add((time: time ?? DateTime.now(), lat: lat, lon: lon, accuracy: accuracy, speed: speed, altitude: 240));
@@ -409,7 +447,15 @@ class FakeSocket implements WebSocketChannel {
   void emit(Map<String, dynamic> event) => _incoming.add(jsonEncode(event));
   void emitRaw(Object data) => _incoming.add(data);
   void fail() => _incoming.addError(Exception('broken'));
-  Future<void> drop() => _incoming.close();
+
+  /// Closed by the server, with its code (4001: the session ended)
+  Future<void> drop([int? code]) {
+    closeCode = code;
+    return _incoming.close();
+  }
+
+  @override
+  int? closeCode;
 
   @override
   Stream<dynamic> get stream => _incoming.stream;

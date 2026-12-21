@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { runJobs } from "../server.ts";
+import { alertDriving, tripAlerts } from "../services/driving.ts";
 import { localTime } from "../services/schedule.ts";
 import { Harness, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
 
-// Areas with a schedule, low battery of a phone, long stop
+// Areas with a schedule, low battery of a phone, long stop, speed and hours of the trips
 
 const HOME = { lat: 45.4642, lon: 9.19 };
 const AWAY = { lat: 45.4822, lon: 9.19 };
@@ -159,7 +160,7 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		await waitFor(() => received().length === 2);
 
 		// A higher threshold starts again; off
-		assert.deepEqual((await h.api("PATCH", alerts, { token: bruno.token, body: { batteryAlert: 40 } })).body, { stopAlertHours: null, batteryAlert: 40 });
+		assert.deepEqual((await h.api("PATCH", alerts, { token: bruno.token, body: { batteryAlert: 40 } })).body, { stopAlertHours: null, speedAlert: null, usageSchedule: null, batteryAlert: 40 });
 		await battery(18);
 		await waitFor(() => received().length === 3);
 		assert.equal((await h.api("PATCH", alerts, { token: bruno.token, body: { batteryAlert: null } })).body.batteryAlert, null);
@@ -180,7 +181,7 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		for (const stopAlertHours of [0, 73, 1.5, "2"]) {
 			assert.equal((await h.api("PATCH", alerts, { token: anna.token, body: { stopAlertHours } })).status, 400);
 		}
-		assert.deepEqual((await h.api("PATCH", alerts, { token: anna.token, body: { stopAlertHours: 2 } })).body, { stopAlertHours: 2 });
+		assert.deepEqual((await h.api("PATCH", alerts, { token: anna.token, body: { stopAlertHours: 2 } })).body, { stopAlertHours: 2, speedAlert: null, usageSchedule: null });
 		assert.equal((await h.api("GET", device, { token: anna.token })).body.stopAlertHours, 2);
 		assert.equal((await h.api("GET", device, { token: bruno.token })).body.stopAlertHours, null);
 		assert.equal((await h.api("PATCH", alerts, { token: bruno.token, body: { stopAlertHours: 4 } })).body.stopAlertHours, 4);
@@ -272,5 +273,89 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		assert.deepEqual((await h.api("POST", path, { token: upload, body: batch })).body, { accepted: 0 });
 		assert.equal((await entered()).length, 1);
 		for (const area of areas) await h.api("DELETE", `/api/geofences/${area.body.id}`, { token: bruno.token });
+	});
+
+	test("speed and hours of the trips: each user their own, once per trip, not late points", async () => {
+		const device = `/api/devices/${phoneId}`;
+		const alerts = `${device}/alerts`;
+		const today = localTime(new Date(), "Europe/Rome").day;
+		const always = { days: [today], from: "00:00", to: "00:00" };
+		const never = { days: [1, 2, 3, 4, 5, 6, 7].filter(day => day !== today), from: "00:00", to: "00:00" };
+		for (const body of [{ speedAlert: 29 }, { speedAlert: 251 }, { speedAlert: 90.5 }, { usageSchedule: { days: [] , from: "00:00", to: "00:00" } }, { usageSchedule: "night" }]) {
+			assert.equal((await h.api("PATCH", alerts, { token: anna.token, body })).status, 400, JSON.stringify(body));
+		}
+		assert.deepEqual((await h.api("PATCH", alerts, { token: anna.token, body: { speedAlert: 90 } })).body,
+			{ stopAlertHours: null, speedAlert: 90, usageSchedule: null });
+		const viewer = await h.api("PATCH", alerts, { token: bruno.token, body: { speedAlert: 130, usageSchedule: { days: [today, today], from: "00:00", to: "00:00" } } });
+		assert.deepEqual([viewer.body.speedAlert, viewer.body.usageSchedule, viewer.body.batteryAlert], [130, always, null]);
+		assert.deepEqual([(await h.api("GET", device, { token: anna.token })).body.speedAlert, (await h.api("GET", device, { token: bruno.token })).body.usageSchedule],
+			[90, always]);
+
+		const annaLive = await h.live(anna.token);
+		const brunoLive = await h.live(bruno.token);
+		const of = (live: typeof annaLive, kind: string) => live.of("notification").filter(item => item.notification.kind === kind);
+		// Within the last 30 minutes (older points don't notify)
+		const base = 1500;
+		// A trip: 100 km/h (Anna), then 140 (Bruno): moving in Bruno's hours from the first point
+		await h.api("POST", path, { token: upload, body: { positions: [fix(base, HOME, { speed: 50 }), fix(base - 15, AWAY, { speed: 100 })] } });
+		await h.api("POST", path, { token: upload, body: { positions: [fix(base - 30, FAR, { speed: 140 }), fix(base - 45, FAR, { speed: 150 })] } });
+		await waitFor(() => of(annaLive, "speeding").length === 1 && of(brunoLive, "speeding").length === 1 && of(brunoLive, "usage_hours").length === 1);
+		const speeding = of(annaLive, "speeding")[0]!.notification;
+		assert.deepEqual([speeding.data.speed, speeding.data.limit, speeding.lat], [100, 90, AWAY.lat]);
+		assert.deepEqual([of(brunoLive, "speeding")[0]!.notification.data.speed, of(brunoLive, "speeding")[0]!.notification.data.limit], [140, 130]);
+		// The same batch again, then the same trip a few minutes later: nothing more
+		await h.api("POST", path, { token: upload, body: { positions: [fix(base - 30, FAR, { speed: 140 })] } });
+		await h.api("POST", path, { token: upload, body: { positions: [fix(base - 240, FAR, { speed: 160 })] } });
+		await sleep(150);
+		assert.equal(of(annaLive, "speeding").length + of(brunoLive, "speeding").length + of(brunoLive, "usage_hours").length + of(annaLive, "usage_hours").length, 3);
+
+		// A new trip after a stop of more than 5 minutes; Bruno's hours never: only the speed
+		await h.api("PATCH", alerts, { token: bruno.token, body: { usageSchedule: never } });
+		await h.api("POST", path, { token: upload, body: { positions: [fix(base - 600, FAR, { speed: 0 }), fix(base - 615, HOME, { speed: 135 })] } });
+		await waitFor(() => of(annaLive, "speeding").length === 2 && of(brunoLive, "speeding").length === 2);
+		await sleep(150);
+		assert.equal(of(brunoLive, "usage_hours").length, 1);
+
+		// Off; an expired share doesn't notify
+		await h.api("PATCH", alerts, { token: anna.token, body: { speedAlert: null } });
+		await h.sql`UPDATE device_users SET expires_at = now() - interval '1 minute' WHERE device_id = ${phoneId} AND user_id = ${bruno.id}`;
+		await h.api("POST", path, { token: upload, body: { positions: [fix(base - 1200, HOME, { speed: 200 })] } });
+		await sleep(150);
+		assert.equal(of(annaLive, "speeding").length + of(brunoLive, "speeding").length, 4);
+		await h.sql`UPDATE device_users SET expires_at = NULL, speed_alert = NULL, usage_schedule = NULL WHERE device_id = ${phoneId} AND user_id = ${bruno.id}`;
+		annaLive.close();
+		brunoLive.close();
+	});
+
+	test("trips of the alerts: gaps, late points, a failing user doesn't stop the others", async () => {
+		const at = (seconds: number, speed: number) => ({ time: new Date(Date.UTC(2026, 0, 1, 12) + seconds * 1000), lat: 45, lon: 9, speed, status: 0, stale: false });
+		const now = Date.UTC(2026, 0, 1, 12, 30);
+		const fast = (point: { speed: number | null }) => (point.speed ?? 0) > 100;
+		// Two trips (a gap of 6 minutes), the second one fast later on
+		const points = [at(0, 120), at(60, 130), at(420, 50), at(480, 110)];
+		const result = tripAlerts(points, null, fast, now);
+		assert.deepEqual(result.notify.map(point => point.speed), [120, 110]);
+		assert.equal(result.alertedAt!.getTime(), points[3]!.time.getTime());
+		// Already notified up to the second point; points up to then were seen
+		assert.deepEqual(tripAlerts(points, points[1]!.time, fast, now).notify.map(point => point.speed), [110]);
+		// Not fast: nothing, nothing to remember
+		assert.deepEqual(tripAlerts([at(0, 20)], null, fast, now), { notify: [], alertedAt: null });
+		// Older than 30 minutes: not notified
+		assert.deepEqual(tripAlerts([at(0, 120)], null, fast, now + 3600e3).notify, []);
+
+		// No moving point: nothing read; a user that fails doesn't stop the others
+		await alertDriving(h.server.ctx, phoneId, [{ ...at(0, 120), status: 1 }]);
+		await h.sql`UPDATE device_users SET speed_alert = 50, speed_alerted_at = NULL WHERE device_id = ${phoneId}`;
+		const notifier = h.server.ctx.notifier as unknown as Record<string, unknown>;
+		const notifyUser = h.server.ctx.notifier.notifyUser.bind(h.server.ctx.notifier);
+		let calls = 0;
+		notifier.notifyUser = (...args: Parameters<typeof notifyUser>) => ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyUser(...args);
+		try {
+			await assert.rejects(alertDriving(h.server.ctx, phoneId, [{ ...at(0, 120), time: new Date() }]), /connection refused/);
+		} finally {
+			delete notifier.notifyUser;
+		}
+		assert.equal(calls, 2);
+		await h.sql`UPDATE device_users SET speed_alert = NULL WHERE device_id = ${phoneId}`;
 	});
 });

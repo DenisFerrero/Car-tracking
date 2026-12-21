@@ -326,6 +326,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginErrExpired => 'The login expired: try again.';
 
   @override
+  String get loginErrEnded => 'The session was closed: log in again.';
+
+  @override
   String get loginErrUnavailable =>
       'Login page unreachable: try again shortly.';
 
@@ -1442,6 +1445,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stopAlertAfterOne => 'Notify after an hour';
 
   @override
+  String get alertTurnOff => 'Turn off';
+
+  @override
+  String get speedAlert => 'Speed alert';
+
+  @override
+  String get speedAlertHint =>
+      'Notifies you, once per trip, if the device goes faster than this (a new driver, a car lent). Everyone chooses their own, people it\'s shared with too.';
+
+  @override
+  String speedAlertAbove(int n) {
+    return 'Notify above $n km/h';
+  }
+
+  @override
+  String get usageAlert => 'Moving at certain times';
+
+  @override
+  String get usageAlertHint =>
+      'Notifies you, once per trip, if the device moves on the chosen days and hours (the car at night, say); an end before the start goes past midnight. Everyone chooses their own.';
+
+  @override
+  String usageAlertOn(String schedule) {
+    return 'Notify: $schedule';
+  }
+
+  @override
+  String kindSpeeding(String device, int n) {
+    return '$device at $n km/h';
+  }
+
+  @override
+  String notificationBodySpeeding(int m, String time) {
+    return 'Over your limit of $m km/h, at $time';
+  }
+
+  @override
+  String kindUsageHours(String device) {
+    return '$device is moving';
+  }
+
+  @override
+  String notificationBodyUsageHours(String time) {
+    return 'Left at $time, in the hours you chose';
+  }
+
+  @override
   String get areaSchedule => 'Only at certain times';
 
   @override
@@ -2492,6 +2542,86 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aciSearchWeb => 'Search the web';
 
   @override
+  String get bluetoothCars => 'Recognize the car by its Bluetooth';
+
+  @override
+  String get bluetoothHint =>
+      'When the phone connects to the Bluetooth of a car linked here, the positions go to its vehicle (and a pause ends); disconnected it goes back to the choice above. It comes before Android Auto, with the app closed too.';
+
+  @override
+  String get bluetoothLink => 'Link the Bluetooth of a car';
+
+  @override
+  String get bluetoothPickDevice => 'Bluetooth of the car';
+
+  @override
+  String get bluetoothPickVehicle => 'Which vehicle?';
+
+  @override
+  String get bluetoothIsCar => 'Car audio';
+
+  @override
+  String bluetoothDevice(String device) {
+    return 'Bluetooth: $device';
+  }
+
+  @override
+  String bluetoothConnectedNow(String device) {
+    return 'Connected now to $device: the positions go here';
+  }
+
+  @override
+  String bluetoothLinked(String device, String vehicle) {
+    return '$device linked to $vehicle';
+  }
+
+  @override
+  String get bluetoothUnlink => 'Unlink';
+
+  @override
+  String get bluetoothDenied =>
+      'Reading the Bluetooth of the car needs the Nearby devices permission';
+
+  @override
+  String get bluetoothNonePaired =>
+      'No paired device: pair the car in the Bluetooth settings of the phone first';
+
+  @override
+  String get androidAuto => 'With Android Auto';
+
+  @override
+  String get androidAutoOff => 'No change';
+
+  @override
+  String get androidAutoHint =>
+      'When the phone connects to Android Auto the positions go to this vehicle (and a pause ends); disconnected it goes back to the choice above. It works while sharing, with the app closed too.';
+
+  @override
+  String androidAutoConnected(String vehicle) {
+    return 'Android Auto connected: the positions go to $vehicle';
+  }
+
+  @override
+  String get onlyInCar => 'Share only in the car';
+
+  @override
+  String get onlyInCarHint =>
+      'Outside the car the phone sends no positions and the GPS stays off; when it recognizes the car (Bluetooth or Android Auto) it resumes by itself and the positions go to its vehicle. The sharing stays on, with its notification.';
+
+  @override
+  String get onlyInCarNeedsCar =>
+      'Link the Bluetooth of a car or choose a vehicle for Android Auto first';
+
+  @override
+  String get phoneWaitingCar => 'Waiting for the car';
+
+  @override
+  String get phoneWaitingCarSub => 'No positions sent, GPS off';
+
+  @override
+  String get phoneNotificationWaiting => 'Waiting for the car: GPS off';
+
+  @override
   String costPerKm(String cost) {
     return 'Estimated cost: $cost/km';
   }
@@ -3233,6 +3363,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get parkingPromptHint =>
       'When you turn off the engine a notification suggests setting the parking and its end';
+
+  @override
+  String get parkingPromptVehicle => 'Suggest the parking when you get out';
+
+  @override
+  String get parkingPromptVehicleHint =>
+      'When the phone disconnects from the Bluetooth or Android Auto of this car (for over 2 minutes) a notification suggests setting the parking where it was left';
 
   @override
   String get errParkingPast => 'The end has already passed';

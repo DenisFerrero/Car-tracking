@@ -49,6 +49,10 @@ class ApiClient {
   /// Browser: cookie session, no token to keep
   final bool web;
 
+  /// The session is gone on the server (blocked, closed from another device, expired): any
+  /// call answered 401 `unauthorized` (the login and the step-up have codes of their own)
+  VoidCallback? onUnauthorized;
+
   /// Client type for the backend: different session lifetimes and transport
   String get clientType => web ? 'web' : 'app';
 
@@ -119,11 +123,13 @@ class ApiClient {
     if (response.statusCode >= 400) {
       final dynamic data = response.body.isEmpty ? null : _decode(response.body);
       final map = data is Map ? data : const {};
-      throw ApiException(
+      final error = ApiException(
         response.statusCode,
         map['error']?.toString() ?? 'http_${response.statusCode}',
         map['message']?.toString() ?? 'HTTP ${response.statusCode}',
       );
+      if (error.status == 401 && error.code == 'unauthorized') onUnauthorized?.call();
+      throw error;
     }
     return response;
   }

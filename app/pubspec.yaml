@@ -49,6 +49,9 @@ dependencies:
   qr_flutter: 4.1.0
   geolocator: 14.1.1
   flutter_foreground_task: 11.0.2
+  # Android Auto connected: the phone shares from the car (part of the app, packages/)
+  car_connection:
+    path: packages/car_connection
   battery_plus: 7.1.1
   # Private folder of the app: the queue of the fixes of the phone survives a restart
   path_provider: 2.1.6

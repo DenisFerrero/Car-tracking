@@ -9,7 +9,7 @@ export const DEFAULT_LOCALE: Locale = "en";
 export type NotificationKind =
 	"motion" | "tilt" | "power_lost" | "low_battery" | "car_alarm" | "car_alarm_end" | "offline" | "online" | "geofence_enter" | "geofence_exit" |
 	"phone_battery" | "long_stop" | "battery_health" | "maintenance" | "firmware" | "monthly_summary" | "platform_error" |
-	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login";
+	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login" | "speeding" | "usage_hours";
 
 export interface NotificationData {
 	device: string;
@@ -18,6 +18,9 @@ export interface NotificationData {
 	battery?: number;
 	/** long_stop: hours chosen by the owner */
 	hours?: number;
+	/** speeding: speed of the point and limit chosen by the user (km/h) */
+	speed?: number;
+	limit?: number;
 	/** battery_health: mean resting voltage of the car battery */
 	voltage?: number;
 	/** maintenance: kind and title of the deadline, soon or passed, days and km left */
@@ -139,6 +142,8 @@ const TEXTS: Record<Locale, Texts> = {
 			body: `${device}: scade alle ${clock}`
 		}),
 		parking_expired: ({ device, clock }) => ({ title: "Sosta scaduta", body: `${device}: scaduta alle ${clock}` }),
+		speeding: ({ device, speed, limit, clock }) => ({ title: `${device} a ${speed} km/h`, body: `Oltre il tuo limite di ${limit} km/h, ore ${clock}` }),
+		usage_hours: ({ device, clock }) => ({ title: `${device} in movimento`, body: `Partito alle ${clock}, negli orari che hai scelto` }),
 		new_login: ({ client, agent, clock }) => ({
 			title: "Nuovo accesso",
 			body: `${agent || "Dispositivo sconosciuto"} (${client === "app" ? "app" : "web"}), ore ${clock}: se non sei tu, chiudi la sessione in Account`
@@ -180,6 +185,8 @@ const TEXTS: Record<Locale, Texts> = {
 			body: `${device}: ends at ${clock}`
 		}),
 		parking_expired: ({ device, clock }) => ({ title: "Parking ended", body: `${device}: ended at ${clock}` }),
+		speeding: ({ device, speed, limit, clock }) => ({ title: `${device} at ${speed} km/h`, body: `Over your limit of ${limit} km/h, at ${clock}` }),
+		usage_hours: ({ device, clock }) => ({ title: `${device} is moving`, body: `Left at ${clock}, in the hours you chose` }),
 		new_login: ({ client, agent, clock }) => ({
 			title: "New login",
 			body: `${agent || "Unknown device"} (${client === "app" ? "app" : "web"}), at ${clock}: if it wasn't you, end the session in Account`

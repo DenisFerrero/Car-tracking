@@ -34,6 +34,67 @@ La scelta si cambia in qualsiasi momento, anche durante la condivisione, e resta
 successive. I punti in coda senza rete mantengono la scelta fatta quando sono stati presi.
 *Aggiungi veicolo* crea un veicolo e lo sceglie subito.
 
+### Riconoscere l'auto dal Bluetooth
+
+Sotto le scelte, **Riconosci l'auto dal Bluetooth** collega il Bluetooth di un'auto a un
+veicolo: *Collega il Bluetooth di un'auto* mostra i dispositivi già associati al telefono (le
+autoradio per prime), poi chiede il veicolo se ce n'è più di uno. Mentre il telefono è collegato
+a quel Bluetooth le posizioni vanno a quel veicolo, senza toccare niente; scollegato tornano
+alla scelta sopra. Una pausa finisce quando l'auto viene riconosciuta.
+
+- Una riga per ogni auto: con più auto, ognuna porta i viaggi al suo veicolo. Un Bluetooth
+  collegato di nuovo a un altro veicolo sostituisce il collegamento di prima; *Scollega* lo
+  toglie. Eliminare il veicolo toglie anche i suoi collegamenti.
+- Vale prima di Android Auto: con il Bluetooth di un'auto collegata, la scelta di Android Auto
+  non conta.
+- Funziona anche senza Android Auto e con l'app chiusa (il servizio in background si accorge
+  del collegamento), mentre il telefono condivide.
+- Su Android 12 e successivi chiede il permesso **Dispositivi nelle vicinanze**. Gli indirizzi
+  Bluetooth restano sul telefono: non vanno al server.
+- L'auto va prima associata nelle impostazioni Bluetooth del telefono; contano i dispositivi
+  collegati (vivavoce o audio), un auricolare collegato insieme non dà fastidio.
+
+### Con Android Auto
+
+Sotto il Bluetooth, **Con Android Auto** indica un veicolo per l'auto: mentre il telefono è
+collegato ad Android Auto (con il cavo o senza fili) le posizioni vanno a quel veicolo, senza
+toccare niente; scollegato tornano alla scelta sopra. Una pausa finisce quando Android Auto si
+collega: in auto le posizioni sono dell'auto. *Nessun cambio* lo disattiva.
+
+- Funziona mentre il telefono condivide, anche con l'app chiusa: è il servizio in background
+  ad accorgersi del collegamento.
+- L'app non mostra niente sullo schermo dell'auto e non serve Google Play: legge da Android
+  Auto solo se è collegato (la stessa informazione di `CarConnection` della libreria Android
+  for Cars), sul telefono con Android Auto installato.
+- Con più auto, il veicolo scelto qui riceve i viaggi di tutte quelle con Android Auto: per
+  distinguerle si collega il Bluetooth di ognuna, che ha la precedenza.
+
+### Condividere solo in auto
+
+**Condividi solo in auto** (sotto Android Auto, quando c'è un Bluetooth collegato o un veicolo
+per Android Auto): fuori dall'auto il telefono non invia posizioni e il **GPS resta spento**;
+quando riconosce l'auto riprende da solo e le posizioni vanno al suo veicolo, scendendo si
+ferma di nuovo. Si avvia la condivisione una volta: poi non serve più toccare niente.
+
+- La condivisione resta attiva con la sua notifica fissa (*In attesa dell'auto: GPS spento*):
+  è il servizio in background che si accorge del Bluetooth e di Android Auto, anche con l'app
+  chiusa e dopo un riavvio. Android non lascia avviare in modo affidabile la localizzazione da
+  un'app chiusa, per questo il servizio resta acceso, senza GPS.
+- Nel frattempo gli amici non vedono la posizione della persona: dopo l'ultimo punto il
+  telefono risulta fermo, poi non raggiungibile.
+- Si spegne da solo se non c'è più niente per riconoscere l'auto (nessun Bluetooth collegato e
+  nessun veicolo per Android Auto).
+
+### Quando scendi dall'auto
+
+Quando il telefono resta scollegato per più di 2 minuti dall'auto che aveva riconosciuto
+(Bluetooth o Android Auto), l'app lo dice al server insieme agli ultimi punti; se nelle
+*Impostazioni* del veicolo è attivo **Proponi la sosta quando scendi**, arriva la notifica che
+propone la [sosta](features.md#sosta) nel punto dove l'auto è stata vista per ultima. Una
+breve caduta del Bluetooth (un semaforo, il motore spento e riacceso al distributore) non
+conta; come per i tracker, al massimo una proposta ogni 10 minuti e nessuna se la sosta è già
+in corso.
+
 ## Veicoli senza tracker
 
 *Dispositivi → Aggiungi → Veicolo senza tracker* (anche dal browser): nome, modello,

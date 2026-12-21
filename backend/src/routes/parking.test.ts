@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { STATUS } from "../protocol/protocol.ts";
-import { promptParking, runParkings } from "../services/parking.ts";
+import { promptLeftVehicle, promptParking, runParkings } from "../services/parking.ts";
 import { Harness, Tracker, point, sleep, waitFor } from "../test/harness.ts";
 import type { Live, User } from "../test/harness.ts";
 
 // Parking of a vehicle: the place from the latest position, the optional end of the ticket
 // with its reminder and its notification, the end when the vehicle leaves or by hand, the
-// proposal at the ignition off
+// proposal at the ignition off, or when the phone leaves a vehicle without a tracker
 
 describe("parking", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL not set" }, () => {
 	let h: Harness;
@@ -124,7 +124,6 @@ describe("parking", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL
 
 	test("proposal at the ignition off: owners who want it, fresh points, once in a while, not while parked", async () => {
 		const prompt = `/api/devices/${car}/parking/prompt`;
-		assert.equal((await h.api("PUT", `/api/devices/${vehicle}/parking/prompt`, { token: anna.token, body: { enabled: true } })).body.error, "not_a_tracker");
 		assert.equal((await h.api("PUT", prompt, { token: anna.token, body: { enabled: "yes" } })).status, 400);
 		// Off: nothing
 		tracker.send([point(new Date(Date.now() - 10e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]);
@@ -157,5 +156,44 @@ describe("parking", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL
 		const [row] = await h.sql<{ count: number; prompt: boolean }[]>`
 			SELECT (SELECT count(*)::int FROM parkings WHERE device_id = ${car}) AS count, parking_prompt AS prompt FROM devices WHERE id = ${car}`;
 		assert.deepEqual([row!.count, row!.prompt], [0, false]);
+	});
+
+	test("proposal when the phone leaves a vehicle: its owner, after the last fixes, fresh, once in a while", async () => {
+		const phone = await h.api("POST", "/api/phones", { token: anna.token, body: { name: "Pixel" } });
+		const upload = phone.body.uploadToken as string;
+		const other = (await h.api("POST", "/api/vehicles", { token: bruno.token, body: { name: "Brava" } })).body.id as number;
+		const send = (body: unknown) => h.api("POST", "/api/phones/positions", { token: upload, body });
+		const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+		const before = notices("parking_prompt").length;
+		const prompt = `/api/devices/${vehicle}/parking/prompt`;
+		assert.equal((await h.api("PUT", `/api/devices/${phone.body.id}/parking/prompt`, { token: anna.token, body: { enabled: true } })).body.error, "not_a_vehicle");
+		assert.equal((await h.api("PUT", prompt, { token: bruno.token, body: { enabled: true } })).status, 404);
+
+		// Off: nothing, the fixes are saved
+		const fixes = [{ time: ago(200), lat: 45.1, lon: 7.7, accuracy: 10, speed: 40, vehicleId: vehicle },
+			{ time: ago(120), lat: 45.11, lon: 7.71, accuracy: 10, speed: 0, vehicleId: vehicle }];
+		assert.deepEqual((await send({ positions: fixes, parked: { vehicleId: vehicle, time: ago(60) } })).body, { accepted: 2 });
+		await sleep(200);
+		assert.equal(notices("parking_prompt").length, before);
+		assert.equal((await h.api("PUT", prompt, { token: anna.token, body: { enabled: true } })).body.prompt, true);
+		// The vehicle of another user, a leave too old: nothing
+		assert.equal((await send({ parked: { vehicleId: other, time: ago(30) } })).status, 200);
+		assert.equal((await send({ parked: { vehicleId: vehicle, time: ago(20 * 60) } })).status, 200);
+		await sleep(200);
+		assert.equal(notices("parking_prompt").length, before);
+		// Alone: where the car was last seen
+		assert.deepEqual((await send({ parked: { vehicleId: vehicle, time: ago(30) } })).body, { accepted: 0 });
+		await waitFor(() => notices("parking_prompt").length === before + 1);
+		const proposal = notices("parking_prompt").at(-1)!.notification;
+		assert.deepEqual([proposal.deviceId, proposal.lat, proposal.lon], [vehicle, 45.11, 7.71]);
+		// Again a few minutes later: nothing
+		await send({ positions: [{ ...fixes[1], time: ago(10) }], parked: { vehicleId: vehicle, time: ago(5) } });
+		await sleep(200);
+		assert.equal(notices("parking_prompt").length, before + 1);
+		// No position of the vehicle before the leave: nothing
+		const empty = (await h.api("POST", "/api/vehicles", { token: anna.token, body: { name: "Vuota" } })).body.id as number;
+		await h.api("PUT", `/api/devices/${empty}/parking/prompt`, { token: anna.token, body: { enabled: true } });
+		assert.equal(await promptLeftVehicle(h.server.ctx, empty, new Date()), false);
+		assert.equal((await send({ parked: { vehicleId: vehicle, time: "yesterday" } })).status, 400);
 	});
 });

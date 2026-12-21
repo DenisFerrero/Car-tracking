@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The Bluetooth of the cars: paired devices and connections (Android 12+: "Nearby
+         devices", asked by the app; before: granted at install) -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- The state of Android Auto, from its content provider (Android 11+: another app's
+         provider is visible only when declared) -->
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
+</manifest>

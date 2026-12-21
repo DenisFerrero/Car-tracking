@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:battery_plus/battery_plus.dart';
+import 'package:car_connection/car_connection.dart' as cars;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -15,7 +16,9 @@ import 'phone_uploader.dart';
 // Android foreground service of the phone sharing (flutter_foreground_task): it runs in
 // its own isolate, so it keeps sending when the app is closed from the recent apps, and
 // starts again after a reboot or an update of the app (with the position allowed "all
-// the time"). Excluded from the coverage: it needs a real phone.
+// the time"). It also recognizes the car, by its Bluetooth or Android Auto
+// (packages/car_connection), with the app closed too; sharing only in the car, the GPS stays
+// off until a car is recognized. Excluded from the coverage: it needs a real phone.
 
 const _configKey = 'phone.config';
 const _labelsKey = 'phone.labels';
@@ -87,8 +90,15 @@ void phoneTaskStart() {
 
 class _PhoneTaskHandler extends TaskHandler {
   PhoneUploader? _uploader;
+  StreamSubscription<bool>? _car;
+  StreamSubscription<Set<String>>? _bluetooth;
+  // The fixes of the GPS go to the uploader through [_fixes]; [_gps] is null while waiting for
+  // the car (GPS off)
+  final _fixes = StreamController<Fix>();
+  StreamSubscription<Fix>? _gps;
   Map<String, String> _labels = {};
   DateTime? _shownPause;
+  bool? _shownWaiting;
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
@@ -100,7 +110,7 @@ class _PhoneTaskHandler extends TaskHandler {
     final labels = await FlutterForegroundTask.getData<String>(key: _labelsKey);
     if (labels != null) _labels = Map<String, String>.from(jsonDecode(labels) as Map);
     final battery = Battery();
-    _uploader = PhoneUploader(config, _positions(), store: await _queueStore(), battery: () async {
+    _uploader = PhoneUploader(config, _fixes.stream, store: await _queueStore(), battery: () async {
       try {
         return await battery.batteryLevel;
       } on Exception {
@@ -108,21 +118,42 @@ class _PhoneTaskHandler extends TaskHandler {
       }
     }, onStatus: (status) {
       FlutterForegroundTask.sendDataToMain(status.toJson());
-      if (status.pausedUntil != _shownPause) _showPause(status.pausedUntil);
+      _gpsWhenNeeded(status.waiting);
+      if (status.pausedUntil != _shownPause || status.waiting != _shownWaiting) _showState(status.pausedUntil, status.waiting);
       if (status.gone) {
         _forgetConfig();
         FlutterForegroundTask.stopService();
       }
     })
       ..start();
+    _gpsWhenNeeded(_uploader!.waiting);
+    if (_uploader!.waiting) _showState(null, true);
+    // The car recognized: its Bluetooth, or Android Auto
+    _car = cars.carConnected().handleError((Object _) {}).listen((connected) => _uploader?.car(connected));
+    _bluetooth = cars.bluetoothConnected().handleError((Object _) {}).listen((connected) => _uploader?.bluetooth(connected));
   }
 
-  /// Text and button of the notification: "Pause 1 hour" or "Resume"
-  void _showPause(DateTime? until) {
+  /// The GPS on, or off while waiting for the car
+  void _gpsWhenNeeded(bool waiting) {
+    if (waiting) {
+      _gps?.cancel();
+      _gps = null;
+    } else {
+      _gps ??= _positions().listen(_fixes.add);
+    }
+  }
+
+  /// Text and button of the notification: "Pause 1 hour" or "Resume"; waiting for the car
+  void _showState(DateTime? until, bool waiting) {
     _shownPause = until;
+    _shownWaiting = waiting;
     final time = until == null ? '' : '${until.hour.toString().padLeft(2, '0')}:${until.minute.toString().padLeft(2, '0')}';
     FlutterForegroundTask.updateService(
-      notificationText: until == null ? _labels['text'] : _labels['paused']?.replaceAll('{time}', time),
+      notificationText: waiting
+          ? _labels['waiting']
+          : until == null
+              ? _labels['text']
+              : _labels['paused']?.replaceAll('{time}', time),
       notificationButtons: [
         until == null
             ? NotificationButton(id: 'pause', text: _labels['pause'] ?? 'Pause')
@@ -147,16 +178,36 @@ class _PhoneTaskHandler extends TaskHandler {
       final seconds = data['pause'];
       uploader.pause(seconds is int ? Duration(seconds: seconds) : null);
     }
-    // From the app: {'vehicle': id or null}, also after a restart of the service
+    // From the app: {'vehicle': id or null}, {'carVehicle': id or null}, {'bluetooth':
+    // {address: vehicle}} and {'onlyInCar': bool}, also after a restart of the service
+    if (data is Map && data['onlyInCar'] is bool) {
+      uploader.carOnly(data['onlyInCar'] as bool);
+      _saveConfig(uploader.current);
+    }
     if (data is Map && data.containsKey('vehicle')) {
       final id = data['vehicle'];
       uploader.drive(id is int ? id : null);
-      _saveConfig(uploader.config.withVehicle(uploader.vehicleId));
+      _saveConfig(uploader.current);
+    }
+    if (data is Map && data.containsKey('carVehicle')) {
+      final id = data['carVehicle'];
+      uploader.carVehicle(id is int ? id : null);
+      _saveConfig(uploader.current);
+    }
+    if (data is Map && data['bluetooth'] is Map) {
+      uploader.linkBluetooth({
+        for (final MapEntry(:key, :value) in (data['bluetooth'] as Map).entries)
+          if (key is String && value is int) key: value,
+      });
+      _saveConfig(uploader.current);
     }
   }
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    await _car?.cancel();
+    await _bluetooth?.cancel();
+    await _gps?.cancel();
     _uploader?.stop();
     await _uploader?.flush();
     await _uploader?.saved();
@@ -260,4 +311,19 @@ class ForegroundPhoneService implements PhoneService {
 
   @override
   void drive(int? vehicleId) => FlutterForegroundTask.sendDataToTask({'vehicle': vehicleId});
+
+  @override
+  void carVehicle(int? vehicleId) => FlutterForegroundTask.sendDataToTask({'carVehicle': vehicleId});
+
+  @override
+  void linkBluetooth(Map<String, int> vehicles) => FlutterForegroundTask.sendDataToTask({'bluetooth': vehicles});
+
+  @override
+  void onlyInCar(bool value) => FlutterForegroundTask.sendDataToTask({'onlyInCar': value});
+
+  @override
+  Future<bool> requestBluetooth() => cars.requestBluetooth();
+
+  @override
+  Future<List<PairedDevice>> pairedDevices() => cars.pairedDevices();
 }

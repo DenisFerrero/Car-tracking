@@ -150,4 +150,6 @@ punti finiscano oltre i 10 minuti nel futuro e il server li scarti.
 
 I telefoni non usano questo protocollo: inviano le posizioni in JSON su HTTPS
 (`POST /api/phones/positions`) con il token di caricamento del telefono; ogni punto può
-indicare il veicolo dell'utente da cui si condivide (`vehicleId`).
+indicare il veicolo dell'utente da cui si condivide (`vehicleId`). Quando il telefono lascia
+l'auto riconosciuta, `parked` (`vehicleId` e ora) arriva insieme all'ultimo lotto: il server
+propone la sosta.

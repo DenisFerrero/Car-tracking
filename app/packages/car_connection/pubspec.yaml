@@ -1,0 +1,22 @@
+# Android Auto and the Bluetooth of the cars connected to this phone, also in the isolate of
+# the background service (a plugin is registered in every Flutter engine). Part of the app,
+# not published.
+name: car_connection
+description: Tells whether Android Auto or the Bluetooth of a car is connected to this phone.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.cartracking.car_connection
+        pluginClass: CarConnectionPlugin

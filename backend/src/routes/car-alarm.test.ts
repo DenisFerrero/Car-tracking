@@ -97,7 +97,7 @@ describe("car alarm", { skip: SKIP }, () => {
 		const refused = await h.api("PATCH", `/api/devices/${car}/alerts`, { token: old, body: { carAlarm: false } });
 		assert.deepEqual([refused.status, refused.body.error], [401, "step_up_required"]);
 		const off = await h.api("PATCH", `/api/devices/${car}/alerts`, { token: bruno.token, body: { carAlarm: false } });
-		assert.deepEqual(off.body, { stopAlertHours: null, carAlarmNotify: false });
+		assert.deepEqual(off.body, { stopAlertHours: null, speedAlert: null, usageSchedule: null, carAlarmNotify: false });
 		assert.equal((await device(bruno)).carAlarmNotify, false);
 		const owner = await h.api("PATCH", `/api/devices/${car}/alerts`, { token: anna.token, body: { carAlarm: false } });
 		assert.equal(owner.body.error, "not_a_shared_tracker");

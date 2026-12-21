@@ -186,6 +186,7 @@
   "loginErrUnauthorized": "Il tuo utente non è abilitato a questo servizio: chiedi all'amministratore.",
   "loginErrDisabled": "Account bloccato dall'amministratore.",
   "loginErrExpired": "L'accesso è scaduto: riprova.",
+  "loginErrEnded": "La sessione è stata chiusa: accedi di nuovo.",
   "loginErrUnavailable": "Pagina di accesso non raggiungibile: riprova tra poco.",
   "loginErrFailed": "Accesso non riuscito: riprova.",
   "loginCancelled": "Accesso annullato.",
@@ -907,6 +908,65 @@
     }
   },
   "stopAlertAfterOne": "Avvisa dopo un'ora",
+  "alertTurnOff": "Disattiva",
+  "speedAlert": "Avviso di velocità",
+  "speedAlertHint": "Ti avvisa, una volta per viaggio, se il dispositivo supera questa velocità (un neopatentato, un'auto prestata). Ognuno sceglie il proprio avviso, anche chi riceve la condivisione.",
+  "speedAlertAbove": "Avvisa sopra {n} km/h",
+  "@speedAlertAbove": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "usageAlert": "Movimento in certi orari",
+  "usageAlertHint": "Ti avvisa, una volta per viaggio, se il dispositivo si muove nei giorni e nelle ore scelti (per esempio l'auto di notte); se la fine è prima dell'inizio, la fascia passa la mezzanotte. Ognuno sceglie il proprio avviso.",
+  "usageAlertOn": "Avvisa: {schedule}",
+  "@usageAlertOn": {
+    "placeholders": {
+      "schedule": {
+        "type": "String"
+      }
+    }
+  },
+  "kindSpeeding": "{device} a {n} km/h",
+  "@kindSpeeding": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationBodySpeeding": "Oltre il tuo limite di {m} km/h, ore {time}",
+  "@notificationBodySpeeding": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "kindUsageHours": "{device} in movimento",
+  "@kindUsageHours": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationBodyUsageHours": "Partito alle {time}, negli orari che hai scelto",
+  "@notificationBodyUsageHours": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "areaSchedule": "Solo in certi orari",
   "areaScheduleHint": "Avvisa solo nei giorni e nelle ore scelti; se la fine è prima dell'inizio, la fascia passa la mezzanotte.",
   "areaFrom": "Dalle {time}",
@@ -1726,6 +1786,59 @@
   "aciNoResults": "Nessun modello trovato: prova con meno parole",
   "aciNoTable": "Le tabelle ACI non sono ancora caricate sul server: cerca il valore sul web",
   "aciSearchWeb": "Cerca sul web",
+  "bluetoothCars": "Riconosci l'auto dal Bluetooth",
+  "bluetoothHint": "Quando il telefono si collega al Bluetooth di un'auto collegata qui, le posizioni vanno al suo veicolo (e una pausa finisce); scollegato torna alla scelta sopra. Vale prima di Android Auto, anche con l'app chiusa.",
+  "bluetoothLink": "Collega il Bluetooth di un'auto",
+  "bluetoothPickDevice": "Bluetooth dell'auto",
+  "bluetoothPickVehicle": "Quale veicolo?",
+  "bluetoothIsCar": "Autoradio",
+  "bluetoothDevice": "Bluetooth: {device}",
+  "@bluetoothDevice": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothConnectedNow": "Collegato ora a {device}: le posizioni vanno qui",
+  "@bluetoothConnectedNow": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothLinked": "{device} collegato a {vehicle}",
+  "@bluetoothLinked": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "vehicle": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothUnlink": "Scollega",
+  "bluetoothDenied": "Per leggere il Bluetooth dell'auto serve il permesso Dispositivi nelle vicinanze",
+  "bluetoothNonePaired": "Nessun dispositivo associato: associa prima l'auto nelle impostazioni Bluetooth del telefono",
+  "androidAuto": "Con Android Auto",
+  "androidAutoOff": "Nessun cambio",
+  "androidAutoHint": "Quando il telefono si collega ad Android Auto le posizioni vanno a questo veicolo (e una pausa finisce); scollegato torna alla scelta sopra. Funziona mentre condividi, anche con l'app chiusa.",
+  "androidAutoConnected": "Android Auto collegato: le posizioni vanno a {vehicle}",
+  "@androidAutoConnected": {
+    "placeholders": {
+      "vehicle": {
+        "type": "String"
+      }
+    }
+  },
+  "onlyInCar": "Condividi solo in auto",
+  "onlyInCarHint": "Fuori dall'auto il telefono non invia posizioni e il GPS resta spento; quando riconosce l'auto (Bluetooth o Android Auto) riprende da solo e le posizioni vanno al suo veicolo. La condivisione resta attiva, con la sua notifica.",
+  "onlyInCarNeedsCar": "Collega prima il Bluetooth di un'auto o scegli un veicolo per Android Auto",
+  "phoneWaitingCar": "In attesa dell'auto",
+  "phoneWaitingCarSub": "Nessuna posizione inviata, GPS spento",
+  "phoneNotificationWaiting": "In attesa dell'auto: GPS spento",
   "costPerKm": "Costo stimato: {cost}/km",
   "@costPerKm": {
     "placeholders": {
@@ -2211,6 +2324,8 @@
   "parkingStopped": "Sosta terminata",
   "parkingPrompt": "Proponi la sosta allo spegnimento",
   "parkingPromptHint": "Quando spegni il motore una notifica ti propone di impostare la sosta e la scadenza",
+  "parkingPromptVehicle": "Proponi la sosta quando scendi",
+  "parkingPromptVehicleHint": "Quando il telefono si scollega dal Bluetooth o da Android Auto di questa auto (per più di 2 minuti) una notifica ti propone di impostare la sosta dov'è rimasta",
   "errParkingPast": "La scadenza è già passata",
   "errParkingTooLong": "La scadenza può essere al massimo tra 31 giorni",
   "kindParking": "Sosta",

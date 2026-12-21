@@ -175,11 +175,13 @@ class _ParkingSheetState extends State<_ParkingSheet> {
   }
 }
 
-/// Setting of a tracker: a notification at the ignition off suggests the parking
+/// Setting of a tracker: a notification at the ignition off suggests the parking; of a
+/// [vehicle] without a tracker: when the phone leaves the car (its Bluetooth or Android Auto)
 class ParkingPromptSwitch extends ConsumerWidget {
-  const ParkingPromptSwitch({super.key, required this.deviceId});
+  const ParkingPromptSwitch({super.key, required this.deviceId, this.vehicle = false});
 
   final int deviceId;
+  final bool vehicle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -188,8 +190,8 @@ class ParkingPromptSwitch extends ConsumerWidget {
     return SwitchListTile(
       key: const Key('parkingPrompt'),
       secondary: const Icon(Icons.local_parking),
-      title: Text(l.parkingPrompt),
-      subtitle: Text(l.parkingPromptHint),
+      title: Text(vehicle ? l.parkingPromptVehicle : l.parkingPrompt),
+      subtitle: Text(vehicle ? l.parkingPromptVehicleHint : l.parkingPromptHint),
       value: state?['prompt'] == true,
       onChanged: state == null
           ? null

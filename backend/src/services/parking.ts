@@ -6,7 +6,8 @@ import { STATUS } from "../protocol/protocol.ts";
 // (a ticket or the disc; none when it's paid by the minute, e.g. Telepass), a reminder
 // some minutes before the end and a notification at the end, to who set it. It ends when
 // the vehicle leaves (a point moving after it started) or by hand. When the ignition of a
-// tracker goes off the owners who want it get a proposal to set it.
+// tracker goes off, or the phone leaves a vehicle without a tracker (its Bluetooth or Android
+// Auto disconnected), the owners who want it get a proposal to set it.
 
 /** A point older than this (offline queue sent later) doesn't propose a parking */
 const PROMPT_MAX_AGE = 10 * 60e3;
@@ -55,7 +56,21 @@ const prompted = new Map<number, number>();
 export async function promptParking (ctx: Context, deviceId: number, points: { time: Date; status: number; lat: number | null; lon: number | null }[],
 	now = Date.now()): Promise<boolean> {
 	const off = points.filter(point => point.status === STATUS.ENGINE_OFF && now - point.time.getTime() <= PROMPT_MAX_AGE).at(-1);
-	if (!off || now - (prompted.get(deviceId) ?? 0) < PROMPT_EVERY) return false;
+	return off ? propose(ctx, deviceId, off, now) : false;
+}
+
+/** The phone left a vehicle at [time]: a proposal where the car was last seen */
+export async function promptLeftVehicle (ctx: Context, deviceId: number, time: Date, now = Date.now()): Promise<boolean> {
+	if (Math.abs(now - time.getTime()) > PROMPT_MAX_AGE) return false;
+	const [last] = await ctx.sql<{ lat: number; lon: number }[]>`
+		SELECT lat, lon FROM positions
+		WHERE device_id = ${deviceId} AND NOT stale AND lat IS NOT NULL AND time > ${time}::timestamptz - interval '1 day' AND time <= ${time}
+		ORDER BY time DESC LIMIT 1`;
+	return last ? propose(ctx, deviceId, { time, lat: last.lat, lon: last.lon }, now) : false;
+}
+
+async function propose (ctx: Context, deviceId: number, off: { time: Date; lat: number | null; lon: number | null }, now: number): Promise<boolean> {
+	if (now - (prompted.get(deviceId) ?? 0) < PROMPT_EVERY) return false;
 	const [device] = await ctx.sql<{ prompt: boolean }[]>`SELECT parking_prompt AS prompt FROM devices WHERE id = ${deviceId}`;
 	if (!device?.prompt || await activeParking(ctx.sql, deviceId)) return false;
 	prompted.set(deviceId, now);

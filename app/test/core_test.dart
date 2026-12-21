@@ -355,6 +355,33 @@ void main() {
       expect(sockets.length, 3);
     });
 
+    test('back after an interruption: resync; closed for the session: no new attempts', () async {
+      var ended = 0;
+      live.onSessionEnded = () => ended++;
+      final events = <String>[];
+      final sub = live.events.listen((event) => events.add(event['type'] as String));
+      live.start();
+      sockets[0].emit({'type': 'hello'});
+      await Future<void>.delayed(Duration.zero);
+      await sockets[0].drop();
+      // The first retry after a second
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      sockets[1].emit({'type': 'hello'});
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['hello', 'hello', 'resync']);
+
+      await sockets[1].drop(4001);
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect([sockets.length, ended, live.active], [2, 1, false]);
+      // Started again (a new login): its first hello is not an interruption
+      live.start();
+      sockets[2].emit({'type': 'hello'});
+      await Future<void>.delayed(Duration.zero);
+      expect(events.last, 'hello');
+      await sub.cancel();
+      live.stop();
+    });
+
     testWidgets('retries when the connection cannot start', (tester) async {
       var attempts = 0;
       final failing = LiveChannel(api, connector: (uri, headers) {

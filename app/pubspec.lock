@@ -57,6 +57,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.2"
+  car_connection:
+    dependency: "direct main"
+    description:
+      path: "packages/car_connection"
+      relative: true
+    source: path
+    version: "1.0.0"
   characters:
     dependency: transitive
     description:

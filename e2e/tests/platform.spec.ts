@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickCanvas, fill, login, open, press, semantics, t, tap } from "./support.ts";
+import { clickCanvas, fill, login, open, press, reveal, semantics, t, tap } from "./support.ts";
 
 // The platform from the browser, as a user goes through it: the login of the administrator
 // at the provider (fake OpenID Connect, in place of Authelia) and a reload of the page, a
@@ -98,7 +98,8 @@ test("summary of the month from the account", async () => {
 test("temporary link: created in the settings, opened without an account, revoked", async ({ browser }) => {
 	await open(page, `/devices/${vehicle}?tab=4`);
 	const create = page.getByRole("button", { name: t("liveLinkNew") });
-	await create.scrollIntoViewIfNeeded();
+	// Further down than the alerts and the parking: the list builds it once scrolled there
+	await reveal(page, create);
 	await create.click();
 	const created = page.waitForResponse(response => response.url().endsWith(`/api/devices/${vehicle}/links`) && response.request().method() === "POST");
 	await tap(page, t("liveLinkNew"));

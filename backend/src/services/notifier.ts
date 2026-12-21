@@ -14,7 +14,8 @@ import type { MonthTotals } from "./summary.ts";
 // - alarm of the car's own anti-theft (CAR_ALARM_KINDS): always the owner, the viewers unless
 //   they turned it off
 // - arrival areas: the user who created the area (owner or viewer)
-// - long stop, low battery of a phone: each user, by their own settings on the device
+// - long stop, low battery of a phone, speed and hours of the trips: each user, by their own
+//   settings on the device
 // - summary of the month: each user who wants it, no device
 // - errors never seen before in the platform log: the administrators who want them
 // - parking: proposal at the ignition off (owners who want it), reminder and end (who set it)
@@ -105,9 +106,9 @@ export class Notifier {
 		}
 	}
 
-	/** Alert chosen by a user on a device they see: long stop, low battery of a phone */
-	async notifyUser (userId: number, deviceId: number, kind: "long_stop" | "phone_battery", at: Date,
-		extra: Pick<NotificationData, "battery" | "hours">, position: Position = { lat: null, lon: null }): Promise<void> {
+	/** Alert chosen by a user on a device they see: long stop, low battery of a phone, speed and hours of the trips */
+	async notifyUser (userId: number, deviceId: number, kind: "long_stop" | "phone_battery" | "speeding" | "usage_hours", at: Date,
+		extra: Pick<NotificationData, "battery" | "hours" | "speed" | "limit">, position: Position = { lat: null, lon: null }): Promise<void> {
 		const [recipient] = await this.#sql<{ name: string; imei: string | null }[]>`
 			SELECT d.name, d.imei FROM users u, devices d WHERE u.id = ${userId} AND NOT u.disabled AND d.id = ${deviceId}`;
 		if (!recipient) return;

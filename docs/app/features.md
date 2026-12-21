@@ -85,6 +85,13 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
   mezzanotte, es. 23:00-6:00).
 - **Sosta prolungata**: avviso se il dispositivo resta fermo più di 1-48 ore fuori dalle aree
   dell'utente.
+- **Avviso di velocità**: un viaggio oltre 50-150 km/h (un neopatentato, un'auto prestata).
+- **Movimento in certi orari**: il dispositivo si muove nei giorni e nella fascia oraria
+  scelti (l'auto di notte, es. 23:00-6:00; di serie tutte le notti).
+- I due avvisi dei viaggi arrivano **una volta per viaggio** (una sosta oltre 5 minuti ne
+  inizia un altro), con l'ora e il punto; ognuno li sceglie per sé, anche chi riceve la
+  condivisione, nelle *Impostazioni* del dispositivo o nel suo menu. I punti arrivati con più
+  di 30 minuti di ritardo (coda di un tracker rimasto senza rete) non avvisano.
 - **Batteria bassa** di un telefono condiviso: soglia 10-50%.
 - **Salute della batteria dell'auto** (tracker): tensione a riposo media degli ultimi 7
   giorni; < 12,2 V debole (avviso al massimo ogni 14 giorni).
@@ -173,6 +180,9 @@ Per i tracker e i veicoli, dal pannello della mappa in tempo reale (*Parcheggia*
 
 Con *Impostazioni → Proponi la sosta allo spegnimento* (tracker) una notifica allo spegnimento
 del motore propone di impostarla, al massimo una volta ogni 10 minuti e non se è già in corso.
+Per i [veicoli senza tracker](phone-vehicles.md#quando-scendi-dallauto) *Proponi la sosta
+quando scendi* fa lo stesso quando il telefono lascia l'auto (Bluetooth o Android Auto
+scollegati da più di 2 minuti), nel punto dove l'auto è stata vista per ultima.
 Se il backend era fermo alla scadenza e sono passati più di 60 minuti, l'avviso non arriva in
 ritardo.
 

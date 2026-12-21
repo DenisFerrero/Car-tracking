@@ -38,8 +38,9 @@ suo accesso successivo. Gli utenti si creano in lldap (`https://USERS_HOST`), no
 registrazione pubblica. **Account → Amministrazione** mostra gli utenti della piattaforma, il
 link a lldap e:
 
-- **Blocca (subito fuori)**: chiude subito tutte le sessioni dell'utente (web, app, canale realtime) e lo
-  ferma ai prossimi accessi, anche se è ancora nel gruppo;
+- **Blocca (subito fuori)**: chiude subito tutte le sessioni dell'utente (web, app, canale realtime):
+  le pagine e le app aperte tornano all'accesso con *La sessione è stata chiusa*, e i prossimi
+  accessi sono rifiutati anche se è ancora nel gruppo;
 - **Elimina**: cancella l'account della piattaforma e i suoi dati, non l'utente di lldap.
 
 ## Durata delle sessioni

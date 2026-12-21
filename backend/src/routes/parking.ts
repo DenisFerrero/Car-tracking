@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
-import { requireTracker, requireVehicle } from "../services/access.ts";
+import { requireVehicle } from "../services/access.ts";
 import { activeParking, present } from "../services/parking.ts";
 import { idParams } from "./devices.ts";
 
@@ -82,11 +82,11 @@ export function registerParkingRoutes (app: FastifyInstance, ctx: Context): void
 		return state(id);
 	});
 
-	/** Proposal of a parking when the ignition goes off */
+	/** Proposal of a parking when the ignition goes off (trackers) or the phone leaves the car (vehicles) */
 	app.put("/api/devices/:id/parking/prompt", async (request) => {
 		const { id } = parse(idParams, request.params);
 		const { enabled } = parse(z.strictObject({ enabled: z.boolean() }), request.body);
-		await requireTracker(sql, request.auth!.user, id);
+		await requireVehicle(sql, request.auth!.user, id);
 		await sql`UPDATE devices SET parking_prompt = ${enabled} WHERE id = ${id}`;
 		return state(id);
 	});

@@ -46,6 +46,156 @@ void main() {
     }
   });
 
+  test('Android Auto: the fixes go to its vehicle while connected, a pause ends, back after', () async {
+    final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+    final fixes = StreamController<Fix>();
+    final statuses = <PhoneStatus>[];
+    final uploader = PhoneUploader(config.withChoices(vehicle: 4, car: 7, bluetooth: const {}), fixes.stream,
+        client: backend.client, uploadEvery: Duration.zero, keepAlive: null, onStatus: statuses.add)
+      ..start();
+    Future<Object?> sentTo() async {
+      fixes.add(fix());
+      await pumpEventQueue();
+      return (positions(backend.calls('/api/phones/positions').last).single as Map)['vehicleId'];
+    }
+
+    expect(await sentTo(), 4);
+    // Connected: the vehicle of Android Auto, and a pause ends
+    uploader.pause(const Duration(hours: 1));
+    uploader.car(true);
+    expect(uploader.paused, isFalse);
+    expect(PhoneStatus.fromJson(statuses.last.toJson()).inCar, isTrue);
+    expect(await sentTo(), 7);
+    final count = statuses.length;
+    uploader.car(true);
+    expect(statuses, hasLength(count));
+
+    // No vehicle for the car: the choice holds in the car too, and so does a pause
+    uploader.carVehicle(null);
+    expect(await sentTo(), 4);
+    uploader.car(false);
+    uploader.pause(const Duration(hours: 1));
+    uploader.car(true);
+    expect(uploader.paused, isTrue);
+    expect(PhoneStatus.fromJson(statuses.last.toJson()).inCar, isTrue);
+    uploader.pause(null);
+
+    // Disconnected: back to the choice
+    uploader.carVehicle(8);
+    expect(await sentTo(), 8);
+    uploader.car(false);
+    expect(PhoneStatus.fromJson(statuses.last.toJson()).inCar, isFalse);
+    expect(await sentTo(), 4);
+    expect(uploader.current.toJson(), {...config.toJson(), 'vehicleId': 4, 'carVehicleId': 8});
+    expect(PhoneConfig.fromJson(uploader.current.toJson())!.carVehicleId, 8);
+    expect(PhoneConfig.fromJson({...config.toJson(), 'carVehicleId': 'x'})!.carVehicleId, isNull);
+    uploader.stop();
+  });
+
+  test('the Bluetooth of a car: its vehicle while connected, before Android Auto and the choice', () async {
+    final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+    final fixes = StreamController<Fix>();
+    final statuses = <PhoneStatus>[];
+    final uploader = PhoneUploader(config.withChoices(vehicle: 4, car: 7, bluetooth: {'AA': 5, 'BB': 6}), fixes.stream,
+        client: backend.client, uploadEvery: Duration.zero, keepAlive: null, onStatus: statuses.add)
+      ..start();
+    Future<Object?> sentTo() async {
+      fixes.add(fix());
+      await pumpEventQueue();
+      return (positions(backend.calls('/api/phones/positions').last).single as Map)['vehicleId'];
+    }
+
+    // A device that is not a linked car changes nothing
+    uploader.bluetooth({'ZZ'});
+    expect(await sentTo(), 4);
+    uploader.bluetooth({'ZZ', 'AA'});
+    expect(PhoneStatus.fromJson(statuses.last.toJson()), isA<PhoneStatus>().having((s) => s.autoVehicleId, 'auto', 5).having((s) => s.bluetoothDevice, 'device', 'AA'));
+    expect(await sentTo(), 5);
+    // Android Auto too: the Bluetooth wins; without it, Android Auto; then the choice
+    uploader.car(true);
+    expect(await sentTo(), 5);
+    uploader.bluetooth({});
+    expect(await sentTo(), 7);
+    uploader.car(false);
+    expect(PhoneStatus.fromJson(statuses.last.toJson()).autoVehicleId, isNull);
+    expect(await sentTo(), 4);
+
+    // Recognized during a pause: it ends; the same devices again: nothing new
+    uploader.pause(const Duration(hours: 1));
+    uploader.bluetooth({'BB'});
+    expect(uploader.paused, isFalse);
+    final count = statuses.length;
+    uploader.bluetooth({'BB'});
+    expect(statuses, hasLength(count));
+    expect(await sentTo(), 6);
+
+    // Links changed while connected: at once
+    uploader.linkBluetooth({'BB': 8});
+    expect(await sentTo(), 8);
+    expect(uploader.current.toJson(), {...config.toJson(), 'vehicleId': 4, 'carVehicleId': 7, 'bluetooth': {'BB': 8}});
+    expect(PhoneConfig.fromJson({...config.toJson(), 'bluetooth': {'BB': 8, 'CC': 'x', 'DD': 2}})!.bluetoothVehicles, {'BB': 8, 'DD': 2});
+    expect(PhoneConfig.fromJson({...config.toJson(), 'bluetooth': 'x'})!.bluetoothVehicles, isEmpty);
+    uploader.stop();
+  });
+
+  test('only in the car: nothing while no car is recognized, the vehicle left is told after a while', () async {
+    final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+    final fixes = StreamController<Fix>();
+    final statuses = <PhoneStatus>[];
+    final uploader = PhoneUploader(
+        PhoneConfig.fromJson({...config.withChoices(vehicle: null, car: 7, bluetooth: {'AA': 5}, onlyInCar: true).toJson(), 'token': 'upload-1'})!,
+        fixes.stream,
+        client: backend.client,
+        uploadEvery: Duration.zero,
+        keepAlive: const Duration(milliseconds: 10),
+        leaveAfter: const Duration(milliseconds: 40),
+        onStatus: statuses.add)
+      ..start();
+    Map<String, dynamic> last() => jsonDecode(backend.calls('/api/phones/positions').last.body) as Map<String, dynamic>;
+
+    // Waiting: the fixes and the repeat of the last one are dropped
+    expect([uploader.onlyInCar, uploader.waiting], [true, true]);
+    fixes.add(fix());
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(backend.calls('/api/phones/positions'), isEmpty);
+
+    // The car: its vehicle; a short drop of the Bluetooth is not a leave
+    uploader.bluetooth({'AA'});
+    expect(PhoneStatus.fromJson(statuses.last.toJson()).waiting, isFalse);
+    fixes.add(fix());
+    await pumpEventQueue();
+    expect((positions(backend.calls('/api/phones/positions').last).single as Map)['vehicleId'], 5);
+    uploader.bluetooth({});
+    expect(PhoneStatus.fromJson(statuses.last.toJson()).waiting, isTrue);
+    uploader.bluetooth({'AA'});
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(backend.calls('/api/phones/positions').map((request) => (jsonDecode(request.body) as Map).containsKey('parked')), everyElement(isFalse));
+
+    // Left: told once, after the fixes in the car; tried again while offline
+    final left = DateTime.now();
+    backend.offline = true;
+    uploader.bluetooth({});
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    backend.offline = false;
+    await uploader.flush();
+    final parked = last()['parked'] as Map<String, dynamic>;
+    expect(parked['vehicleId'], 5);
+    expect(DateTime.parse(parked['time'] as String).difference(left).inSeconds, 0);
+    expect(last()['positions'], isEmpty);
+    final calls = backend.calls('/api/phones/positions').length;
+    await uploader.flush();
+    expect(backend.calls('/api/phones/positions'), hasLength(calls));
+
+    // Sharing always again: the choice above (the person)
+    uploader.carOnly(false);
+    expect(uploader.current.onlyInCar, isFalse);
+    fixes.add(fix());
+    await pumpEventQueue();
+    expect((positions(backend.calls('/api/phones/positions').last).single as Map).containsKey('vehicleId'), isFalse);
+    expect(PhoneConfig.fromJson({...config.toJson(), 'onlyInCar': 'yes'})!.onlyInCar, isFalse);
+    uploader.stop();
+  });
+
   test('a fix out of range is fixed or dropped before the batch', () async {
     final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
     final fixes = StreamController<Fix>();
@@ -64,7 +214,7 @@ void main() {
     final store = MemoryQueueStore();
     final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => Reply.error(503, 'unavailable'));
     final fixes = StreamController<Fix>();
-    final first = PhoneUploader(config.withVehicle(9), fixes.stream, client: backend.client, uploadEvery: Duration.zero, keepAlive: null, store: store)
+    final first = PhoneUploader(config.withChoices(vehicle: 9, car: null, bluetooth: const {}), fixes.stream, client: backend.client, uploadEvery: Duration.zero, keepAlive: null, store: store)
       ..start();
     fixes.add(fix());
     await pumpEventQueue();

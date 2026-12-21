@@ -10,6 +10,8 @@ import type { Access, PositionRow } from "../services/access.ts";
 import { releaseDevice } from "../services/accounts.ts";
 import type { CommandType } from "../services/commands.ts";
 import { KINDS, deviceName } from "../services/notifier.ts";
+import { scheduleSchema } from "../services/schedule.ts";
+import type { Schedule } from "../services/schedule.ts";
 import { EVENT, FEATURE } from "../protocol/protocol.ts";
 import { createVehicle, detachTracker, installations, moveTracker, ownVehicle, pairInVehicle, vehicleBody } from "../services/trackers.ts";
 
@@ -72,6 +74,8 @@ interface DeviceRow {
 	paused_until: Date | null;
 	battery_alert: number | null;
 	stop_alert_hours: number | null;
+	speed_alert: number | null;
+	usage_schedule: Schedule | null;
 	archived_at: Date | null;
 	features: number;
 	car_alarm_since: Date | null;
@@ -126,8 +130,11 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			role: device.role,
 			lastSeenAt: device.last_seen_at,
 			connected: connected(device),
-			// Alerts of this user: long stop; low battery of a phone shared with them
+			// Alerts of this user: long stop, speed and hours of the trips; low battery of a phone
+			// shared with them
 			stopAlertHours: device.stop_alert_hours,
+			speedAlert: device.speed_alert,
+			usageSchedule: device.usage_schedule,
 			...(device.kind === "phone" && device.role === "viewer" ? { batteryAlert: device.battery_alert } : {}),
 			// Phones: battery of the phone and pause chosen from its notification (friends too)
 			...(device.kind === "phone" ? { battery: device.battery, pausedUntil: device.paused_until } : {}),
@@ -156,7 +163,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 	};
 
 	const selectDevices = (userId: number, deviceId: number | null) => sql<DeviceRow[]>`
-		SELECT d.*, du.role, du.expires_at, du.battery_alert, du.stop_alert_hours, du.car_alarm_notify,
+		SELECT d.*, du.role, du.expires_at, du.battery_alert, du.stop_alert_hours, du.speed_alert, du.usage_schedule, du.car_alarm_notify,
 			(SELECT u.name FROM device_users o JOIN users u ON u.id = o.user_id WHERE o.device_id = d.id AND o.role = 'owner') AS owner_name
 		FROM devices d JOIN device_users du ON du.device_id = d.id
 		WHERE du.user_id = ${userId} AND (du.expires_at IS NULL OR du.expires_at > now())
@@ -396,6 +403,9 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const body = parse(z.strictObject({
 			// Hours standing still outside the areas of the user, null = off
 			stopAlertHours: z.number().int().min(1).max(72).nullable().optional(),
+			// Speed of a trip (km/h) and hours of the week in which a trip is notified, null = off
+			speedAlert: z.number().int().min(30).max(250).nullable().optional(),
+			usageSchedule: scheduleSchema.nullable().optional(),
 			// Battery (%) of a phone shared with the user, null = off
 			batteryAlert: z.number().int().min(5).max(50).nullable().optional(),
 			// Alarm of the car of a tracker shared with the user (the owner can't turn it off)
@@ -410,16 +420,20 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		if (body.carAlarm !== undefined && !sharedTracker) throw badRequest("Only for trackers shared with you", "not_a_shared_tracker");
 		// Turning an alarm off: a recent login, as for the alarms of the owner
 		if (body.carAlarm === false) requireRecentLogin(request);
-		const [row] = await sql<{ stopAlertHours: number | null; batteryAlert: number | null; carAlarmNotify: boolean }[]>`
+		const [row] = await sql<{ stopAlertHours: number | null; speedAlert: number | null; usageSchedule: Schedule | null; batteryAlert: number | null; carAlarmNotify: boolean }[]>`
 			UPDATE device_users SET
 				stop_alert_hours = ${body.stopAlertHours === undefined ? sql`stop_alert_hours` : body.stopAlertHours},
+				speed_alert = ${body.speedAlert === undefined ? sql`speed_alert` : body.speedAlert},
+				usage_schedule = ${body.usageSchedule === undefined ? sql`usage_schedule` : body.usageSchedule === null ? null : sql.json(body.usageSchedule)},
 				battery_alert = ${body.batteryAlert === undefined ? sql`battery_alert` : body.batteryAlert},
 				battery_alerted = ${body.batteryAlert === undefined ? sql`battery_alerted` : false},
 				car_alarm_notify = ${body.carAlarm ?? sql`car_alarm_notify`}
 			WHERE device_id = ${id} AND user_id = ${userId}
-			RETURNING stop_alert_hours AS "stopAlertHours", battery_alert AS "batteryAlert", car_alarm_notify AS "carAlarmNotify"`;
-		if (access.kind === "phone" && access.role === "viewer") return { stopAlertHours: row!.stopAlertHours, batteryAlert: row!.batteryAlert };
-		return sharedTracker ? { stopAlertHours: row!.stopAlertHours, carAlarmNotify: row!.carAlarmNotify } : { stopAlertHours: row!.stopAlertHours };
+			RETURNING stop_alert_hours AS "stopAlertHours", speed_alert AS "speedAlert", usage_schedule AS "usageSchedule",
+				battery_alert AS "batteryAlert", car_alarm_notify AS "carAlarmNotify"`;
+		const trips = { stopAlertHours: row!.stopAlertHours, speedAlert: row!.speedAlert, usageSchedule: row!.usageSchedule };
+		if (access.kind === "phone" && access.role === "viewer") return { ...trips, batteryAlert: row!.batteryAlert };
+		return sharedTracker ? { ...trips, carAlarmNotify: row!.carAlarmNotify } : trips;
 	});
 
 	// --- Alarm notifications of the owner

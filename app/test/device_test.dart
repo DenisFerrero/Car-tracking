@@ -170,8 +170,41 @@ void main() {
       expect(find.text(it.commandQueued), findsOneWidget);
     });
 
+    testWidgets('owner: a point stored before the watch, the points of an interruption of the channel', (tester) async {
+      Map<String, dynamic> point(Duration age, int speed) => {...positionJson(age: age), 'speed': speed};
+      var last = point(const Duration(minutes: 5), 40);
+      var trail = [last, point(const Duration(minutes: 1), 77)];
+      final backend = fullBackend()
+        ..on('GET', '/api/devices/1', (_) => {...ownerDevice(), 'lastPosition': last})
+        ..on('GET', '/api/devices/1/positions', (_) => {'positions': trail, 'truncated': false});
+      // Stored after the device was read, before the watch: in the trail read after it
+      final app = await openDevice(tester, backend, '/devices/1');
+      expect(find.text('77 km/h'), findsOneWidget);
+      // An older trail doesn't move the position back
+      app.socket.emit({'type': 'hello'});
+      await settle(tester);
+
+      // The channel down for a while: back, the device and its trail read again
+      await app.socket.drop();
+      await tester.pump(const Duration(milliseconds: 1100));
+      last = point(const Duration(seconds: 30), 91);
+      trail = [...trail, last];
+      final reads = backend.calls('/api/devices/1/positions').length;
+      app.socket.emit({'type': 'hello'});
+      await settle(tester);
+      expect(find.text('91 km/h'), findsOneWidget);
+      expect(backend.calls('/api/devices/1/positions').length, reads + 1);
+      expect(app.socket.sent, anyElement({'type': 'watch', 'deviceId': 1}));
+      trail = [point(const Duration(hours: 1), 12)];
+      app.socket.emit({'type': 'resync'});
+      await settle(tester);
+      expect(find.text('91 km/h'), findsOneWidget);
+    });
+
     testWidgets('owner: no position yet, then the stale last known one', (tester) async {
-      final backend = fullBackend()..on('GET', '/api/devices/1', (_) => {...ownerDevice(), 'lastPosition': null});
+      final backend = fullBackend()
+        ..on('GET', '/api/devices/1', (_) => {...ownerDevice(), 'lastPosition': null})
+        ..on('GET', '/api/devices/1/positions', (_) => {'positions': [], 'truncated': false});
       final app = await openDevice(tester, backend, '/devices/1');
       expect(find.text(it.noPositionReceived), findsOneWidget);
       expect(find.byKey(const Key('walkTo')), findsNothing);

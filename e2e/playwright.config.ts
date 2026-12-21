@@ -19,5 +19,10 @@ export default defineConfig({
 		timezoneId: "Europe/Rome",
 		screenshot: "only-on-failure",
 		trace: "retain-on-failure"
-	}
+	},
+	// The restarts of the database and of the backend last, after everything else
+	projects: [
+		{ name: "platform", testIgnore: "restart.spec.ts" },
+		{ name: "restart", testMatch: "restart.spec.ts", dependencies: ["platform"] }
+	]
 });

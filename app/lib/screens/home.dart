@@ -116,6 +116,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ));
       case 'registered' || 'device':
         ref.invalidate(devicesProvider);
+      case 'resync':
+        // The realtime channel back after an interruption: what came meanwhile
+        ref.invalidate(devicesProvider);
+        ref.invalidate(deviceProvider);
+        ref.invalidate(notificationsProvider);
       case 'car_alarm':
         // The list and the detail: its alarms of the last 30 days in the settings
         ref.invalidate(devicesProvider);

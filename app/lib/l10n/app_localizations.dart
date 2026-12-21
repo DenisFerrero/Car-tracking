@@ -680,6 +680,12 @@ abstract class AppLocalizations {
   /// **'L\'accesso è scaduto: riprova.'**
   String get loginErrExpired;
 
+  /// No description provided for @loginErrEnded.
+  ///
+  /// In it, this message translates to:
+  /// **'La sessione è stata chiusa: accedi di nuovo.'**
+  String get loginErrEnded;
+
   /// No description provided for @loginErrUnavailable.
   ///
   /// In it, this message translates to:
@@ -2540,6 +2546,72 @@ abstract class AppLocalizations {
   /// **'Avvisa dopo un\'ora'**
   String get stopAlertAfterOne;
 
+  /// No description provided for @alertTurnOff.
+  ///
+  /// In it, this message translates to:
+  /// **'Disattiva'**
+  String get alertTurnOff;
+
+  /// No description provided for @speedAlert.
+  ///
+  /// In it, this message translates to:
+  /// **'Avviso di velocità'**
+  String get speedAlert;
+
+  /// No description provided for @speedAlertHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Ti avvisa, una volta per viaggio, se il dispositivo supera questa velocità (un neopatentato, un\'auto prestata). Ognuno sceglie il proprio avviso, anche chi riceve la condivisione.'**
+  String get speedAlertHint;
+
+  /// No description provided for @speedAlertAbove.
+  ///
+  /// In it, this message translates to:
+  /// **'Avvisa sopra {n} km/h'**
+  String speedAlertAbove(int n);
+
+  /// No description provided for @usageAlert.
+  ///
+  /// In it, this message translates to:
+  /// **'Movimento in certi orari'**
+  String get usageAlert;
+
+  /// No description provided for @usageAlertHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Ti avvisa, una volta per viaggio, se il dispositivo si muove nei giorni e nelle ore scelti (per esempio l\'auto di notte); se la fine è prima dell\'inizio, la fascia passa la mezzanotte. Ognuno sceglie il proprio avviso.'**
+  String get usageAlertHint;
+
+  /// No description provided for @usageAlertOn.
+  ///
+  /// In it, this message translates to:
+  /// **'Avvisa: {schedule}'**
+  String usageAlertOn(String schedule);
+
+  /// No description provided for @kindSpeeding.
+  ///
+  /// In it, this message translates to:
+  /// **'{device} a {n} km/h'**
+  String kindSpeeding(String device, int n);
+
+  /// No description provided for @notificationBodySpeeding.
+  ///
+  /// In it, this message translates to:
+  /// **'Oltre il tuo limite di {m} km/h, ore {time}'**
+  String notificationBodySpeeding(int m, String time);
+
+  /// No description provided for @kindUsageHours.
+  ///
+  /// In it, this message translates to:
+  /// **'{device} in movimento'**
+  String kindUsageHours(String device);
+
+  /// No description provided for @notificationBodyUsageHours.
+  ///
+  /// In it, this message translates to:
+  /// **'Partito alle {time}, negli orari che hai scelto'**
+  String notificationBodyUsageHours(String time);
+
   /// No description provided for @areaSchedule.
   ///
   /// In it, this message translates to:
@@ -4172,6 +4244,138 @@ abstract class AppLocalizations {
   /// **'Cerca sul web'**
   String get aciSearchWeb;
 
+  /// No description provided for @bluetoothCars.
+  ///
+  /// In it, this message translates to:
+  /// **'Riconosci l\'auto dal Bluetooth'**
+  String get bluetoothCars;
+
+  /// No description provided for @bluetoothHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Quando il telefono si collega al Bluetooth di un\'auto collegata qui, le posizioni vanno al suo veicolo (e una pausa finisce); scollegato torna alla scelta sopra. Vale prima di Android Auto, anche con l\'app chiusa.'**
+  String get bluetoothHint;
+
+  /// No description provided for @bluetoothLink.
+  ///
+  /// In it, this message translates to:
+  /// **'Collega il Bluetooth di un\'auto'**
+  String get bluetoothLink;
+
+  /// No description provided for @bluetoothPickDevice.
+  ///
+  /// In it, this message translates to:
+  /// **'Bluetooth dell\'auto'**
+  String get bluetoothPickDevice;
+
+  /// No description provided for @bluetoothPickVehicle.
+  ///
+  /// In it, this message translates to:
+  /// **'Quale veicolo?'**
+  String get bluetoothPickVehicle;
+
+  /// No description provided for @bluetoothIsCar.
+  ///
+  /// In it, this message translates to:
+  /// **'Autoradio'**
+  String get bluetoothIsCar;
+
+  /// No description provided for @bluetoothDevice.
+  ///
+  /// In it, this message translates to:
+  /// **'Bluetooth: {device}'**
+  String bluetoothDevice(String device);
+
+  /// No description provided for @bluetoothConnectedNow.
+  ///
+  /// In it, this message translates to:
+  /// **'Collegato ora a {device}: le posizioni vanno qui'**
+  String bluetoothConnectedNow(String device);
+
+  /// No description provided for @bluetoothLinked.
+  ///
+  /// In it, this message translates to:
+  /// **'{device} collegato a {vehicle}'**
+  String bluetoothLinked(String device, String vehicle);
+
+  /// No description provided for @bluetoothUnlink.
+  ///
+  /// In it, this message translates to:
+  /// **'Scollega'**
+  String get bluetoothUnlink;
+
+  /// No description provided for @bluetoothDenied.
+  ///
+  /// In it, this message translates to:
+  /// **'Per leggere il Bluetooth dell\'auto serve il permesso Dispositivi nelle vicinanze'**
+  String get bluetoothDenied;
+
+  /// No description provided for @bluetoothNonePaired.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessun dispositivo associato: associa prima l\'auto nelle impostazioni Bluetooth del telefono'**
+  String get bluetoothNonePaired;
+
+  /// No description provided for @androidAuto.
+  ///
+  /// In it, this message translates to:
+  /// **'Con Android Auto'**
+  String get androidAuto;
+
+  /// No description provided for @androidAutoOff.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessun cambio'**
+  String get androidAutoOff;
+
+  /// No description provided for @androidAutoHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Quando il telefono si collega ad Android Auto le posizioni vanno a questo veicolo (e una pausa finisce); scollegato torna alla scelta sopra. Funziona mentre condividi, anche con l\'app chiusa.'**
+  String get androidAutoHint;
+
+  /// No description provided for @androidAutoConnected.
+  ///
+  /// In it, this message translates to:
+  /// **'Android Auto collegato: le posizioni vanno a {vehicle}'**
+  String androidAutoConnected(String vehicle);
+
+  /// No description provided for @onlyInCar.
+  ///
+  /// In it, this message translates to:
+  /// **'Condividi solo in auto'**
+  String get onlyInCar;
+
+  /// No description provided for @onlyInCarHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Fuori dall\'auto il telefono non invia posizioni e il GPS resta spento; quando riconosce l\'auto (Bluetooth o Android Auto) riprende da solo e le posizioni vanno al suo veicolo. La condivisione resta attiva, con la sua notifica.'**
+  String get onlyInCarHint;
+
+  /// No description provided for @onlyInCarNeedsCar.
+  ///
+  /// In it, this message translates to:
+  /// **'Collega prima il Bluetooth di un\'auto o scegli un veicolo per Android Auto'**
+  String get onlyInCarNeedsCar;
+
+  /// No description provided for @phoneWaitingCar.
+  ///
+  /// In it, this message translates to:
+  /// **'In attesa dell\'auto'**
+  String get phoneWaitingCar;
+
+  /// No description provided for @phoneWaitingCarSub.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessuna posizione inviata, GPS spento'**
+  String get phoneWaitingCarSub;
+
+  /// No description provided for @phoneNotificationWaiting.
+  ///
+  /// In it, this message translates to:
+  /// **'In attesa dell\'auto: GPS spento'**
+  String get phoneNotificationWaiting;
+
   /// No description provided for @costPerKm.
   ///
   /// In it, this message translates to:
@@ -5389,6 +5593,18 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Quando spegni il motore una notifica ti propone di impostare la sosta e la scadenza'**
   String get parkingPromptHint;
+
+  /// No description provided for @parkingPromptVehicle.
+  ///
+  /// In it, this message translates to:
+  /// **'Proponi la sosta quando scendi'**
+  String get parkingPromptVehicle;
+
+  /// No description provided for @parkingPromptVehicleHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Quando il telefono si scollega dal Bluetooth o da Android Auto di questa auto (per più di 2 minuti) una notifica ti propone di impostare la sosta dov\'è rimasta'**
+  String get parkingPromptVehicleHint;
 
   /// No description provided for @errParkingPast.
   ///

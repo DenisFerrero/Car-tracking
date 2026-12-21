@@ -32,6 +32,7 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
   final _map = MapController();
   final _trail = <Position>[];
   StreamSubscription<Map<String, dynamic>>? _events;
+  StreamSubscription<Map<String, dynamic>>? _resync;
   late final LiveChannel _live;
   bool _follow = true;
   bool _busy = false;
@@ -48,12 +49,15 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
     _live = ref.read(liveProvider);
     _live.watch(device.id);
     _events = _live.device(device.id).listen(_onEvent);
+    // The points of an interruption of the channel
+    _resync = _live.events.where((event) => event['type'] == 'resync').listen((_) => _loadTrail());
     _loadTrail();
   }
 
   @override
   void dispose() {
     _events?.cancel();
+    _resync?.cancel();
     _live.unwatch(device.id);
     super.dispose();
   }
@@ -71,6 +75,10 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         _trail
           ..clear()
           ..addAll((data['positions'] as List).map((item) => Position.fromJson(item as Map<String, dynamic>)));
+        // Read after the device is watched: a point stored between the device read by the
+        // screen and the watch reaches the page here
+        final last = _trail.lastOrNull;
+        if (last != null && (device.lastPosition == null || last.time.isAfter(device.lastPosition!.time))) device.lastPosition = last;
       });
     } on ApiException catch (_) {
       // The trail is optional

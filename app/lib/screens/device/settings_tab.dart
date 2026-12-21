@@ -240,10 +240,10 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     if (!await _confirm(title, body)) return;
     await _guard(() async {
       await api.delete('/api/devices/${device.id}');
-      // This phone: it stops sending; from this vehicle: the person again
+      // This phone: it stops sending; this vehicle: no choice nor Bluetooth of the phone for it
       final tracker = ref.read(phoneTrackerProvider);
       if (tracker.deviceId == device.id) await tracker.forget();
-      if (tracker.vehicleId == device.id) await tracker.drive(null);
+      await tracker.vehicleRemoved(device.id);
       ref.invalidate(devicesProvider);
       if (mounted) context.go('/devices');
     });
@@ -431,9 +431,29 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           if (await chooseStopAlert(context, ref, device)) setState(() {});
         },
       ),
+      _header(context, l.speedAlert),
+      ListTile(
+        key: const Key('speedAlert'),
+        leading: const Icon(Icons.speed),
+        title: Text(speedAlertText(l, device.speedAlert)),
+        subtitle: Text(l.speedAlertHint),
+        onTap: () async {
+          if (await chooseSpeedAlert(context, ref, device)) setState(() {});
+        },
+      ),
+      _header(context, l.usageAlert),
+      ListTile(
+        key: const Key('usageAlert'),
+        leading: const Icon(Icons.nightlight),
+        title: Text(usageAlertText(l, device.usageSchedule)),
+        subtitle: Text(l.usageAlertHint),
+        onTap: () async {
+          if (await chooseUsageAlert(context, ref, device)) setState(() {});
+        },
+      ),
       if (!device.isPhone) ...[
         _header(context, l.parking),
-        if (device.isTracker) ParkingPromptSwitch(deviceId: device.id),
+        ParkingPromptSwitch(deviceId: device.id, vehicle: device.isVehicle),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(l.parkingHint, style: Theme.of(context).textTheme.bodySmall)),
       ],
       _header(context, l.sharing),

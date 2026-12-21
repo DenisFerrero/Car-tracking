@@ -177,6 +177,10 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
                 final bool changed;
                 if (value == 'stop') {
                   changed = await chooseStopAlert(context, ref, device);
+                } else if (value == 'speed') {
+                  changed = await chooseSpeedAlert(context, ref, device);
+                } else if (value == 'usage') {
+                  changed = await chooseUsageAlert(context, ref, device);
                 } else if (value == 'carAlarm') {
                   changed = await toggleCarAlarmNotify(context, ref, device);
                 } else {
@@ -186,6 +190,8 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
               },
               itemBuilder: (context) => [
                 PopupMenuItem(value: 'stop', child: Text('${l.stopAlert}: ${stopAlertText(l, device.stopAlertHours)}')),
+                PopupMenuItem(value: 'speed', child: Text('${l.speedAlert}: ${speedAlertText(l, device.speedAlert)}')),
+                PopupMenuItem(value: 'usage', child: Text('${l.usageAlert}: ${usageAlertText(l, device.usageSchedule)}')),
                 if (device.isPhone) PopupMenuItem(value: 'battery', child: Text('${l.batteryAlert}: ${batteryAlertText(l, device.batteryAlert)}')),
                 if (device.carAlarmInput)
                   CheckedPopupMenuItem(

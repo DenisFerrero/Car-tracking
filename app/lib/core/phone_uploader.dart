@@ -9,32 +9,85 @@ typedef Fix = ({DateTime time, double lat, double lon, double accuracy, double? 
 
 /// Where the background service sends the positions: the server, the phone (a device of
 /// [userId]) and its upload token (POST /api/phones, /api/phones/:id/token); [vehicleId]:
-/// shared from that vehicle of the user, null = position of the person
+/// shared from that vehicle of the user, null = position of the person; [carVehicleId]: the
+/// vehicle while Android Auto is connected, null = no change; [bluetoothVehicles]: the vehicle of
+/// each Bluetooth address of a car, while that Bluetooth is connected; [onlyInCar]: no positions
+/// while no car is recognized
 class PhoneConfig {
-  const PhoneConfig({required this.server, required this.userId, required this.deviceId, required this.token, this.vehicleId});
+  const PhoneConfig({
+    required this.server,
+    required this.userId,
+    required this.deviceId,
+    required this.token,
+    this.vehicleId,
+    this.carVehicleId,
+    this.bluetoothVehicles = const {},
+    this.onlyInCar = false,
+  });
 
   final String server;
   final int userId;
   final int deviceId;
   final String token;
   final int? vehicleId;
+  final int? carVehicleId;
+  final Map<String, int> bluetoothVehicles;
+  final bool onlyInCar;
 
-  Map<String, Object> toJson() =>
-      {'server': server, 'userId': userId, 'deviceId': deviceId, 'token': token, 'vehicleId': ?vehicleId};
+  Map<String, Object> toJson() => {
+        'server': server,
+        'userId': userId,
+        'deviceId': deviceId,
+        'token': token,
+        'vehicleId': ?vehicleId,
+        'carVehicleId': ?carVehicleId,
+        if (bluetoothVehicles.isNotEmpty) 'bluetooth': bluetoothVehicles,
+        if (onlyInCar) 'onlyInCar': true,
+      };
 
-  PhoneConfig withVehicle(int? id) => PhoneConfig(server: server, userId: userId, deviceId: deviceId, token: token, vehicleId: id);
+  /// The same phone with other choices of the vehicles
+  PhoneConfig withChoices({required int? vehicle, required int? car, required Map<String, int> bluetooth, bool? onlyInCar}) =>
+      PhoneConfig(
+          server: server,
+          userId: userId,
+          deviceId: deviceId,
+          token: token,
+          vehicleId: vehicle,
+          carVehicleId: car,
+          bluetoothVehicles: bluetooth,
+          onlyInCar: onlyInCar ?? this.onlyInCar);
 
   static PhoneConfig? fromJson(Object? json) {
     if (json is! Map) return null;
-    final server = json['server'], userId = json['userId'], deviceId = json['deviceId'], token = json['token'], vehicle = json['vehicleId'];
+    final server = json['server'], userId = json['userId'], deviceId = json['deviceId'], token = json['token'];
+    final vehicle = json['vehicleId'], car = json['carVehicleId'], bluetooth = json['bluetooth'];
     if (server is! String || userId is! int || deviceId is! int || token is! String) return null;
-    return PhoneConfig(server: server, userId: userId, deviceId: deviceId, token: token, vehicleId: vehicle is int ? vehicle : null);
+    return PhoneConfig(
+      server: server,
+      userId: userId,
+      deviceId: deviceId,
+      token: token,
+      vehicleId: vehicle is int ? vehicle : null,
+      carVehicleId: car is int ? car : null,
+      bluetoothVehicles: bluetooth is Map ? {for (final MapEntry(:key, :value) in bluetooth.entries) if (key is String && value is int) key: value} : const {},
+      onlyInCar: json['onlyInCar'] == true,
+    );
   }
 }
 
 /// State of the sharing, sent by the background service to the app
 class PhoneStatus {
-  const PhoneStatus({this.lastFix, this.queued = 0, this.gone = false, this.pausedUntil, this.vehicleId});
+  const PhoneStatus({
+    this.lastFix,
+    this.queued = 0,
+    this.gone = false,
+    this.pausedUntil,
+    this.vehicleId,
+    this.inCar = false,
+    this.autoVehicleId,
+    this.bluetoothDevice,
+    this.waiting = false,
+  });
 
   final Fix? lastFix;
   final int queued;
@@ -48,9 +101,25 @@ class PhoneStatus {
   /// Shared from this vehicle, null = position of the person
   final int? vehicleId;
 
+  /// Android Auto connected: the positions go to the vehicle chosen for it
+  final bool inCar;
+
+  /// The vehicle recognized now (Bluetooth of a car, Android Auto), null: the choice
+  final int? autoVehicleId;
+
+  /// The Bluetooth of a car connected now, by which [autoVehicleId] was recognized
+  final String? bluetoothDevice;
+
+  /// Sharing only in the car and no car recognized: no positions, the GPS off
+  final bool waiting;
+
   Map<String, Object?> toJson() => {
         'queued': queued,
         'gone': gone,
+        'inCar': inCar,
+        'waiting': waiting,
+        'autoVehicleId': ?autoVehicleId,
+        'bluetoothDevice': ?bluetoothDevice,
         'vehicleId': ?vehicleId,
         if (pausedUntil case final until?) 'pausedUntil': until.millisecondsSinceEpoch,
         if (lastFix case final fix?) 'fix': {'time': fix.time.millisecondsSinceEpoch, 'lat': fix.lat, 'lon': fix.lon, 'accuracy': fix.accuracy},
@@ -63,6 +132,10 @@ class PhoneStatus {
       queued: json['queued'] as int? ?? 0,
       vehicleId: json['vehicleId'] as int?,
       gone: json['gone'] == true,
+      inCar: json['inCar'] == true,
+      waiting: json['waiting'] == true,
+      autoVehicleId: json['autoVehicleId'] as int?,
+      bluetoothDevice: json['bluetoothDevice'] as String?,
       pausedUntil: paused is int ? DateTime.fromMillisecondsSinceEpoch(paused) : null,
       lastFix: fix is Map
           ? (
@@ -128,7 +201,14 @@ class _Queued {
 /// position is current. The battery level of the phone goes with the positions when it
 /// changes. During a [pause] the fixes are dropped and the friends see the end of the pause.
 /// From the vehicle ([drive]) the fixes become positions of that car: each queued fix keeps
-/// the choice made when it was taken. Runs in the background service, without the app.
+/// the choice made when it was taken. The car can also be recognized: while the Bluetooth of a
+/// car linked to a vehicle is connected ([bluetooth], [linkBluetooth]) the fixes go to that
+/// vehicle, otherwise while Android Auto is connected ([car]) to the vehicle chosen for it
+/// ([carVehicle]); when a car is recognized a pause ends: in the car the positions are the
+/// car's. Only in the car ([onlyInCar]) the fixes outside a recognized car are dropped (the
+/// service turns the GPS off, [PhoneStatus.waiting]). When the car stays unrecognized for
+/// [leaveAfter] the server is told that the phone left its vehicle ("parked", after the fixes
+/// in the car): it proposes the parking. Runs in the background service, without the app.
 class PhoneUploader {
   PhoneUploader(
     this.config,
@@ -139,11 +219,15 @@ class PhoneUploader {
     this.requestTimeout = const Duration(seconds: 30),
     this.retryFirst = const Duration(seconds: 15),
     this.retryMax = const Duration(minutes: 5),
+    this.leaveAfter = const Duration(minutes: 2),
     this.onStatus,
     this.battery,
     this.store,
   }) : _http = client ?? http.Client(),
-        vehicleId = config.vehicleId;
+        vehicleId = config.vehicleId,
+        carVehicleId = config.carVehicleId,
+        bluetoothVehicles = config.bluetoothVehicles,
+        onlyInCar = config.onlyInCar;
 
   static const maxQueue = 2000;
   static const _batch = 100;
@@ -156,6 +240,9 @@ class PhoneUploader {
   final Duration requestTimeout;
   final Duration retryFirst;
   final Duration retryMax;
+
+  /// A car not recognized for this long has been left (a short drop of the Bluetooth isn't)
+  final Duration leaveAfter;
   final void Function(PhoneStatus status)? onStatus;
 
   /// Battery level of the phone (%), null when unknown
@@ -169,6 +256,23 @@ class PhoneUploader {
   bool gone = false;
   DateTime? pausedUntil;
   int? vehicleId;
+  int? carVehicleId;
+
+  /// Android Auto connected to the phone
+  bool inCar = false;
+
+  /// Vehicle of each Bluetooth address of a car
+  Map<String, int> bluetoothVehicles;
+
+  /// No positions while no car is recognized
+  bool onlyInCar;
+
+  /// Bluetooth addresses connected now
+  Set<String> _bluetooth = const {};
+
+  /// The vehicle left and when, until the server knows it
+  ({int vehicle, DateTime time})? _parked;
+  Timer? _leaving;
   final _queue = <_Queued>[];
 
   StreamSubscription<Fix>? _subscription;
@@ -192,13 +296,40 @@ class PhoneUploader {
   /// The fixes waiting to be sent, oldest first
   List<Fix> get queue => [for (final item in _queue) item.fix];
 
-  PhoneStatus get status => PhoneStatus(lastFix: lastFix, queued: _queue.length, gone: gone, pausedUntil: pausedUntil, vehicleId: vehicleId);
+  PhoneStatus get status =>
+      PhoneStatus(
+          lastFix: lastFix,
+          queued: _queue.length,
+          gone: gone,
+          pausedUntil: pausedUntil,
+          vehicleId: vehicleId,
+          inCar: inCar,
+          autoVehicleId: autoVehicleId,
+          bluetoothDevice: bluetoothDevice,
+          waiting: waiting);
+
+  /// The configuration with the choices made since the start, to keep for a restart
+  PhoneConfig get current => config.withChoices(vehicle: vehicleId, car: carVehicleId, bluetooth: bluetoothVehicles, onlyInCar: onlyInCar);
+
+  /// The Bluetooth of a linked car connected now (the first linked one when there are more)
+  String? get bluetoothDevice => bluetoothVehicles.keys.where(_bluetooth.contains).firstOrNull;
+
+  /// The vehicle recognized now: by the Bluetooth of the car, otherwise by Android Auto
+  int? get autoVehicleId => bluetoothDevice != null ? bluetoothVehicles[bluetoothDevice] : inCar ? carVehicleId : null;
+
+  /// Where a fix goes now: the vehicle recognized, otherwise the choice
+  int? get _target => autoVehicleId ?? vehicleId;
 
   bool get paused => pausedUntil != null && pausedUntil!.isAfter(DateTime.now());
+
+  /// Only in the car, and no car recognized now
+  bool get waiting => onlyInCar && autoVehicleId == null;
 
   void start() {
     _restored = _restore();
     _subscription = _fixes.listen(_onFix);
+    // Waiting for the car from the start: the app and the notification show it
+    if (waiting) onStatus?.call(status);
     if (keepAlive != null) _alive = Timer.periodic(keepAlive!, (_) => _repeatLast());
   }
 
@@ -210,6 +341,7 @@ class PhoneUploader {
     _alive?.cancel();
     _resume?.cancel();
     _retry?.cancel();
+    _leaving?.cancel();
   }
 
   /// Stops the positions for [duration] (null: sharing again now)
@@ -228,12 +360,66 @@ class PhoneUploader {
     onStatus?.call(status);
   }
 
+  /// The vehicle while Android Auto is connected, null: the choice of [drive] also in the car
+  void carVehicle(int? id) {
+    carVehicleId = id;
+    onStatus?.call(status);
+  }
+
+  /// Android Auto connected or not
+  void car(bool connected) {
+    if (connected == inCar) return;
+    final before = autoVehicleId;
+    inCar = connected;
+    _recognized(before);
+  }
+
+  /// The Bluetooth addresses connected now
+  void bluetooth(Set<String> connected) {
+    if (connected.length == _bluetooth.length && connected.containsAll(_bluetooth)) return;
+    final before = autoVehicleId;
+    _bluetooth = connected;
+    _recognized(before);
+  }
+
+  /// The vehicles of the Bluetooth of the cars
+  void linkBluetooth(Map<String, int> vehicles) {
+    bluetoothVehicles = vehicles;
+    onStatus?.call(status);
+  }
+
+  /// Positions only while a car is recognized, or always
+  void carOnly(bool value) {
+    onlyInCar = value;
+    onStatus?.call(status);
+  }
+
+  /// A car recognized now, none before: a pause ends. No car any more: left after [leaveAfter]
+  void _recognized(int? before) {
+    final now = autoVehicleId;
+    if (now != null) {
+      _leaving?.cancel();
+    } else if (before != null) {
+      final time = DateTime.now();
+      _leaving?.cancel();
+      _leaving = Timer(leaveAfter, () {
+        _parked = (vehicle: before, time: time);
+        flush();
+      });
+    }
+    if (before == null && now != null && pausedUntil != null) {
+      pause(null);
+    } else {
+      onStatus?.call(status);
+    }
+  }
+
   void _onFix(Fix fix) {
-    if (paused) return;
+    if (paused || waiting) return;
     final valid = sanitizeFix(fix);
     if (valid == null) return;
     lastFix = valid;
-    _queue.add(_Queued(valid, vehicleId));
+    _queue.add(_Queued(valid, _target));
     if (_queue.length > maxQueue) _queue.removeRange(0, _queue.length - maxQueue);
     _save();
     final since = lastSent == null ? null : DateTime.now().difference(lastSent!);
@@ -248,17 +434,19 @@ class PhoneUploader {
   /// Still here: the last fix with the current time
   void _repeatLast() {
     final fix = lastFix;
-    if (fix == null || _queue.isNotEmpty || paused) return;
+    if (fix == null || _queue.isNotEmpty || paused || waiting) return;
     _onFix((time: DateTime.now(), lat: fix.lat, lon: fix.lon, accuracy: fix.accuracy, speed: 0, altitude: fix.altitude));
   }
 
   Future<void> flush() async {
     await _restored;
-    if (_sending || (_queue.isEmpty && _pauseVersion == _pauseSent) || gone) return;
+    if (_sending || (_queue.isEmpty && _pauseVersion == _pauseSent && _parked == null) || gone) return;
     _sending = true;
     _retry?.cancel();
     final batch = _queue.take(_batch).toList();
     final pauseVersion = _pauseVersion;
+    // With the last batch: the server proposes the parking where the car was last seen
+    final parked = _queue.length <= _batch ? _parked : null;
     var sent = false;
     try {
       // A level that doesn't come is left out
@@ -270,6 +458,7 @@ class PhoneUploader {
             body: jsonEncode({
               if (level != null && level != _batterySent) 'battery': level,
               if (pauseVersion != _pauseSent) 'pausedUntil': pausedUntil?.toUtc().toIso8601String(),
+              if (parked != null) 'parked': {'vehicleId': parked.vehicle, 'time': parked.time.toUtc().toIso8601String()},
               'positions': [
                 for (final item in batch)
                   {
@@ -302,6 +491,7 @@ class PhoneUploader {
         _batterySent = level ?? _batterySent;
         // Changed again while sending: the new state goes with the next request
         _pauseSent = pauseVersion;
+        if (identical(_parked, parked)) _parked = null;
       }
     } on Exception {
       // Offline or no answer in time: tried again below
@@ -311,7 +501,7 @@ class PhoneUploader {
     onStatus?.call(status);
     if (sent) {
       _retryDelay = null;
-      if (_queue.isEmpty || _stopped) return;
+      if ((_queue.isEmpty && _parked == null) || _stopped) return;
       // A long offline queue goes in consecutive batches; fixes arrived while sending at the
       // next period
       if (batch.length == _batch) {

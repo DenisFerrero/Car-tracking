@@ -115,6 +115,132 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
             ),
           ),
         ),
+        if (vehicles.isNotEmpty) ...[
+          const Divider(height: 1),
+          _bluetooth(context, vehicles),
+          const Divider(height: 1),
+          _androidAuto(context, vehicles),
+          const Divider(height: 1),
+          SwitchListTile(
+            key: const Key('onlyInCar'),
+            secondary: const Icon(Icons.directions_car),
+            title: Text(l.onlyInCar),
+            subtitle: Text(_phone.canRecognizeCar ? l.onlyInCarHint : l.onlyInCarNeedsCar),
+            value: _phone.onlyInCar,
+            onChanged: _phone.canRecognizeCar ? _phone.shareOnlyInCar : null,
+          ),
+        ],
+      ]),
+    );
+  }
+
+  /// The Bluetooth of the cars linked to the vehicles: connected, it chooses the vehicle
+  Widget _bluetooth(BuildContext context, List<Device> vehicles) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final names = {for (final vehicle in vehicles) vehicle.id: vehicle.name};
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(l.bluetoothCars, style: theme.textTheme.titleSmall),
+        for (final link in _phone.bluetoothLinks)
+          if (names[link.vehicleId] case final vehicle?)
+            Builder(builder: (context) {
+              final now = _phone.bluetoothDevice == link.address;
+              return ListTile(
+                key: Key('bluetooth_${link.address}'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(now ? Icons.bluetooth_connected : Icons.bluetooth, color: now ? Colors.green : null),
+                title: Text(vehicle),
+                subtitle: Text(now ? l.bluetoothConnectedNow(link.name) : l.bluetoothDevice(link.name)),
+                trailing: IconButton(
+                  key: Key('unlink_${link.address}'),
+                  tooltip: l.bluetoothUnlink,
+                  icon: const Icon(Icons.link_off),
+                  onPressed: () => _phone.unlinkBluetooth(link.address),
+                ),
+              );
+            }),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('bluetoothLink'),
+            icon: const Icon(Icons.add_link),
+            label: Text(l.bluetoothLink),
+            onPressed: () => _linkBluetooth(vehicles),
+          ),
+        ),
+        Text(l.bluetoothHint, style: theme.textTheme.bodySmall),
+      ]),
+    );
+  }
+
+  /// A paired device, then the vehicle (asked only with more than one)
+  Future<void> _linkBluetooth(List<Device> vehicles) async {
+    final l = context.l10n;
+    final devices = await _phone.pairedDevices();
+    if (!mounted) return;
+    if (devices == null || devices.isEmpty) {
+      showMessage(context, devices == null ? l.bluetoothDenied : l.bluetoothNonePaired);
+      return;
+    }
+    final device = await showDialog<PairedDevice>(
+      context: context,
+      builder: (context) => SimpleDialog(title: Text(l.bluetoothPickDevice), children: [
+        for (final device in devices)
+          ListTile(
+            key: Key('paired_${device.address}'),
+            leading: Icon(device.car ? Icons.directions_car : Icons.bluetooth),
+            title: Text(device.name),
+            subtitle: device.car ? Text(l.bluetoothIsCar) : null,
+            onTap: () => Navigator.pop(context, device),
+          ),
+      ]),
+    );
+    if (device == null || !mounted) return;
+    final vehicle = vehicles.length == 1
+        ? vehicles.single
+        : await showDialog<Device>(
+            context: context,
+            builder: (context) => SimpleDialog(title: Text(l.bluetoothPickVehicle), children: [
+              for (final vehicle in vehicles)
+                ListTile(
+                  key: Key('linkTo_${vehicle.id}'),
+                  leading: CircleAvatar(backgroundColor: vehicle.color, child: const Icon(Icons.directions_car_filled, color: Colors.white)),
+                  title: Text(vehicle.name),
+                  onTap: () => Navigator.pop(context, vehicle),
+                ),
+            ]),
+          );
+    if (vehicle == null) return;
+    await _phone.linkBluetooth(device, vehicle.id);
+    if (mounted) showMessage(context, l.bluetoothLinked(device.name, vehicle.name));
+  }
+
+  /// The vehicle that gets the positions while Android Auto is connected
+  Widget _androidAuto(BuildContext context, List<Device> vehicles) {
+    final l = context.l10n;
+    final car = vehicles.where((vehicle) => vehicle.id == _phone.carVehicleId).firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DropdownButtonFormField<int?>(
+          key: const Key('androidAutoVehicle'),
+          initialValue: car?.id,
+          decoration: InputDecoration(labelText: l.androidAuto, prefixIcon: const Icon(Icons.directions_car)),
+          items: [
+            DropdownMenuItem(value: null, child: Text(l.androidAutoOff)),
+            for (final vehicle in vehicles) DropdownMenuItem(value: vehicle.id, child: Text(vehicle.name)),
+          ],
+          onChanged: (id) => _phone.driveInCar(id),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          // The Bluetooth of a car wins over Android Auto
+          _phone.inCar && car != null && _phone.bluetoothDevice == null ? l.androidAutoConnected(car.name) : l.androidAutoHint,
+          key: const Key('androidAutoState'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ]),
     );
   }
@@ -131,6 +257,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
           final fix = _phone.status.lastFix;
           final queued = _phone.status.queued;
           final paused = _phone.paused;
+          final waiting = _phone.waiting;
           return ListView(padding: const EdgeInsets.all(16), children: [
             Text(l.phoneIntro),
             const SizedBox(height: 8),
@@ -146,17 +273,24 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
               ),
             if (_phone.sharing) ...[
               Card(
-                child: ListTile(
-                  leading: Icon(paused ? Icons.pause_circle : Icons.share_location, color: paused ? Colors.orange : Colors.green),
-                  title: Text(paused ? l.phonePausedUntil(formatTime(_phone.status.pausedUntil!)) : l.phoneSharing),
-                  subtitle: Text([
-                    fix == null ? l.phoneWaitingFix : l.phoneLastFix(formatTime(fix.time), '${fix.accuracy.round()}'),
-                    if (queued > 0) l.phoneQueued(queued),
-                  ].join('\n')),
-                  trailing: paused
-                      ? TextButton(onPressed: () => _phone.pause(null), child: Text(l.phoneResume))
-                      : TextButton(onPressed: () => _phone.pause(phonePause), child: Text(l.phonePauseHour)),
-                ),
+                child: waiting
+                    ? ListTile(
+                        key: const Key('phoneWaitingCar'),
+                        leading: const Icon(Icons.directions_car_outlined),
+                        title: Text(l.phoneWaitingCar),
+                        subtitle: Text([l.phoneWaitingCarSub, if (queued > 0) l.phoneQueued(queued)].join('\n')),
+                      )
+                    : ListTile(
+                        leading: Icon(paused ? Icons.pause_circle : Icons.share_location, color: paused ? Colors.orange : Colors.green),
+                        title: Text(paused ? l.phonePausedUntil(formatTime(_phone.status.pausedUntil!)) : l.phoneSharing),
+                        subtitle: Text([
+                          fix == null ? l.phoneWaitingFix : l.phoneLastFix(formatTime(fix.time), '${fix.accuracy.round()}'),
+                          if (queued > 0) l.phoneQueued(queued),
+                        ].join('\n')),
+                        trailing: paused
+                            ? TextButton(onPressed: () => _phone.pause(null), child: Text(l.phoneResume))
+                            : TextButton(onPressed: () => _phone.pause(phonePause), child: Text(l.phonePauseHour)),
+                      ),
               ),
               if (!_phone.background)
                 Card(

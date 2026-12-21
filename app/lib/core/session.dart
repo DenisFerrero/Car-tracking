@@ -20,7 +20,10 @@ String detectLanguage(Locale locale) => supportedLanguages.contains(locale.langu
 class Session extends ChangeNotifier {
   Session(this.api, this.live, {LoginBrowser? browser, Locale? deviceLocale})
       : browser = browser ?? platformLoginBrowser(),
-        deviceLocale = deviceLocale ?? WidgetsBinding.instance.platformDispatcher.locale;
+        deviceLocale = deviceLocale ?? WidgetsBinding.instance.platformDispatcher.locale {
+    api.onUnauthorized = _ended;
+    live.onSessionEnded = _ended;
+  }
 
   final ApiClient api;
   final LiveChannel live;
@@ -175,6 +178,14 @@ class Session extends ChangeNotifier {
   /// login: 'step_up_required' otherwise, then [login] with fresh and again
   Future<void> deleteAccount(String email) async {
     await api.delete('/api/account', {'email': email});
+    await _drop();
+  }
+
+  /// The session ended on the server (blocked, closed from another device, expired): back
+  /// to the login at once, with the reason, instead of screens failing one after the other
+  Future<void> _ended() async {
+    if (stage != Stage.full) return;
+    loginError = 'ended';
     await _drop();
   }
 

@@ -573,6 +573,11 @@ void main() {
           {'id': 1, 'deviceId': 3, 'kind': kind, 'data': {'device': 'Pixel'}, 'createdAt': iso(DateTime(2026))});
       expect(of('phone_battery').icon, Icons.battery_alert);
       expect(of('long_stop').icon, Icons.timer);
+      expect([of('speeding').icon, of('usage_hours').icon], [Icons.speed, Icons.nightlight]);
+      final speeding = NotificationData.fromJson({'device': 'Panda', 'speed': 142, 'limit': 130, 'time': iso(DateTime(2026, 11, 23, 9, 5))}, DateTime(2026));
+      expect(notificationText(it, 'speeding', speeding), (title: it.kindSpeeding('Panda', 142), body: it.notificationBodySpeeding(130, '09:05')));
+      expect(notificationText(it, 'usage_hours', speeding), (title: it.kindUsageHours('Panda'), body: it.notificationBodyUsageHours('09:05')));
+      expect(notificationText(it, 'speeding', data()).title, it.kindSpeeding('Pixel', 0));
       expect(of('firmware').icon, Icons.system_update);
 
       final schedule = AreaSchedule.fromJson({'days': [5, 1], 'from': '22:30', 'to': '06:00'});
@@ -650,6 +655,52 @@ void main() {
       expect(Device.fromJson({...ownerDevice(), 'stopAlertHours': 12}).stopAlertHours, 12);
     });
 
+    testWidgets('speed and hours of the trips: off, chosen, changed', (tester) async {
+      final backend = fullBackend()..on('PATCH', '/api/devices/1/alerts', (_) => {'ok': true});
+      final app = TestApp(backend);
+      await app.start(tester);
+      app.go(tester, '/devices/1?tab=4');
+      await settle(tester);
+      final speed = find.byKey(const Key('speedAlert'));
+      await reveal(tester, speed);
+      expect(find.descendant(of: speed, matching: find.text(it.stopAlertOff)), findsOneWidget);
+      await tapAndSettle(tester, speed);
+      await tapAndSettle(tester, find.byKey(const Key('speed130')));
+      expect(backend.lastBody('/api/devices/1/alerts', 'PATCH'), {'speedAlert': 130});
+      expect(find.text(it.speedAlertAbove(130)), findsOneWidget);
+
+      // The night by default; a day less, the hours; saved
+      final usage = find.byKey(const Key('usageAlert'));
+      await reveal(tester, usage);
+      await tapAndSettle(tester, usage);
+      expect(find.byKey(const Key('usageOff')), findsNothing);
+      await tapAndSettle(tester, find.byKey(const Key('usageDay7')));
+      await tapAndSettle(tester, find.byKey(const Key('usageFrom')));
+      final ok = MaterialLocalizations.of(tester.element(find.byType(TimePickerDialog))).okButtonLabel;
+      await tapAndSettle(tester, find.text(ok));
+      await tapAndSettle(tester, find.byKey(const Key('usageTo')));
+      Navigator.of(tester.element(find.byType(TimePickerDialog))).pop();
+      await settle(tester);
+      await tapAndSettle(tester, find.byKey(const Key('usageSave')));
+      final night = {'days': [1, 2, 3, 4, 5, 6], 'from': '23:00', 'to': '06:00'};
+      expect(backend.lastBody('/api/devices/1/alerts', 'PATCH'), {'usageSchedule': night});
+      expect(find.text(it.usageAlertOn(scheduleText(it, AreaSchedule.fromJson(night)))), findsOneWidget);
+      // All the days but one: the last one stays; dismissed; then off
+      await tapAndSettle(tester, usage);
+      for (var day = 1; day <= 6; day++) {
+        await tapAndSettle(tester, find.byKey(Key('usageDay$day')));
+      }
+      expect(tester.widget<FilterChip>(find.byKey(const Key('usageDay6'))).selected, isTrue);
+      await tapAndSettle(tester, find.text(it.cancel));
+      expect(backend.calls('/api/devices/1/alerts', 'PATCH'), hasLength(2));
+      await tapAndSettle(tester, usage);
+      await tapAndSettle(tester, find.byKey(const Key('usageOff')));
+      expect(backend.lastBody('/api/devices/1/alerts', 'PATCH'), {'usageSchedule': null});
+      expect(find.descendant(of: usage, matching: find.text(it.stopAlertOff)), findsOneWidget);
+      final parsed = Device.fromJson({...ownerDevice(), 'speedAlert': 90, 'usageSchedule': night});
+      expect([parsed.speedAlert, parsed.usageSchedule!.toJson()], [90, night]);
+    });
+
     testWidgets('viewer: own long stop and low battery alerts on a shared phone', (tester) async {
       final shared = {...phoneDevice(owner: false), 'battery': 54, 'batteryAlert': 20, 'stopAlertHours': null};
       final backend = fullBackend()
@@ -672,6 +723,12 @@ void main() {
       await menu('${it.stopAlert}: ${it.stopAlertOff}');
       await tapAndSettle(tester, find.byKey(const Key('stop2')));
       expect(backend.lastBody('/api/devices/3/alerts', 'PATCH'), {'stopAlertHours': 2});
+      await menu('${it.speedAlert}: ${it.stopAlertOff}');
+      await tapAndSettle(tester, find.byKey(const Key('speed90')));
+      expect(backend.lastBody('/api/devices/3/alerts', 'PATCH'), {'speedAlert': 90});
+      await menu('${it.usageAlert}: ${it.stopAlertOff}');
+      await tapAndSettle(tester, find.byKey(const Key('usageSave')));
+      expect(backend.lastBody('/api/devices/3/alerts', 'PATCH')['usageSchedule'], {'days': [1, 2, 3, 4, 5, 6, 7], 'from': '23:00', 'to': '06:00'});
       await menu('${it.batteryAlert}: ${it.batteryAlertAt(30)}');
       await tapAndSettle(tester, find.byKey(const Key('battery0')));
       expect(backend.lastBody('/api/devices/3/alerts', 'PATCH'), {'batteryAlert': null});
@@ -682,7 +739,7 @@ void main() {
       backend.on('PATCH', '/api/devices/3/alerts', (_) => Reply.error(500, 'internal'));
       await menu('${it.batteryAlert}: ${it.stopAlertOff}');
       await tapAndSettle(tester, find.byKey(const Key('battery10')));
-      expect(backend.calls('/api/devices/3/alerts', 'PATCH'), hasLength(4));
+      expect(backend.calls('/api/devices/3/alerts', 'PATCH'), hasLength(6));
       expect(batteryAlertText(it, 15), it.batteryAlertAt(15));
       // The share can still be left
       await menu(it.leaveShare);

@@ -185,6 +185,243 @@ void main() {
       expect((await SharedPreferences.getInstance()).getInt('phone.1.vehicle'), 5);
       expect(PhoneStatus.fromJson(service.uploader!.status.toJson()).vehicleId, 5);
     });
+
+    testWidgets('the Bluetooth of a car linked to a vehicle: its positions while connected', (tester) async {
+      final backend = fullBackend()
+        ..on('GET', '/api/devices', (_) => [ownerDevice(), viewerDevice(), vehicleDevice(), {...vehicleDevice(id: 5), 'name': 'Furgone'}])
+        ..on('POST', '/api/phones', (_) => {'id': 3, 'uploadToken': 'upload-1'})
+        ..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+      final app = TestApp(backend, web: false);
+      final service = app.phoneService;
+      await app.start(tester);
+      app.go(tester, '/devices/phone');
+      await settle(tester);
+      Future<void> show(Finder finder) async {
+        await reveal(tester, finder);
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<Object?> sentTo() async {
+        service.emit();
+        await settle(tester);
+        return ((backend.lastBody('/api/phones/positions')['positions'] as List).single as Map)['vehicleId'];
+      }
+
+      Future<void> clear() async {
+        tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).clearSnackBars();
+        await settle(tester);
+      }
+
+      // Without the permission, then without paired devices
+      final link = find.byKey(const Key('bluetoothLink'));
+      await show(link);
+      expect(find.text(it.bluetoothHint), findsOneWidget);
+      service.bluetoothGranted = false;
+      await tapAndSettle(tester, link);
+      expect(find.text(it.bluetoothDenied), findsOneWidget);
+      await clear();
+      service.bluetoothGranted = true;
+      await tapAndSettle(tester, link);
+      expect(find.text(it.bluetoothNonePaired), findsOneWidget);
+      await clear();
+
+      // The car first; dismissed, then the car and the vehicle
+      service.paired = [(address: 'AA:01', name: 'Cuffie', car: false), (address: 'CC:02', name: 'MY VW', car: true)];
+      await tapAndSettle(tester, link);
+      expect(tester.getTopLeft(find.byKey(const Key('paired_CC:02'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('paired_AA:01'))).dy));
+      expect(find.text(it.bluetoothIsCar), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await settle(tester);
+      expect(app.phone.bluetoothLinks, isEmpty);
+      await tapAndSettle(tester, link);
+      await tapAndSettle(tester, find.byKey(const Key('paired_CC:02')));
+      await tester.tapAt(const Offset(5, 5));
+      await settle(tester);
+      expect(app.phone.bluetoothLinks, isEmpty);
+      await tapAndSettle(tester, link);
+      await tapAndSettle(tester, find.byKey(const Key('paired_CC:02')));
+      await tapAndSettle(tester, find.byKey(const Key('linkTo_5')));
+      expect(find.text(it.bluetoothLinked('MY VW', 'Furgone')), findsOneWidget);
+      expect(app.phone.bluetoothLinks, [(address: 'CC:02', name: 'MY VW', vehicleId: 5)]);
+      expect(jsonDecode((await SharedPreferences.getInstance()).getString('phone.1.bluetooth')!), [
+        {'address': 'CC:02', 'name': 'MY VW', 'vehicleId': 5}
+      ]);
+      await clear();
+
+      // Sharing: the vehicle while the Bluetooth of the car is connected
+      await show(find.byKey(const Key('phoneStart')));
+      await tapAndSettle(tester, find.byKey(const Key('phoneStart')));
+      expect(service.stored!.bluetoothVehicles, {'CC:02': 5});
+      expect(await sentTo(), isNull);
+      service.bluetooth({'CC:02'});
+      await settle(tester);
+      expect(app.phone.autoVehicleId, 5);
+      await show(find.byKey(const Key('bluetooth_CC:02')));
+      expect(find.text(it.bluetoothConnectedNow('MY VW')), findsOneWidget);
+      expect(await sentTo(), 5);
+      // It comes before Android Auto
+      await app.phone.driveInCar(4);
+      service.car(true);
+      await settle(tester);
+      expect(find.text(it.androidAutoHint), findsOneWidget);
+      expect(await sentTo(), 5);
+      service.bluetooth({});
+      await settle(tester);
+      expect(find.text(it.bluetoothDevice('MY VW')), findsOneWidget);
+      expect(find.text(it.androidAutoConnected('Punto')), findsOneWidget);
+      expect(await sentTo(), 4);
+      service.car(false);
+
+      // The same Bluetooth to another vehicle replaces the link; unlinked
+      await show(link);
+      await tapAndSettle(tester, link);
+      await tapAndSettle(tester, find.byKey(const Key('paired_CC:02')));
+      await tapAndSettle(tester, find.byKey(const Key('linkTo_4')));
+      expect(app.phone.bluetoothLinks, [(address: 'CC:02', name: 'MY VW', vehicleId: 4)]);
+      expect(service.stored!.bluetoothVehicles, {'CC:02': 4});
+      await clear();
+      await show(find.byKey(const Key('unlink_CC:02')));
+      await tapAndSettle(tester, find.byKey(const Key('unlink_CC:02')));
+      expect(app.phone.bluetoothLinks, isEmpty);
+      expect(service.stored!.bluetoothVehicles, isEmpty);
+
+      // A vehicle deleted: no choice nor link to it
+      await app.phone.linkBluetooth((address: 'CC:02', name: 'MY VW', car: true), 4);
+      await app.phone.linkBluetooth((address: 'AA:01', name: 'Cuffie', car: false), 5);
+      await app.phone.drive(4);
+      await app.phone.vehicleRemoved(4);
+      expect([app.phone.vehicleId, app.phone.carVehicleId], [null, null]);
+      expect(app.phone.bluetoothLinks, [(address: 'AA:01', name: 'Cuffie', vehicleId: 5)]);
+      await app.phone.vehicleRemoved(9);
+      expect(app.phone.bluetoothLinks, hasLength(1));
+      await service.stop();
+    });
+
+    testWidgets('with Android Auto the phone shares from the vehicle chosen for it', (tester) async {
+      final backend = fullBackend()
+        ..on('GET', '/api/devices', (_) => [ownerDevice(), viewerDevice(), vehicleDevice()])
+        ..on('POST', '/api/phones', (_) => {'id': 3, 'uploadToken': 'upload-1'})
+        ..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+      final app = TestApp(backend, web: false);
+      final service = app.phoneService;
+      await app.start(tester);
+      app.go(tester, '/devices/phone');
+      await settle(tester);
+      Future<void> show(Finder finder) async {
+        await reveal(tester, finder);
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<Object?> sentTo() async {
+        service.emit();
+        await settle(tester);
+        return ((backend.lastBody('/api/phones/positions')['positions'] as List).single as Map)['vehicleId'];
+      }
+
+      // Chosen before the start: the service starts with it, as the person otherwise
+      final choice = find.byKey(const Key('androidAutoVehicle'));
+      await show(choice);
+      expect(find.text(it.androidAutoHint), findsOneWidget);
+      await tapAndSettle(tester, choice);
+      await tapAndSettle(tester, find.text('Punto').last);
+      expect(app.phone.carVehicleId, 4);
+      expect((await SharedPreferences.getInstance()).getInt('phone.1.car'), 4);
+      await show(find.byKey(const Key('phoneStart')));
+      await tapAndSettle(tester, find.byKey(const Key('phoneStart')));
+      expect(service.stored!.toJson(), {'server': 'https://tracking.test', 'userId': 1, 'deviceId': 3, 'token': 'upload-1', 'carVehicleId': 4});
+      expect(await sentTo(), isNull);
+
+      // Android Auto connected, then disconnected
+      service.car(true);
+      await settle(tester);
+      await show(find.byKey(const Key('androidAutoState')));
+      expect(find.text(it.androidAutoConnected('Punto')), findsOneWidget);
+      expect(await sentTo(), 4);
+      service.car(false);
+      await settle(tester);
+      expect(find.text(it.androidAutoHint), findsOneWidget);
+      expect(await sentTo(), isNull);
+
+      // No change in the car any more, also for the running service
+      await show(choice);
+      await tapAndSettle(tester, choice);
+      await tapAndSettle(tester, find.text(it.androidAutoOff).last);
+      expect(app.phone.carVehicleId, isNull);
+      expect(service.stored!.carVehicleId, isNull);
+      expect((await SharedPreferences.getInstance()).getInt('phone.1.car'), isNull);
+      service.car(true);
+      await settle(tester);
+      expect(await sentTo(), isNull);
+      await service.stop();
+    });
+
+    testWidgets('only in the car: nothing until the car is recognized, then its vehicle; left: told to the server', (tester) async {
+      final backend = fullBackend()
+        ..on('GET', '/api/devices', (_) => [ownerDevice(), viewerDevice(), vehicleDevice()])
+        ..on('POST', '/api/phones', (_) => {'id': 3, 'uploadToken': 'upload-1'})
+        ..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+      final app = TestApp(backend, web: false);
+      final service = app.phoneService..leaveAfter = Duration.zero;
+      await app.start(tester);
+      app.go(tester, '/devices/phone');
+      await settle(tester);
+      Future<void> show(Finder finder) async {
+        await reveal(tester, finder);
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+      }
+
+      // No car to recognize: not available
+      final only = find.byKey(const Key('onlyInCar'));
+      await show(only);
+      expect(tester.widget<SwitchListTile>(only).onChanged, isNull);
+      expect(find.text(it.onlyInCarNeedsCar), findsOneWidget);
+      final choice = find.byKey(const Key('androidAutoVehicle'));
+      await show(choice);
+      await tapAndSettle(tester, choice);
+      await tapAndSettle(tester, find.text('Punto').last);
+      await show(only);
+      expect(find.text(it.onlyInCarHint), findsOneWidget);
+      await tapAndSettle(tester, only);
+      expect(app.phone.onlyInCar, isTrue);
+      expect((await SharedPreferences.getInstance()).getBool('phone.1.onlyInCar'), isTrue);
+
+      // Sharing: waiting for the car, nothing sent
+      await show(find.byKey(const Key('phoneStart')));
+      await tapAndSettle(tester, find.byKey(const Key('phoneStart')));
+      expect(service.stored!.onlyInCar, isTrue);
+      await show(find.byKey(const Key('phoneWaitingCar')));
+      expect(find.text(it.phoneWaitingCarSub), findsOneWidget);
+      service.emit();
+      await settle(tester);
+      expect(backend.calls('/api/phones/positions'), isEmpty);
+
+      // In the car: its vehicle; out: the server knows the car was left
+      service.car(true);
+      await settle(tester);
+      expect(find.byKey(const Key('phoneWaitingCar')), findsNothing);
+      service.emit();
+      await settle(tester);
+      expect(((backend.lastBody('/api/phones/positions')['positions'] as List).single as Map)['vehicleId'], 4);
+      service.car(false);
+      await settle(tester);
+      expect((backend.lastBody('/api/phones/positions')['parked'] as Map)['vehicleId'], 4);
+      expect(find.byKey(const Key('phoneWaitingCar')), findsOneWidget);
+
+      // Off while sharing, on again; no car to recognize any more: off by itself
+      await show(only);
+      await tapAndSettle(tester, only);
+      expect([app.phone.onlyInCar, service.stored!.onlyInCar], [false, false]);
+      await tapAndSettle(tester, only);
+      expect(service.stored!.onlyInCar, isTrue);
+      await show(choice);
+      await tapAndSettle(tester, choice);
+      await tapAndSettle(tester, find.text(it.androidAutoOff).last);
+      expect([app.phone.onlyInCar, service.stored!.onlyInCar], [false, false]);
+      expect((await SharedPreferences.getInstance()).getBool('phone.1.onlyInCar'), isFalse);
+    });
   });
 
   group('friends', () {

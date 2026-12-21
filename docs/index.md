@@ -25,7 +25,9 @@ OpenStreetMap, nessun token Google.
   distanza (anche automatici).
 - **Telefono come localizzatore** ([telefono e veicoli](app/phone-vehicles.md)): senza
   hardware, il telefono condivide la posizione della persona oppure quella di un **veicolo**
-  dell'utente, che ha viaggi, costi, contachilometri e scadenze come un tracker.
+  dell'utente, che ha viaggi, costi, contachilometri e scadenze come un tracker; riconosce
+  l'auto dal suo [Bluetooth](app/phone-vehicles.md#riconoscere-lauto-dal-bluetooth) o da
+  [Android Auto](app/phone-vehicles.md#con-android-auto) e passa da solo al suo veicolo.
 - **Piattaforma**: utenti creati in lldap (nessuna registrazione pubblica), accesso con
   Authelia (password e passkey, lo stesso degli altri servizi di casa), amici e condivisioni temporanee, aree di arrivo, notifiche nell'app e [push](server/push.md).
 - **Analisi** ([funzioni](app/features.md)): viaggi, registro viaggi per i rimborsi, costi con

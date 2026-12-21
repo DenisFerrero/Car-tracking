@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api.dart';
@@ -25,6 +26,12 @@ class LiveChannel {
   int _attempt = 0;
   bool _active = false;
 
+  /// A channel opened before: the next one comes after an interruption
+  bool _opened = false;
+
+  /// Closed by the server because the session ended (4001): no new attempts
+  VoidCallback? onSessionEnded;
+
   Stream<Map<String, dynamic>> get events => _events.stream;
   bool get active => _active;
   Iterable<int> get watched => _watched.keys;
@@ -40,6 +47,7 @@ class LiveChannel {
 
   void stop() {
     _active = false;
+    _opened = false;
     _retry?.cancel();
     _subscription?.cancel();
     _channel?.sink.close();
@@ -68,8 +76,20 @@ class LiveChannel {
             }
           }
           _events.add(message);
+          // Back after an interruption: the screens read again what they missed meanwhile
+          if (message['type'] == 'hello') {
+            if (_opened) _events.add(const {'type': 'resync'});
+            _opened = true;
+          }
         },
-        onDone: _scheduleRetry,
+        onDone: () {
+          if (channel.closeCode == 4001) {
+            stop();
+            onSessionEnded?.call();
+          } else {
+            _scheduleRetry();
+          }
+        },
         onError: (_) => _scheduleRetry(),
         cancelOnError: true,
       );

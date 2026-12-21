@@ -310,11 +310,17 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         subtitle: Text(l.firstFixHint),
       ),
       const SizedBox(height: 16),
-      Row(children: [
-        const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
-        const SizedBox(width: 16),
-        Expanded(child: Text(l.waitingTracker)),
-      ]),
+      // A node of its own, announced: merged in the header of the step, the spinner would
+      // make the whole step a progress bar for the screen readers
+      Semantics(
+        container: true,
+        liveRegion: true,
+        child: Row(children: [
+          const ExcludeSemantics(child: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))),
+          const SizedBox(width: 16),
+          Expanded(child: Text(l.waitingTracker)),
+        ]),
+      ),
       const SizedBox(height: 16),
       Align(
         alignment: Alignment.centerRight,
@@ -329,11 +335,15 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
   Widget _doneStep() {
     final l = context.l10n;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        const Icon(Icons.check_circle, color: Colors.green, size: 32),
-        const SizedBox(width: 12),
-        Expanded(child: Text(l.trackerConnected)),
-      ]),
+      Semantics(
+        container: true,
+        liveRegion: true,
+        child: Row(children: [
+          const Icon(Icons.check_circle, color: Colors.green, size: 32),
+          const SizedBox(width: 12),
+          Expanded(child: Text(l.trackerConnected)),
+        ]),
+      ),
       const SizedBox(height: 16),
       Align(
         alignment: Alignment.centerRight,

@@ -39,7 +39,8 @@ next login. Users are created in lldap (`https://USERS_HOST`), there is no publi
 **Account → Administration** shows the users of the platform, the link to lldap and:
 
 - **Block (out at once)**: closes all the sessions of the user at once (web, app, realtime
-  channel) and stops them at the next logins, even if they are still in the group;
+  channel): the open pages and apps go back to the login with *The session was closed*, and the
+  next logins are refused even if they are still in the group;
 - **Delete**: deletes the platform account and its data, not the lldap user.
 
 ## Session lifetime

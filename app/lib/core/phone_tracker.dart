@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:car_connection/car_connection.dart' show PairedDevice;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,7 +10,11 @@ import 'api.dart';
 import 'phone_uploader.dart';
 import 'session.dart';
 
+export 'package:car_connection/car_connection.dart' show PairedDevice;
 export 'phone_uploader.dart' show Fix, PhoneConfig, PhoneStatus;
+
+/// The Bluetooth of a car (address and name) linked to a vehicle of the user
+typedef BluetoothLink = ({String address, String name, int vehicleId});
 
 /// Background service that reads the position and sends it (Android: a foreground
 /// service with its notification, also with the app closed and after a reboot; a fake
@@ -42,6 +48,21 @@ abstract class PhoneService {
 
   /// Positions of this vehicle of the user from now on, null: of the person
   void drive(int? vehicleId);
+
+  /// Positions of this vehicle while Android Auto is connected, null: no change in the car
+  void carVehicle(int? vehicleId);
+
+  /// Positions of these vehicles while the Bluetooth of their car is connected
+  void linkBluetooth(Map<String, int> vehicles);
+
+  /// Positions only while a car is recognized (GPS off otherwise), or always
+  void onlyInCar(bool value);
+
+  /// The permission "Nearby devices" (Android 12+), asked when missing; true when granted
+  Future<bool> requestBluetooth();
+
+  /// The Bluetooth devices paired with the phone
+  Future<List<PairedDevice>> pairedDevices();
 }
 
 /// Pause chosen from the notification or from the app
@@ -79,9 +100,38 @@ class PhoneTracker extends ChangeNotifier {
   String get _deviceKey => 'phone.$_userId.device';
   String get _sharingKey => 'phone.$_userId.sharing';
   String get _vehicleKey => 'phone.$_userId.vehicle';
+  String get _carKey => 'phone.$_userId.car';
+  String get _bluetoothKey => 'phone.$_userId.bluetooth';
+  String get _onlyInCarKey => 'phone.$_userId.onlyInCar';
 
   /// Shared from this vehicle of the user, null: the position of the person
   int? vehicleId;
+
+  /// Shared from this vehicle while Android Auto is connected, null: no change in the car
+  int? carVehicleId;
+
+  /// Android Auto connected now (while sharing)
+  bool get inCar => sharing && status.inCar;
+
+  /// The Bluetooth of the cars linked to the vehicles
+  List<BluetoothLink> bluetoothLinks = const [];
+
+  /// Positions only while a car is recognized: its Bluetooth or Android Auto
+  bool onlyInCar = false;
+
+  /// A car can be recognized: a Bluetooth linked or a vehicle for Android Auto
+  bool get canRecognizeCar => bluetoothLinks.isNotEmpty || carVehicleId != null;
+
+  /// Sharing only in the car and no car recognized now: nothing sent, the GPS off
+  bool get waiting => sharing && status.waiting;
+
+  /// The vehicle recognized now (Bluetooth of a car, Android Auto), while sharing
+  int? get autoVehicleId => sharing ? status.autoVehicleId : null;
+
+  /// The Bluetooth by which the car is recognized now, while sharing
+  String? get bluetoothDevice => sharing ? status.bluetoothDevice : null;
+
+  Map<String, int> get _bluetoothVehicles => {for (final link in bluetoothLinks) link.address: link.vehicleId};
 
   Future<void> _onSession() async {
     final user = _session.loggedIn ? _session.user?.id : null;
@@ -100,6 +150,9 @@ class PhoneTracker extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     deviceId = prefs.getInt(_deviceKey);
     vehicleId = prefs.getInt(_vehicleKey);
+    carVehicleId = prefs.getInt(_carKey);
+    bluetoothLinks = _readLinks(prefs.getString(_bluetoothKey));
+    onlyInCar = prefs.getBool(_onlyInCarKey) ?? false;
     if (await _service.running()) {
       if (config?.userId == user && config?.deviceId == deviceId) {
         sharing = true;
@@ -139,13 +192,22 @@ class PhoneTracker extends ChangeNotifier {
     final id = deviceId!;
     token ??= (await _api.post('/api/phones/$id/token', {}) as Map<String, dynamic>)['uploadToken'] as String;
     final l = lookupAppLocalizations(Locale(_session.language));
-    final config = PhoneConfig(server: _api.baseUrl, userId: _userId!, deviceId: id, token: token, vehicleId: vehicleId);
+    final config = PhoneConfig(
+        server: _api.baseUrl,
+        userId: _userId!,
+        deviceId: id,
+        token: token,
+        vehicleId: vehicleId,
+        carVehicleId: carVehicleId,
+        bluetoothVehicles: _bluetoothVehicles,
+        onlyInCar: onlyInCar);
     sharing = await _service.start(config, labels: {
       'title': l.phoneNotificationTitle,
       'text': l.phoneNotificationText,
       'pause': l.phonePauseHour,
       'resume': l.phoneResume,
       'paused': l.phonePausedUntil('{time}'),
+      'waiting': l.phoneNotificationWaiting,
     });
   }
 
@@ -166,6 +228,90 @@ class PhoneTracker extends ChangeNotifier {
     }
     if (sharing) _service.drive(id);
     notifyListeners();
+  }
+
+  /// Shares from the vehicle [id] while Android Auto is connected (null: no change in the
+  /// car), also while sharing; kept for the next times
+  Future<void> driveInCar(int? id) async {
+    carVehicleId = id;
+    final prefs = await SharedPreferences.getInstance();
+    if (id == null) {
+      await prefs.remove(_carKey);
+    } else {
+      await prefs.setInt(_carKey, id);
+    }
+    if (sharing) _service.carVehicle(id);
+    await _carStillRecognized();
+    notifyListeners();
+  }
+
+  /// Shares only while a car is recognized (true) or always; kept for the next times
+  Future<void> shareOnlyInCar(bool value) async {
+    onlyInCar = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onlyInCarKey, value);
+    if (sharing) _service.onlyInCar(value);
+    notifyListeners();
+  }
+
+  /// No car can be recognized any more: sharing only in the car would never send anything
+  Future<void> _carStillRecognized() async {
+    if (onlyInCar && !canRecognizeCar) await shareOnlyInCar(false);
+  }
+
+  /// The links saved on the phone, none when unreadable
+  static List<BluetoothLink> _readLinks(String? text) {
+    try {
+      return [
+        for (final item in jsonDecode(text ?? '[]') as List)
+          if (item case {'address': final String address, 'name': final String name, 'vehicleId': final int vehicleId})
+            (address: address, name: name, vehicleId: vehicleId),
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> _saveLinks(List<BluetoothLink> links) async {
+    bluetoothLinks = links;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_bluetoothKey,
+        jsonEncode([for (final link in links) {'address': link.address, 'name': link.name, 'vehicleId': link.vehicleId}]));
+    if (sharing) _service.linkBluetooth(_bluetoothVehicles);
+    await _carStillRecognized();
+    notifyListeners();
+  }
+
+  /// The devices paired with the phone, the cars first; null when the permission is refused
+  Future<List<PairedDevice>?> pairedDevices() async {
+    if (!await _service.requestBluetooth()) return null;
+    final devices = await _service.pairedDevices();
+    return [...devices.where((device) => device.car), ...devices.where((device) => !device.car)];
+  }
+
+  /// Shares from the vehicle [vehicleId] while the Bluetooth [device] is connected (one vehicle
+  /// per Bluetooth: a new link replaces the old one); kept for the next times
+  Future<void> linkBluetooth(PairedDevice device, int vehicleId) => _saveLinks([
+        for (final link in bluetoothLinks)
+          if (link.address != device.address) link,
+        (address: device.address, name: device.name, vehicleId: vehicleId),
+      ]);
+
+  Future<void> unlinkBluetooth(String address) => _saveLinks([
+        for (final link in bluetoothLinks)
+          if (link.address != address) link,
+      ]);
+
+  /// A vehicle deleted: no choice nor link points to it any more
+  Future<void> vehicleRemoved(int id) async {
+    if (vehicleId == id) await drive(null);
+    if (carVehicleId == id) await driveInCar(null);
+    if (bluetoothLinks.any((link) => link.vehicleId == id)) {
+      await _saveLinks([
+        for (final link in bluetoothLinks)
+          if (link.vehicleId != id) link,
+      ]);
+    }
   }
 
   /// Creates the phone at the first use, then starts the service. Returns the reason of

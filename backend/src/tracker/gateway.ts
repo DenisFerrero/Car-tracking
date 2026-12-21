@@ -7,6 +7,7 @@ import type { Point } from "../protocol/protocol.ts";
 import { viewerPosition } from "../services/access.ts";
 import type { Cells } from "../services/cells.ts";
 import type { Downlink } from "../services/commands.ts";
+import { alertDriving } from "../services/driving.ts";
 import { carAlarmKinds, kindsOfEvents } from "../services/notifier.ts";
 import type { CarAlarmKind } from "../services/notifier.ts";
 import { promptParking } from "../services/parking.ts";
@@ -552,9 +553,11 @@ export class Gateway implements Downlink {
 		}
 		// Every point of the frame, not only the new ones: the areas go on from the last point
 		// they checked (checked_at), so a frame sent again after a failure is evaluated, and the
-		// points already seen are skipped. The proposal of a parking is sent once anyway
+		// points already seen are skipped (the speed and hours of the trips as well). The proposal
+		// of a parking is sent once anyway
 		await this.#afterSave(deviceId, () => this.#ctx.geofences.evaluate(deviceId, rows));
 		await this.#afterSave(deviceId, () => promptParking(this.#ctx, deviceId, rows));
+		await this.#afterSave(deviceId, () => alertDriving(this.#ctx, deviceId, rows));
 	}
 
 	/** Start or end of an alarm of the car: state of the device for the apps, then the notifications */

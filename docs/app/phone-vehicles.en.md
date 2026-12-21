@@ -34,6 +34,67 @@ The choice can change at any time, also while sharing, and stays for the next ti
 queued without a network keep the choice made when they were taken. *Add vehicle* creates a
 vehicle and chooses it at once.
 
+### Recognizing the car by its Bluetooth
+
+Under the choices, **Recognize the car by its Bluetooth** links the Bluetooth of a car to a
+vehicle: *Link the Bluetooth of a car* lists the devices already paired with the phone (car
+audio first), then asks for the vehicle when there is more than one. While the phone is
+connected to that Bluetooth the positions go to that vehicle, without touching anything;
+disconnected they go back to the choice above. A pause ends when the car is recognized.
+
+- One row per car: with more cars, each brings its trips to its vehicle. A Bluetooth linked
+  again to another vehicle replaces the link before; *Unlink* removes it. Deleting the vehicle
+  removes its links too.
+- It comes before Android Auto: with the Bluetooth of a linked car connected, the Android Auto
+  choice doesn't count.
+- It works without Android Auto too and with the app closed (the background service hears the
+  connection), while the phone is sharing.
+- On Android 12 and later it asks for the **Nearby devices** permission. The Bluetooth
+  addresses stay on the phone: they don't go to the server.
+- The car must be paired first in the Bluetooth settings of the phone; the connected devices
+  count (hands-free or audio), headphones connected at the same time don't matter.
+
+### With Android Auto
+
+Under the Bluetooth, **With Android Auto** picks a vehicle for the car: while the phone is
+connected to Android Auto (wired or wireless) the positions go to that vehicle, without
+touching anything; disconnected they go back to the choice above. A pause ends when Android
+Auto connects: in the car the positions are the car's. *No change* turns it off.
+
+- It works while the phone is sharing, with the app closed too: the background service hears
+  the connection.
+- The app shows nothing on the screen of the car and needs no Google Play: it only reads from
+  Android Auto whether it is connected (the same information as `CarConnection` of the
+  Android for Cars library), on the phone with Android Auto installed.
+- With more cars, the vehicle chosen here gets the trips of all those with Android Auto: to
+  tell them apart, link the Bluetooth of each, which comes first.
+
+### Sharing only in the car
+
+**Share only in the car** (under Android Auto, when there is a linked Bluetooth or a vehicle
+for Android Auto): outside the car the phone sends no positions and the **GPS stays off**;
+when it recognizes the car it resumes by itself and the positions go to its vehicle, getting
+out it stops again. Start the sharing once: then there's nothing more to touch.
+
+- The sharing stays on with its persistent notification (*Waiting for the car: GPS off*): the
+  background service hears the Bluetooth and Android Auto, with the app closed too and after a
+  reboot. Android doesn't let a closed app start the location reliably, so the service stays
+  on, without the GPS.
+- Meanwhile friends don't see the position of the person: after the last point the phone looks
+  still, then unreachable.
+- It turns off by itself when nothing is left to recognize the car (no linked Bluetooth and no
+  vehicle for Android Auto).
+
+### When you get out of the car
+
+When the phone stays disconnected for more than 2 minutes from the car it recognized
+(Bluetooth or Android Auto), the app tells the server along with the last points; if
+**Suggest the parking when you get out** is on in the *Settings* of the vehicle, a
+notification suggests the [parking](features.md#parking) where the car was last seen. A short
+drop of the Bluetooth (traffic lights, the engine off and on at the petrol station) doesn't
+count; as for the trackers, at most one suggestion every 10 minutes and none while a parking
+is active.
+
 ## Vehicles without a tracker
 
 *Devices → Add → Vehicle without a tracker* (also from the browser): name, model, fuel and
