@@ -118,7 +118,8 @@ test("driving style of a trip and a crash", async () => {
 	const list = page.getByRole("button", { name: textStart("tripsList") }).first();
 	await reveal(page, list);
 	await press(list);
-	await expect(shown(page, new RegExp(`${t("tripStyle", { n: 60 })} · ${t("harshDetail", { brakes: "1", accels: "0", turns: "1" })}`))).toBeVisible();
+	// Below the list, maybe out of sight (charts of a second day above it, just after midnight)
+	await expect(await reveal(page, shown(page, new RegExp(`${t("tripStyle", { n: 60 })} · ${t("harshDetail", { brakes: "1", accels: "0", turns: "1" })}`)))).toBeVisible();
 
 	// Hit while parked: the owner told at once
 	tracker.send([point(ago(5), AREA.lat, AREA.lon, { speed: 0, status: STATUS.ALARM, events: EVENT.CRASH | EVENT.MOTION })]);
