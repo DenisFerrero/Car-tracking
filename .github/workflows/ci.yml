@@ -42,7 +42,7 @@ jobs:
           for _ in $(seq 60); do docker exec db psql -h 127.0.0.1 -U postgres -c "SELECT 1" >/dev/null 2>&1 && { ready=1; break; }; sleep 2; done
           [ -n "$ready" ]
           docker exec -i db psql -h 127.0.0.1 -U postgres -v owner=car_tracking -v password=test -v database=ct_test -f - < scripts/owner-database.sql
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -67,7 +67,7 @@ jobs:
         with:
           # Tags and parent commit, the previous version
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -134,7 +134,7 @@ jobs:
           arduino-cli compile --fqbn "$FQBN" --build-path "$RUNNER_TEMP/default" firmware
           arduino-cli compile --fqbn "$FQBN:PartitionScheme=min_spiffs" --build-path "$RUNNER_TEMP/full" \
             --build-property 'compiler.cpp.extra_flags=-DCT_CONFIG_OVERRIDE="test/config_full.h"' firmware
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       # mbedtls of the PC for signature.cpp (the ESP32 has its own); the cross test signs with
