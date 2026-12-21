@@ -14,6 +14,9 @@ const FAR = { lat: 45.55, lon: 9.3 };
 
 const fix = (secondsAgo: number, where: { lat: number; lon: number }, extra: Record<string, unknown> = {}) =>
 	({ time: new Date(Date.now() - secondsAgo * 1000).toISOString(), lat: where.lat, lon: where.lon, accuracy: 10, ...extra });
+/** Days of the week (time zone of the platform) from that many seconds ago to now: right also around midnight */
+const daysSince = (secondsAgo: number) =>
+	[...new Set([Date.now() - secondsAgo * 1000, Date.now()].map(time => localTime(new Date(time), "Europe/Rome").day))].sort();
 
 describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL not set" }, () => {
 	let h: Harness;
@@ -42,10 +45,10 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		for (const schedule of [{ days: [], from: "07:00", to: "08:00" }, { days: [8], from: "07:00", to: "08:00" }, { days: [1], from: "25:00", to: "08:00" }]) {
 			assert.equal((await h.api("POST", areas, { token: bruno.token, body: { name: "X", ...HOME, radius: 300, schedule } })).status, 400);
 		}
-		// Today all day / every day except today, in the time zone of the platform
-		const today = localTime(new Date(), "Europe/Rome").day;
-		const always = { days: [today], from: "00:00", to: "00:00" };
-		const never = { days: [1, 2, 3, 4, 5, 6, 7].filter(day => day !== today), from: "00:00", to: "00:00" };
+		// The days of the points all day / every other day, in the time zone of the platform
+		const today = daysSince(60);
+		const always = { days: today, from: "00:00", to: "00:00" };
+		const never = { days: [1, 2, 3, 4, 5, 6, 7].filter(day => !today.includes(day)), from: "00:00", to: "00:00" };
 		const home = await h.api("POST", areas, { token: bruno.token, body: { name: "Casa", ...HOME, radius: 300, notifyExit: true, schedule: always } });
 		assert.equal(home.status, 200, JSON.stringify(home.body));
 		assert.deepEqual(home.body.schedule, always);
@@ -278,15 +281,16 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 	test("speed and hours of the trips: each user their own, once per trip, not late points", async () => {
 		const device = `/api/devices/${phoneId}`;
 		const alerts = `${device}/alerts`;
-		const today = localTime(new Date(), "Europe/Rome").day;
-		const always = { days: [today], from: "00:00", to: "00:00" };
-		const never = { days: [1, 2, 3, 4, 5, 6, 7].filter(day => day !== today), from: "00:00", to: "00:00" };
+		// The points go back 25 minutes: their days, even across midnight
+		const today = daysSince(1800);
+		const always = { days: today, from: "00:00", to: "00:00" };
+		const never = { days: [1, 2, 3, 4, 5, 6, 7].filter(day => !today.includes(day)), from: "00:00", to: "00:00" };
 		for (const body of [{ speedAlert: 29 }, { speedAlert: 251 }, { speedAlert: 90.5 }, { usageSchedule: { days: [] , from: "00:00", to: "00:00" } }, { usageSchedule: "night" }]) {
 			assert.equal((await h.api("PATCH", alerts, { token: anna.token, body })).status, 400, JSON.stringify(body));
 		}
 		assert.deepEqual((await h.api("PATCH", alerts, { token: anna.token, body: { speedAlert: 90 } })).body,
 			{ stopAlertHours: null, speedAlert: 90, usageSchedule: null });
-		const viewer = await h.api("PATCH", alerts, { token: bruno.token, body: { speedAlert: 130, usageSchedule: { days: [today, today], from: "00:00", to: "00:00" } } });
+		const viewer = await h.api("PATCH", alerts, { token: bruno.token, body: { speedAlert: 130, usageSchedule: { days: [...today, ...today], from: "00:00", to: "00:00" } } });
 		assert.deepEqual([viewer.body.speedAlert, viewer.body.usageSchedule, viewer.body.batteryAlert], [130, always, null]);
 		assert.deepEqual([(await h.api("GET", device, { token: anna.token })).body.speedAlert, (await h.api("GET", device, { token: bruno.token })).body.usageSchedule],
 			[90, always]);
