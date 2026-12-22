@@ -203,6 +203,8 @@ jobs:
   image:
     needs: [version, checks]
     strategy:
+      # One architecture that fails doesn't stop the other: only the failed one runs again
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -225,7 +227,15 @@ jobs:
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker build -f backend/Dockerfile --build-arg "APP_VERSION=$VERSION"             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"             --label "org.opencontainers.image.version=$VERSION"             -t "$IMAGE:$VERSION-$ARCH" .
-          docker push "$IMAGE:$VERSION-$ARCH"
+          # GHCR can drop an upload halfway ("unknown blob", twice in the release 1.0.0): up to 5
+          # attempts, the layers already uploaded aren't sent again
+          for ATTEMPT in 1 2 3 4 5; do
+            if docker push "$IMAGE:$VERSION-$ARCH"; then exit 0; fi
+            echo "::warning::Upload of the $ARCH image failed (attempt $ATTEMPT of 5)"
+            [ "$ATTEMPT" -eq 5 ] || sleep $((ATTEMPT * 15))
+          done
+          echo "::error::The $ARCH image can't be uploaded to GHCR"
+          exit 1
 
   manifest:
     needs: [version, image]

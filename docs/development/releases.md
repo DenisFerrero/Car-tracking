@@ -44,6 +44,11 @@ Advanced Security → *Dependabot alerts* e *Dependabot security updates*.
     (**Review deployments → Approve and deploy** nella pagina dell'esecuzione); l'ultimo, i tag
     dell'immagine, la chiede di nuovo quando le due architetture sono pronte.
 
+    Il caricamento dell'immagine su GHCR riprova da solo fino a 5 volte. Se un passo fallisce
+    comunque, **Re-run failed jobs** nella pagina dell'esecuzione rilancia solo quello (e chiede
+    di nuovo l'approvazione), con la pipeline del tag: una correzione a `release.yml` vale dalla
+    release successiva.
+
 Una **pre-release** (*Set as a pre-release*) riceve solo il tag esatto `X.Y.Z`: `X.Y`, `X` e
 `latest` restano sull'ultima release, quindi il Watchtower dei server non la installa, e
 backend e app non propongono il suo firmware né il suo APK. Si prova fissando

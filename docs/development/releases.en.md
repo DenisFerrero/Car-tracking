@@ -43,6 +43,11 @@ versions of TimescaleDB. For alerts on known vulnerabilities: Settings → Advan
     approval (**Review deployments → Approve and deploy** on the page of the run); the last
     one, the tags of the image, asks for it again once both architectures are ready.
 
+    The upload of the image to GHCR tries again on its own, up to 5 times. If a step fails
+    anyway, **Re-run failed jobs** on the page of the run starts only that one again (and asks
+    for the approval again), with the pipeline of the tag: a fix of `release.yml` counts from
+    the next release.
+
 A **pre-release** (*Set as a pre-release*) gets only the exact tag `X.Y.Z`: `X.Y`, `X` and
 `latest` stay on the last release, so the Watchtower of the servers doesn't install it, and
 backend and app don't offer its firmware or its APK. Try it by pinning
