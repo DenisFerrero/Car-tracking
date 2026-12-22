@@ -26,7 +26,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.cartracking.app"
+        // Never changed after the first release: for Android another id is another app
+        applicationId = "io.github.denisferrero.cartracking"
         // Android 9+ (docs/app/index.md)
         minSdk = 28
         targetSdk = flutter.targetSdkVersion

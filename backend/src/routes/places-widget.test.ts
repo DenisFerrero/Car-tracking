@@ -120,7 +120,7 @@ describe("addresses and widget", { skip: SKIP }, () => {
 			FCM_SERVICE_ACCOUNT: JSON.stringify({ project_id: "cars-1", client_email: "push@cars-1.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) }),
 			FCM_APP: JSON.stringify({
 				project_info: { project_number: "123456", project_id: "cars-1" },
-				client: [{ client_info: { mobilesdk_app_id: "1:123456:android:abc", android_client_info: { package_name: "com.cartracking.app" } }, api_key: [{ current_key: "AIza-key" }] }]
+				client: [{ client_info: { mobilesdk_app_id: "1:123456:android:abc", android_client_info: { package_name: "io.github.denisferrero.cartracking" } }, api_key: [{ current_key: "AIza-key" }] }]
 			}),
 			FCM_TOKEN_URL: `${fake}/token`, FCM_API_URL: fake
 		});

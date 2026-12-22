@@ -69,7 +69,7 @@ class BaseMap extends ConsumerWidget {
       children: [
         TileLayer(
           urlTemplate: own && link != null ? '$template?link=$link' : template,
-          userAgentPackageName: 'com.cartracking.app',
+          userAgentPackageName: 'io.github.denisferrero.cartracking',
           // A map the layer can complete (User-Agent)
           tileProvider: tileProvider({if (own) ...api.authHeaders}),
           maxNativeZoom: 19,

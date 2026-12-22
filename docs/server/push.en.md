@@ -36,9 +36,10 @@ Every subscription is bound to the session: after a logout, or closing the sessi
 
 1. On [console.firebase.google.com](https://console.firebase.google.com) create a project
    (Google Analytics is not needed). The free *Spark* plan is enough: FCM costs nothing.
-2. *Add app → Android* with the package name **`com.cartracking.app`** (if you build the app
-   with another `applicationId`, put it also in `ANDROID_PACKAGE` in the `.env`). Download
-   `google-services.json` and copy it to `secrets/google-services.json`. The app needs no new
+2. *Add app → Android* with the package name
+   **`io.github.denisferrero.cartracking`** (if you build the app with another `applicationId`,
+   put it also in `ANDROID_PACKAGE` in the `.env`). Download `google-services.json` and copy it
+   to `secrets/google-services.json`. The app needs no new
    build: it receives it from the server (`/api/config`), so the same APK of the releases works
    with every server.
 3. *Project settings → Service accounts → Generate new private key*: save the file as

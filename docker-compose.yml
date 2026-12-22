@@ -87,7 +87,7 @@ services:
       FCM_SERVICE_ACCOUNT_FILE: /run/secrets/fcm_service_account.json
       FCM_APP_FILE: /run/secrets/google-services.json
       # Package of the Android app in the google-services.json (an app built with another applicationId)
-      ANDROID_PACKAGE: ${ANDROID_PACKAGE:-com.cartracking.app}
+      ANDROID_PACKAGE: ${ANDROID_PACKAGE:-io.github.denisferrero.cartracking}
       # State of the backups of homelab-edge on the administration page
       BACKUP_DIR: /backups
       # Heap of Node, below the memory limit of the container (buffers and code take the rest)

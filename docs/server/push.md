@@ -34,9 +34,10 @@ Ogni iscrizione è legata alla sessione: uscendo dall'account, o chiudendo la se
 
 1. Su [console.firebase.google.com](https://console.firebase.google.com) crea un progetto
    (Google Analytics non serve). Il piano gratuito *Spark* basta: FCM non ha costi.
-2. *Aggiungi app → Android* con il nome del pacchetto **`com.cartracking.app`** (se compili
-   l'app con un altro `applicationId`, mettilo anche in `ANDROID_PACKAGE` nel `.env`). Scarica
-   `google-services.json` e copialo in `secrets/google-services.json`. Non serve ricompilare
+2. *Aggiungi app → Android* con il nome del pacchetto
+   **`io.github.denisferrero.cartracking`** (se compili l'app con un altro `applicationId`,
+   mettilo anche in `ANDROID_PACKAGE` nel `.env`). Scarica `google-services.json` e copialo in
+   `secrets/google-services.json`. Non serve ricompilare
    l'app: la riceve dal server (`/api/config`), quindi lo stesso APK delle release funziona con
    ogni server.
 3. *Impostazioni progetto → Account di servizio → Genera nuova chiave privata*: salva il file

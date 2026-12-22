@@ -145,7 +145,7 @@ const schema = z.object({
 	FCM_SERVICE_ACCOUNT: z.string().default(""),
 	FCM_APP: z.string().default(""),
 	// Package of the Android app in the google-services.json
-	ANDROID_PACKAGE: z.string().default("com.cartracking.app"),
+	ANDROID_PACKAGE: z.string().default("io.github.denisferrero.cartracking"),
 	// Google endpoints, replaced only by the tests
 	FCM_TOKEN_URL: z.string().url().default("https://oauth2.googleapis.com/token"),
 	FCM_API_URL: z.string().url().default("https://fcm.googleapis.com")

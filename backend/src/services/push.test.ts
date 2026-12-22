@@ -113,9 +113,9 @@ test("files of Firebase", () => {
 		project_info: { project_number: "123456", project_id: "cars-1" },
 		client: [{ client_info: { mobilesdk_app_id: "1:123456:android:abc", android_client_info: { package_name: packageName } }, api_key: [{ current_key: "AIza-key" }] }]
 	});
-	assert.deepEqual(parseFirebaseApp(services("com.cartracking.app"), "com.cartracking.app"),
+	assert.deepEqual(parseFirebaseApp(services("io.github.denisferrero.cartracking"), "io.github.denisferrero.cartracking"),
 		{ apiKey: "AIza-key", appId: "1:123456:android:abc", senderId: "123456", projectId: "cars-1" });
-	assert.throws(() => parseFirebaseApp(services("com.other"), "com.cartracking.app"), /no Android app com.cartracking.app/);
+	assert.throws(() => parseFirebaseApp(services("com.other"), "io.github.denisferrero.cartracking"), /no Android app io.github.denisferrero.cartracking/);
 	assert.throws(() => parseServiceAccount("{\"project_id\":\"x\"}"), /not the key of a Firebase service account/);
 });
 
@@ -137,7 +137,7 @@ describe("push notifications", { skip: SKIP }, () => {
 
 	const services = JSON.stringify({
 		project_info: { project_number: "123456", project_id: "cars-1" },
-		client: [{ client_info: { mobilesdk_app_id: "1:123456:android:abc", android_client_info: { package_name: "com.cartracking.app" } }, api_key: [{ current_key: "AIza-key" }] }]
+		client: [{ client_info: { mobilesdk_app_id: "1:123456:android:abc", android_client_info: { package_name: "io.github.denisferrero.cartracking" } }, api_key: [{ current_key: "AIza-key" }] }]
 	});
 	const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 	const account = JSON.stringify({
