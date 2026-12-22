@@ -9,7 +9,8 @@ first start the Android app asks for the address of the server (or gets it alrea
 - **From the releases**: every GitHub release has `car-tracking-<version>.apk` attached,
   always signed with the same key.
 - **Alternative stores**: [Obtainium](https://github.com/ImranR98/Obtainium) (add the URL of
-  the repository) or GitHub Store; see the requirements below.
+  the repository) or [Komi Store](https://github.com/komi-store/komi-store) (formerly GitHub
+  Store); see the requirements below.
 - **Built by yourself**:
 
 ```sh
@@ -46,7 +47,7 @@ The web app is served by the backend and is always in step with the server.
 
 ## Alternative stores
 
-Obtainium, GitHub Store and similar read the releases of a **public** repository and offer the
+Obtainium, Komi Store and similar read the releases of a **public** repository and offer the
 attached APK. The release pipeline is enough, plus:
 
 - `vX.Y.Z` tags with a growing `versionCode` (the pipeline derives it from the tag:
@@ -56,8 +57,10 @@ attached APK. The release pipeline is enough, plus:
 - **always the same signing key** (`ANDROID_KEYSTORE_*` secrets): with another key Android
   refuses the update.
 
-GitHub Store lists on its own the public repositories with an APK in the latest release: the
-description and the *topics* of the repository help finding it.
+Komi Store (formerly GitHub Store) finds on its own the public repositories with an APK in a
+stable release: there is nothing to submit. The description and the *topics* of the repository
+help finding it; to appear among the new releases it takes at least one star, a *topic* such as
+`android` or `android-app` and a release of the last 14 days (criteria of December 2026).
 
 ## Look
 

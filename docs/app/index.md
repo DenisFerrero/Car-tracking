@@ -8,7 +8,8 @@ l'app Android chiede l'indirizzo del server (o lo riceve già con `--dart-define
 - **Dalle release**: ogni release su GitHub ha in allegato `car-tracking-<versione>.apk`,
   firmato sempre con la stessa chiave.
 - **Store alternativi**: [Obtainium](https://github.com/ImranR98/Obtainium) (si aggiunge l'URL
-  del repository) o GitHub Store; vedi sotto i requisiti.
+  del repository) o [Komi Store](https://github.com/komi-store/komi-store) (prima GitHub
+  Store); vedi sotto i requisiti.
 - **Compilata in proprio**:
 
 ```sh
@@ -45,7 +46,7 @@ nasconde). L'app web è servita dal backend ed è sempre aggiornata con il serve
 
 ## Store alternativi
 
-Obtainium, GitHub Store e simili leggono le release di un repository **pubblico** e propongono
+Obtainium, Komi Store e simili leggono le release di un repository **pubblico** e propongono
 l'APK allegato. Bastano la pipeline di release e:
 
 - tag `vX.Y.Z` con `versionCode` crescente (la pipeline lo ricava dal tag:
@@ -55,8 +56,10 @@ l'APK allegato. Bastano la pipeline di release e:
 - **sempre la stessa chiave di firma** (segreti `ANDROID_KEYSTORE_*`): con una chiave diversa
   Android rifiuta l'aggiornamento.
 
-GitHub Store elenca da solo i repository pubblici con un APK nell'ultima release: descrizione
-e *topic* del repository aiutano a trovarlo.
+Komi Store (prima GitHub Store) trova da solo i repository pubblici con un APK in una release
+stabile: non c'è niente da inviare. Descrizione e *topic* del repository aiutano a trovarlo; per
+comparire fra le novità servono almeno una stella, un *topic* come `android` o `android-app` e
+una release degli ultimi 14 giorni (criteri di dicembre 2026).
 
 ## Aspetto
 
