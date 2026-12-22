@@ -172,12 +172,13 @@ describe("crashes, driving style and drivers", { skip: SKIP }, () => {
 		]);
 		await waitFor(() => tracker.confirmed() === sent);
 
-		// Bruno's phone recognized the car: from a minute before the start to the end
-		const seconds = (n: number) => Math.round((Date.now() - start) / 1000) - n * 60;
-		assert.deepEqual((await upload(brunoUpload, [fix(seconds(-1), { vehicleId: car }), fix(seconds(3), { vehicleId: car })])).body, { accepted: 0 });
-		assert.deepEqual((await upload(brunoUpload, [fix(seconds(6), { vehicleId: car })])).body, { accepted: 0 });
+		// Bruno's phone recognized the car: from a minute before the start to the end. The fixes
+		// have the times of the trip, not an age: the clock moves on between two calls
+		const fixAt = (minutes: number) => fix(0, { time: new Date(start + minutes * 60e3).toISOString(), vehicleId: car });
+		assert.deepEqual((await upload(brunoUpload, [fixAt(-1), fixAt(3)])).body, { accepted: 0 });
+		assert.deepEqual((await upload(brunoUpload, [fixAt(6)])).body, { accepted: 0 });
 		// Dario doesn't see the car: nothing
-		assert.deepEqual((await upload(darioUpload, [fix(seconds(2), { vehicleId: car })])).body, { accepted: 0 });
+		assert.deepEqual((await upload(darioUpload, [fixAt(2)])).body, { accepted: 0 });
 		const rows = await stays();
 		assert.deepEqual(rows.map(row => row.user_id), [bruno.id]);
 		assert.equal(rows[0]!.end.getTime() - rows[0]!.start.getTime(), 7 * 60e3);
@@ -196,7 +197,7 @@ describe("crashes, driving style and drivers", { skip: SKIP }, () => {
 		assert.equal(body.totals.score, 60);
 		assert.deepEqual(body.drivers.map((item: { id: number }) => item.id), [bruno.id]);
 		// A later stay of Bruno, 20 minutes after: a new one
-		await upload(brunoUpload, [fix(seconds(6) - 20 * 60, { vehicleId: car })]);
+		await upload(brunoUpload, [fixAt(26)]);
 		assert.equal((await stays()).length, 2);
 	});
 
