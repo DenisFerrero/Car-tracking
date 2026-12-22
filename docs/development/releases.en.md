@@ -134,8 +134,8 @@ pipeline stops. How to create it: [Signed images](../firmware/signing.md).
 
 No secrets: the firmware uses the public LilyGO library pinned by commit, the backend image
 goes to GHCR with the automatic `GITHUB_TOKEN` of the workflow (`packages: write`
-permission). After the first release make the package public (see
-[Updates](../server/updates.md)).
+permission). The package takes the visibility of the repository: if it is public, the image can
+be pulled without credentials (see [Updates](../server/updates.md)).
 
 ### Backend (not GitHub secrets)
 

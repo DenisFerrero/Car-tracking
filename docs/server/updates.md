@@ -34,11 +34,13 @@ quella dell'ultima release (pagina *Releases* del repository; la versione in svi
 `backend/package.json`): un tag che non esiste ancora fa fallire `docker compose pull` con
 *manifest unknown*.
 
-!!! warning "Visibilità del pacchetto"
-    Al primo push GitHub crea il pacchetto `ghcr.io/<proprietario>/<repository>` come privato.
-    Per scaricarlo senza credenziali rendilo pubblico una volta da **Packages → il pacchetto →
-    Package settings → Change visibility**. In alternativa sul server
-    `docker login ghcr.io` con un token con il solo permesso `read:packages`.
+!!! note "Visibilità del pacchetto"
+    Il pacchetto `ghcr.io/<proprietario>/<repository>` pubblicato dalla pipeline prende la
+    visibilità del repository: con un repository pubblico è subito pubblico e si scarica senza
+    credenziali. Se `docker compose pull` risponde *denied* o *unauthorized* (repository privato,
+    o pacchetto creato con un push a mano) rendilo pubblico da **Packages → il pacchetto → Package
+    settings → Change visibility**, oppure sul server usa `docker login ghcr.io` con un token con
+    il solo permesso `read:packages`.
 
 ## Aggiornamento automatico con Watchtower
 
