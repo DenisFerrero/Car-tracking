@@ -5,13 +5,13 @@ backend image, web app included, for **amd64 and arm64** and publishes it on the
 Container Registry:
 
 ```text
-ghcr.io/<owner>/<repository>:3.1.2   exact version
-ghcr.io/<owner>/<repository>:3.1     latest patch of 3.1
-ghcr.io/<owner>/<repository>:3       latest 3.x version
+ghcr.io/<owner>/<repository>:1.1.2   exact version
+ghcr.io/<owner>/<repository>:1.1     latest patch of 1.1
+ghcr.io/<owner>/<repository>:1       latest 1.x version
 ghcr.io/<owner>/<repository>:latest  latest release
 ```
 
-A pre-release gets only the tag of its exact version: who follows `:3` or `:latest` doesn't
+A pre-release gets only the tag of its exact version: who follows `:1` or `:latest` doesn't
 install it.
 
 ## Using the release image
@@ -19,7 +19,7 @@ install it.
 In the `.env` of the server:
 
 ```sh
-BACKEND_IMAGE=ghcr.io/<owner>/<repository>:3
+BACKEND_IMAGE=ghcr.io/<owner>/<repository>:1
 ```
 
 ```sh
@@ -27,7 +27,7 @@ docker compose pull backend
 docker compose up -d                        # without --build
 ```
 
-Pin the **major version** (`:3`), not `latest`: minor versions and patches stay compatible, a
+Pin the **major version** (`:1`), not `latest`: minor versions and patches stay compatible, a
 new major version (e.g. a TimescaleDB upgrade or a configuration change) has to be read in the
 release notes and applied by hand. The major version is that of the latest release (*Releases*
 page of the repository; the version in development is in `backend/package.json`): a tag that
@@ -69,7 +69,7 @@ which would update the same container a second time. `BACKEND_IMAGE` in `.env` i
 ### Back to the previous version
 
 ```sh
-# .env: BACKEND_IMAGE=ghcr.io/<owner>/<repository>:3.1.1
+# .env: BACKEND_IMAGE=ghcr.io/<owner>/<repository>:1.1.1
 docker compose up -d backend
 ```
 

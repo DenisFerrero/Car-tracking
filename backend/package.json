@@ -1,6 +1,6 @@
 {
   "name": "car-tracking-backend",
-  "version": "3.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Car tracking backend: REST API, realtime WebSocket and tracker gateway",
   "type": "module",

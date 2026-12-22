@@ -12,7 +12,7 @@
 // connection mode): one name for every tracker built with the same configuration.
 // Release builds (.github/workflows/release.yml) set both from the tag and the variant.
 #ifndef FIRMWARE_VERSION
-  #define FIRMWARE_VERSION "2.3.0"
+  #define FIRMWARE_VERSION "1.0.0"
 #endif
 #ifndef FIRMWARE_VARIANT
   #define FIRMWARE_VARIANT "default"

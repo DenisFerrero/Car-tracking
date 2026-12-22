@@ -32,7 +32,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Tasselli della mappa (OpenStreetMap di default, vedi sotto) |
 | `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache dei tasselli](#mappe) sul server (predefinita nel volume `tiles`, 2048 MB, 600 tasselli al minuto per indirizzo, 300 scaricati al minuto dal fornitore per tutto il server); `MAP_TILE_CACHE_DIR` vuota per spegnerla |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Posizione stimata dalla cella](opencellid.md) senza fix GNSS: paesi di OpenCelliD scaricati sempre (predefinito `222`, Italia), giorni per cui si tengono quelli dove sono stati i tracker (90) e API per le celle mancanti, es. `https://api.beacondb.net/v1/geolocate` |
-| `BACKEND_IMAGE` | Immagine delle release (`ghcr.io/<proprietario>/<repository>:3`, vedi [Avvio](#3-avvio) e [Aggiornamenti](updates.md)); vuota = compilata sul server |
+| `BACKEND_IMAGE` | Immagine delle release (`ghcr.io/<proprietario>/<repository>:1`, vedi [Avvio](#3-avvio) e [Aggiornamenti](updates.md)); vuota = compilata sul server |
 
 I file con segreti (`.env`, `secrets/`, `firmware/secrets.h`, keystore Android) sono esclusi
 da git.
@@ -167,7 +167,7 @@ il suo `services.toml` legge con `optional_include`; homelab-edge altrove: `HOME
 2. Nel `.env` di car-tracking `AUTH_HOST` e `USERS_HOST` come in homelab-edge; i file di
    [Segreti](#segreti).
 3. Avvio con l'immagine delle release, già compilata per amd64 e arm64: nel `.env`
-   `BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:3` (la versione maggiore dell'ultima
+   `BACKEND_IMAGE=ghcr.io/<proprietario>/<repository>:1` (la versione maggiore dell'ultima
    release, vedi [Aggiornamenti](updates.md)), poi
 
     ```sh

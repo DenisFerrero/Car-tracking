@@ -31,7 +31,7 @@ are files, see [Secrets](#secrets).
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Map tiles (OpenStreetMap by default, see below) |
 | `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache of the tiles](#maps) on the server (by default in the volume `tiles`, 2048 MB, 600 tiles a minute per address, 300 downloaded a minute from the provider by the whole server); empty `MAP_TILE_CACHE_DIR` to turn it off |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Position estimated from the cell](opencellid.md) without a GNSS fix: countries of OpenCelliD always downloaded (default `222`, Italy), days the countries where the trackers have been are kept (90) and an API for the missing cells, e.g. `https://api.beacondb.net/v1/geolocate` |
-| `BACKEND_IMAGE` | Release image (`ghcr.io/<owner>/<repository>:3`, see [Start](#3-start) and [Updates](updates.md)); empty = built on the server |
+| `BACKEND_IMAGE` | Release image (`ghcr.io/<owner>/<repository>:1`, see [Start](#3-start) and [Updates](updates.md)); empty = built on the server |
 
 Files with secrets (`.env`, `secrets/`, `firmware/secrets.h`, Android keystore) are excluded
 from git.
@@ -164,7 +164,7 @@ car-tracking: `/srv/homelab-edge` and `/srv/car-tracking/workspace/car-tracking`
 2. In the `.env` of car-tracking `AUTH_HOST` and `USERS_HOST` as in homelab-edge; the files of
    [Secrets](#secrets).
 3. Start with the release image, already built for amd64 and arm64: in `.env`
-   `BACKEND_IMAGE=ghcr.io/<owner>/<repository>:3` (the major version of the latest release, see
+   `BACKEND_IMAGE=ghcr.io/<owner>/<repository>:1` (the major version of the latest release, see
    [Updates](updates.md)), then
 
     ```sh
