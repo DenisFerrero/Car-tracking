@@ -108,14 +108,21 @@ export async function tap (page: Page, name: string): Promise<void> {
 	await page.getByRole("button", { name, exact: true }).click();
 }
 
-/** A user logged in a browser of their own (cookies, language) */
+/**
+ * A user logged in a browser of their own (cookies, language), with the session open: the app is on
+ * the screen while it still exchanges the code of the login, and a call of `api` would get a 401
+ */
 export async function signedIn (browser: Browser, user: string, options: BrowserContextOptions = {}): Promise<Page> {
 	const page = await (await browser.newContext(options)).newPage();
 	page.on("websocket", socket => {
 		if (new URL(socket.url()).pathname === "/api/live") liveSockets.set(page, [...liveSockets.get(page) ?? [], socket]);
 	});
 	await open(page, "/");
-	await login(page, user, options.locale?.startsWith("en") ? tEn("login") : t("login"));
+	const [exchange] = await Promise.all([
+		page.waitForResponse(item => new URL(item.url()).pathname === "/api/auth/oidc/exchange", { timeout: 60_000 }),
+		login(page, user, options.locale?.startsWith("en") ? tEn("login") : t("login"))
+	]);
+	expect(exchange.status()).toBe(200);
 	return page;
 }
 
