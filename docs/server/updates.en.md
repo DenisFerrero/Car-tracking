@@ -11,8 +11,8 @@ ghcr.io/<owner>/<repository>:1       latest 1.x version
 ghcr.io/<owner>/<repository>:latest  latest release
 ```
 
-A pre-release gets only the tag of its exact version: who follows `:1` or `:latest` doesn't
-install it.
+A [pre-release](../development/releases.md#publishing-a-pre-release) gets only the tag of its exact
+version (`:1.2.0-rc.1`): who follows `:1` or `:latest` doesn't install it.
 
 ## Using the release image
 

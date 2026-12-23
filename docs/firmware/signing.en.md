@@ -51,6 +51,9 @@ offer (signature not valid for that variant and version, or a version that isn't
 the update: the tracker answers `FW_RESULT` *refused* and the app shows it in the tracker
 *Settings*. Personal builds without the key apply the same rule for the versions.
 
+The [pre-releases](../development/releases.md#publishing-a-pre-release) (`X.Y.Z-rc.N`) have no
+signed images: they would stay valid forever, and the trackers refuse their version anyway.
+
 **Going back to an earlier code on purpose** (for example after a faulty release): publish a
 **new release with a higher number** that contains the good code (e.g. the revert of the
 commits of 2.5.0 published as 2.5.1). The pipeline signs it as always and the trackers install

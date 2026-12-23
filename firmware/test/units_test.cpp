@@ -205,6 +205,10 @@ static void testFirmwareVersions() {
   check(!firmwareNewer("2.4.0", "2.4.0") && !firmwareNewer("2.4", "2.4.0") && !firmwareNewer("2.4.0", "2.4"), "version same refused");
   check(!firmwareNewer("2.5.0-rc", "2.4.0") && !firmwareNewer("", "2.4.0"), "version offered not valid");
   check(firmwareNewer("2.4.0", "dev") && !firmwareNewer("dev", "dev"), "version installed not valid");
+  // Pre-releases have no official images: refused over the air, one installed over USB goes on to
+  // the stable version
+  check(!firmwareNewer("1.1.0-rc.1", "1.0.0") && !firmwareNewer("1.1.0-rc.2", "1.1.0-rc.1"), "version pre-release refused");
+  check(firmwareNewer("1.1.0", "1.1.0-rc.1") && firmwareNewer("1.1.1", "1.1.0-rc.98"), "version stable after a pre-release");
 }
 
 static void testAckWindow() {

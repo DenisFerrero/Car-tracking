@@ -42,7 +42,8 @@ Requirements and notes:
 
 The APK attached to the releases (built with `--dart-define=APP_VERSION`) is read by the
 backend together with the firmware (`GITHUB_REPO`). The Android app compares its version with
-the latest release and shows a banner with *Download* (once per version, *Later* hides it).
+the latest release and shows a banner with *Download* (once per version, *Later* hides it),
+never for a [version to try](#versions-to-try).
 The web app is served by the backend and is always in step with the server.
 
 ## Alternative stores
@@ -51,9 +52,10 @@ Obtainium, Komi Store and similar read the releases of a **public** repository a
 attached APK. The release pipeline is enough, plus:
 
 - `vX.Y.Z` tags with a growing `versionCode` (the pipeline derives it from the tag:
-  `MAJOR×10000 + MINOR×100 + PATCH`);
-- a release that is neither *draft* nor *pre-release* with a single `.apk` among the assets
-  (the firmware `.bin` files are ignored);
+  `(MAJOR×10000 + MINOR×100 + PATCH)×100 + 99`, see
+  [Releases and pipeline](../development/releases.md#versioncode));
+- a release that isn't a *draft* with a single `.apk` among the assets (the firmware `.bin` files
+  are ignored); only who turned on the [versions to try](#versions-to-try) sees a *pre-release*;
 - **always the same signing key** (`ANDROID_KEYSTORE_*` secrets): with another key Android
   refuses the update.
 
@@ -61,6 +63,22 @@ Komi Store (formerly GitHub Store) finds on its own the public repositories with
 stable release: there is nothing to submit. The description and the *topics* of the repository
 help finding it; to appear among the new releases it takes at least one star, a *topic* such as
 `android` or `android-app` and a release of the last 14 days (criteria of December 2026).
+
+### Versions to try
+
+The [pre-releases](../development/releases.md#publishing-a-pre-release) (`1.1.0-rc.1`) don't
+reach who doesn't ask for them:
+
+- **Komi Store**: on the page of the app pick **Pre-release** among the versions and install it;
+  **Include betas** then offers the updates to try as well. Until there is a stable release with
+  the APK, searching the app by name doesn't find it: paste the address of the repository in the
+  search.
+- **Obtainium**: in the options of the app, **Include prereleases**.
+
+To go back to stable versions only, turn the option off: the phone stays on the version to try
+until the final one comes out and replaces it. To go back to the previous version **at once**, the
+app has to be **uninstalled** and installed again: Android doesn't install a lower `versionCode`.
+The data on the server stays; the settings of the phone and the positions not sent yet are lost.
 
 ## Look
 

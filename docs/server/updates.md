@@ -11,8 +11,8 @@ ghcr.io/<proprietario>/<repository>:1       ultima versione della 1.x
 ghcr.io/<proprietario>/<repository>:latest  ultima release
 ```
 
-Una pre-release riceve solo il tag della sua versione esatta: chi segue `:1` o `:latest` non la
-installa.
+Una [pre-release](../development/releases.md#pubblicare-una-pre-release) riceve solo il tag della
+sua versione esatta (`:1.2.0-rc.1`): chi segue `:1` o `:latest` non la installa.
 
 ## Usare l'immagine delle release
 

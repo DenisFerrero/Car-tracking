@@ -514,6 +514,22 @@ void main() {
       expect(isNewerVersion('2.0.1', '2'), isTrue);
     });
 
+    test('pre-releases before their stable version, by number', () {
+      const versions = ['1.0.0', '1.1.0-rc.1', '1.1.0-rc.2', '1.1.0-rc.10', '1.1.0', '1.1.1-rc.1', '1.1.1'];
+      for (final (i, a) in versions.indexed) {
+        for (final (j, b) in versions.indexed) {
+          expect(isNewerVersion(a, b), i > j, reason: '$a $b');
+        }
+      }
+    });
+
+    testWidgets('pre-release installed: banner of its stable version', (tester) async {
+      final backend = fullBackend()..on('GET', '/api/app/release', (_) => release('1.1.0'));
+      final app = TestApp(backend)..appBuild = (version: '1.1.0-rc.2', updatable: true);
+      await app.start(tester);
+      expect(find.text(it.appUpdateAvailable('1.1.0')), findsOneWidget);
+    });
+
     testWidgets('Android app older than the release: banner, download', (tester) async {
       final backend = fullBackend()..on('GET', '/api/app/release', (_) => release('1.1.0'));
       final app = TestApp(backend)..appBuild = (version: '1.0.0', updatable: true);
@@ -533,10 +549,12 @@ void main() {
       expect((await SharedPreferences.getInstance()).getString('appUpdateDismissed'), '1.1.0');
     });
 
-    testWidgets('no banner: dismissed, up to date, no release, error, web app', (tester) async {
+    testWidgets('no banner: dismissed, up to date, pre-release, no release, error, web app', (tester) async {
       for (final (build, prefs, reply) in [
         ((version: '1.0.0', updatable: true), {'appUpdateDismissed': '1.1.0'}, release('1.1.0')),
         ((version: '1.1.0', updatable: true), <String, Object>{}, release('1.1.0')),
+        ((version: '1.0.0', updatable: true), <String, Object>{}, release('1.1.0-rc.1')),
+        ((version: '1.1.0-rc.1', updatable: true), <String, Object>{}, release('1.0.0')),
         ((version: '1.0.0', updatable: true), <String, Object>{}, {'release': null}),
         ((version: '1.0.0', updatable: true), <String, Object>{}, Reply.error(500, 'internal')),
         ((version: '1.0.0', updatable: false), <String, Object>{}, release('1.1.0')),

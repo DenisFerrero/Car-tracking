@@ -52,6 +52,9 @@ non più nuova) chiude l'aggiornamento: il tracker risponde `FW_RESULT` *rifiuta
 mostra nelle *Impostazioni* del tracker. Le build personali senza la chiave applicano la stessa
 regola delle versioni.
 
+Le [pre-release](../development/releases.md#pubblicare-una-pre-release) (`X.Y.Z-rc.N`) non hanno
+immagini firmate: resterebbero valide per sempre, e i tracker rifiutano comunque la loro versione.
+
 **Tornare apposta a un codice precedente** (per esempio dopo una release difettosa): si pubblica
 una **nuova release con un numero più alto** che contiene il codice buono (es. il ripristino dei
 commit della 2.5.0 pubblicato come 2.5.1). La pipeline la firma come sempre e i tracker la

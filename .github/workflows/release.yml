@@ -1,13 +1,17 @@
-# Release: when a GitHub release is published (tag vX.Y.Z) the checks of CI run again, then
-# the official firmware images and the signed Android APK are built and attached to the
+# Release: when a GitHub release is published (tag vX.Y.Z, or vX.Y.Z-rc.N for a pre-release)
+# the checks of CI run again, then the official firmware images and the signed Android APK are built and attached to the
 # release. Every backend with GITHUB_REPO reads the latest release: new firmware images
 # for its trackers (src/services/releases.ts), new app version for the Android app.
 # The repository name is never written here (github.repository): it can change.
 #
 # The backend image (web app included) goes to the GitHub Container Registry as
 # ghcr.io/<owner>/<repository>:X.Y.Z, X.Y, X and latest, for amd64 and arm64 (Raspberry Pi):
-# a server updates itself with the Watchtower of homelab-edge. A pre-release gets only its
-# exact tag X.Y.Z: the servers following X (Watchtower) or latest don't install it.
+# a server updates itself with the Watchtower of homelab-edge.
+#
+# Pre-release: the tag decides (.github/scripts/release-version.sh), not the checkbox on GitHub,
+# which the first job sets when it was forgotten. The APK and the image only, no firmware: the
+# trackers take only X.Y.Z versions. The image gets only its exact tag X.Y.Z-rc.N: the servers
+# following X (Watchtower) or latest don't install it.
 #
 # The jobs that publish run in the "release" environment (Settings > Environments): an
 # approval of a maintainer, only tags v*, and the secrets only there (docs/firmware/signing.md):
@@ -32,31 +36,47 @@ concurrency:
   group: release-${{ github.event.release.tag_name }}
 
 jobs:
+  # Before anything else, without approval: a pre-release published without its checkbox is
+  # "latest" for GitHub (stores, backends) until this job corrects it
   version:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.tag.outputs.version }}
       code: ${{ steps.tag.outputs.code }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    env:
+      TAG: ${{ github.event.release.tag_name }}
     steps:
-      # v3.1.0 -> 3.1.0; Android versionCode 30100 (always growing with the version)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # v3.1.0 -> 3.1.0, Android versionCode 3010099; v3.1.0-rc.1 -> 3010001, a pre-release
       - id: tag
+        run: bash .github/scripts/release-version.sh "$TAG" >> "$GITHUB_OUTPUT"
+      # The checkbox as it is now, not in the event: a job run again sees the correction
+      - name: Pre-release from the tag
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
         run: |
-          VERSION="${TAG#v}"
-          if ! echo "$VERSION" | grep -Eq '^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$'; then
-            echo "::error::Tag $TAG is not vMAJOR.MINOR.PATCH"
+          CHECKED=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)
+          if [ "$PRERELEASE" = true ] && [ "$CHECKED" != true ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease
+            echo "::warning::$TAG published without \"Set as a pre-release\": set now"
+          elif [ "$PRERELEASE" = false ] && [ "$CHECKED" = true ]; then
+            echo "::error::$TAG is a stable version marked as a pre-release: a pre-release needs a -rc.N tag. Clear the checkbox, then Re-run failed jobs"
             exit 1
           fi
-          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$((MAJOR * 10000 + MINOR * 100 + PATCH))" >> "$GITHUB_OUTPUT"
 
   checks:
+    needs: version
     uses: ./.github/workflows/ci.yml
 
+  # Stable versions only: an image signed for a pre-release would stay valid forever, and the
+  # trackers refuse its version
   firmware:
     needs: [version, checks]
+    if: needs.version.outputs.prerelease == 'false'
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -249,7 +269,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin

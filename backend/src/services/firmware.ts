@@ -18,6 +18,8 @@ export const DEFAULT_VARIANT = "default";
 // Largest application partition of a 4 MB flash with OTA (min_spiffs: 1.9 MB)
 export const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
 const ESP_IMAGE_MAGIC = 0xe9;
+// Stable versions only: the images of a pre-release (X.Y.Z-rc.N) are not published nor accepted, the
+// trackers refuse them (validFirmwareVersion of firmware/signature.cpp)
 export const VERSION_PATTERN = /^\d{1,4}(\.\d{1,4}){0,3}$/;
 export const VARIANT_PATTERN = /^[a-z0-9_-]{1,30}$/;
 /** Images kept per variant by the hourly cleanup, the newest versions */
@@ -48,15 +50,25 @@ export function splitFirmware (firmware: string): { version: string; variant: st
 	return { version: firmware.slice(0, plus), variant: firmware.slice(plus + 1) || DEFAULT_VARIANT };
 }
 
-/** Numeric comparison of dotted versions: 2.10 > 2.9; text that isn't a number counts 0 */
+/**
+ * Numeric comparison of dotted versions: 2.10 > 2.9; text that isn't a number counts 0. A
+ * pre-release comes before its stable version: 1.1.0-rc.2 < 1.1.0-rc.10 < 1.1.0 (the same order
+ * as isNewerVersion of the app)
+ */
 export function compareVersions (a: string, b: string): number {
-	const pa = a.split(".").map(part => Number.parseInt(part, 10) || 0);
-	const pb = b.split(".").map(part => Number.parseInt(part, 10) || 0);
+	const [pa, rcA] = versionParts(a);
+	const [pb, rcB] = versionParts(b);
 	for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
 		const delta = (pa[i] ?? 0) - (pb[i] ?? 0);
 		if (delta !== 0) return Math.sign(delta);
 	}
-	return 0;
+	return rcA === rcB ? 0 : rcA < rcB ? -1 : 1;
+}
+
+/** "1.1.0-rc.2" → numbers 1, 1, 0 and pre-release 2; a stable version comes after all of them */
+function versionParts (version: string): [number[], number] {
+	const [numbers = "", rc] = version.split("-rc.");
+	return [numbers.split(".").map(part => Number.parseInt(part, 10) || 0), rc === undefined ? Infinity : Number.parseInt(rc, 10) || 0];
 }
 
 export interface FirmwareUpdate {

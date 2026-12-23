@@ -26,6 +26,14 @@ describe("firmware versions", () => {
 		assert.equal(compareVersions("2.3", "2.3.0"), 0);
 		assert.equal(compareVersions("1.x", "1.0.1"), -1);
 	});
+
+	test("pre-releases before their stable version, by number", () => {
+		const versions = ["1.0.0", "1.1.0-rc.1", "1.1.0-rc.2", "1.1.0-rc.10", "1.1.0", "1.1.1-rc.1", "1.1.1"];
+		for (const [i, a] of versions.entries()) {
+			for (const [j, b] of versions.entries()) assert.equal(compareVersions(a, b), Math.sign(i - j), `${a} ${b}`);
+		}
+		assert.deepEqual(splitFirmware("1.1.0-rc.1+lilygo-sim"), { version: "1.1.0-rc.1", variant: "lilygo-sim" });
+	});
 });
 
 describe("firmware updates over the air", { skip: SKIP }, () => {
@@ -49,6 +57,7 @@ describe("firmware updates over the air", { skip: SKIP }, () => {
 		newer = image(5000);
 		for (const [version, variant, data, code] of [
 			["v2", "default", newer, "invalid_version"],
+			["2.3.0-rc.1", "default", newer, "invalid_version"],
 			["2.3.0", "Default!", newer, "invalid_variant"],
 			["2.3.0", "default", Buffer.alloc(5000), "invalid_image"],
 			["2.3.0", "default", image(MAX_IMAGE_SIZE + 1), "image_too_big"]

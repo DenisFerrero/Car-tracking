@@ -86,7 +86,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     }
   }
 
-  /// Android app older than the latest release: a banner to download it, once per version
+  /// Android app older than the latest release: a banner to download it, once per version. Never a
+  /// pre-release: who wants them gets them from the stores
   Future<void> _checkAppUpdate() async {
     final build = ref.read(appBuildProvider);
     if (!build.updatable) return;
@@ -96,8 +97,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     } on ApiException {
       return;
     }
-    if (release == null || !isNewerVersion(release['version'] as String, build.version)) return;
+    if (release == null) return;
     final version = release['version'] as String;
+    if (isPrerelease(version) || !isNewerVersion(version, build.version)) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getString('appUpdateDismissed') == version || !mounted) return;
     final l = context.l10n;

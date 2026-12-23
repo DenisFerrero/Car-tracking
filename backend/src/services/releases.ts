@@ -13,7 +13,8 @@ import type { Notifier } from "./notifier.ts";
 // - firmware-<variant>.bin: new firmware images, the owners of the trackers of that
 //   variant are notified (or the trackers update themselves, AUTO_UPDATE)
 // - *.apk: the Android app, offered by the app when it's newer than the installed one
-// Tag v2.4.0 → version 2.4.0. Drafts and pre-releases are not "latest" for GitHub.
+// Tag v2.4.0 → version 2.4.0. Drafts and pre-releases are not "latest" for GitHub; a tag
+// v2.4.0-rc.1 is refused here too (VERSION_PATTERN), it can be published without the checkbox.
 
 const CHECK_MS = 6 * 3600e3;
 const FIRMWARE_ASSET = /^firmware-([a-z0-9_-]{1,30})\.bin$/;

@@ -5,8 +5,9 @@
 `.github/workflows/ci.yml` runs at every push and pull request: backend (types, tests on
 TimescaleDB with a coverage threshold, `npm audit` of the production dependencies), app
 (strings in step with `tool/strings.py`, analysis, tests with coverage ≥ 98%) and firmware
-(build of the default and full variants, unit tests and cross test of the protocol with g++).
-Actions are pinned by commit.
+(build of the default and full variants, unit tests and cross test of the protocol with g++) and
+the numbering of the releases (`.github/scripts/release-version.test.sh`). Actions are pinned by
+commit.
 
 The check of the dependencies (`node scripts/audit.ts` in `backend/`) fails for every known
 vulnerability, low severity included. The only exception, in `EXCEPTIONS` of the script with a
@@ -34,8 +35,8 @@ versions of TimescaleDB. For alerts on known vulnerabilities: Settings → Advan
     - builds the firmware images (`firmware-lilygo-sim.bin`, `firmware-lilygo-wifi-sim.bin`)
       with the version of the tag, signs them (`firmware-<variant>.bin.sig`, see
       [Signed images](../firmware/signing.md)) and attaches them to the release;
-    - builds the signed APK `car-tracking-X.Y.Z.apk` (`versionCode` = `X×10000 + Y×100 + Z`)
-      and attaches it to the release;
+    - builds the signed APK `car-tracking-X.Y.Z.apk` ([`versionCode`](#versioncode) from
+      the tag) and attaches it to the release;
     - builds the backend image for amd64 and arm64 and publishes it on
       `ghcr.io/<owner>/<repository>` with the tags `X.Y.Z`, `X.Y`, `X` and `latest`.
 
@@ -48,13 +49,54 @@ versions of TimescaleDB. For alerts on known vulnerabilities: Settings → Advan
     for the approval again), with the pipeline of the tag: a fix of `release.yml` counts from
     the next release.
 
-A **pre-release** (*Set as a pre-release*) gets only the exact tag `X.Y.Z`: `X.Y`, `X` and
-`latest` stay on the last release, so the Watchtower of the servers doesn't install it, and
-backend and app don't offer its firmware or its APK. Try it by pinning
-`BACKEND_IMAGE=...:X.Y.Z` on a test server. To make it final, publish a new release with a new
-tag (changing the flag on GitHub doesn't run the pipeline again).
 4. Servers with `GITHUB_REPO` see the new release within 6 hours (firmware and app); the
    Watchtower of homelab-edge updates the backend the next night.
+
+### versionCode
+
+Android installs an update only with a higher `versionCode`. The pipeline derives it from the tag
+(`.github/scripts/release-version.sh`):
+
+```text
+(X×10000 + Y×100 + Z)×100 + N     N = number of the pre-release, 99 for the stable version
+```
+
+| Tag | `versionCode` |
+| :--- | :--- |
+| `v1.1.0-rc.1` | 1010001 |
+| `v1.1.0-rc.2` | 1010002 |
+| `v1.1.0` | 1010099 |
+| `v1.1.1` | 1010199 |
+
+Accepted tags: `vX.Y.Z` and `vX.Y.Z-rc.N`, with `X` from 1 to 999, `Y` and `Z` from 0 to 99, `N`
+from 1 to 98, no leading zeros. With any other tag the pipeline stops before publishing.
+
+## Publishing a pre-release
+
+A version to try before giving it to everyone is published like a release, with a `-rc.N` tag:
+
+1. **Releases → Draft a new release**, tag `vX.Y.Z-rc.N` (e.g. `v1.1.0-rc.1`), tick **Set as a
+   pre-release**, **Publish release**.
+2. The same approvals of a release (**Review deployments**).
+3. Fixes: `v1.1.0-rc.2`, `v1.1.0-rc.3`... The final version is a new tag, `v1.1.0`, which also
+   updates the phones with the pre-release. Clearing the checkbox on GitHub isn't enough: APK and
+   image would stay the ones to try.
+
+The **tag** decides, not the checkbox: when it's missing, the first step of the pipeline sets it
+(until then GitHub may show the pre-release as *Latest*; the backend ignores it anyway). The
+opposite, a stable tag `vX.Y.Z` with the checkbox, stops the pipeline: clear it, then **Re-run
+failed jobs**.
+
+| | What happens with a pre-release |
+| :--- | :--- |
+| **App** | APK signed with the same key; only who turned on the [versions to try](../app/index.md#versions-to-try) gets it. The banner of the app doesn't offer it |
+| **Backend** | Image with the exact tag `X.Y.Z-rc.N` only: `X.Y`, `X` and `latest` don't change and Watchtower doesn't install it. Try it with `BACKEND_IMAGE=...:X.Y.Z-rc.N` on a **test server** |
+| **Firmware** | No images: over the air the trackers take only `X.Y.Z` versions. Try it by building it and installing it over USB; the tracker then moves to the stable version with the normal update |
+
+!!! warning "No way back"
+    The database migrations applied by a pre-release stay: going back to the previous version
+    takes the [restore of a backup](../server/backup.md#restore). On the phone the app has to be
+    [uninstalled](../app/index.md#versions-to-try).
 
 The name of the repository is never written in the files: the pipeline uses
 `github.repository`, the backend the `GITHUB_REPO` variable. Renaming the repository needs no

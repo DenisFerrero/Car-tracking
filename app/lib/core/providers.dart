@@ -62,15 +62,22 @@ final appBuildProvider = Provider<AppBuild>((ref) => (
       updatable: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
     ));
 
-/// Numeric comparison of dotted versions: 2.10.0 is newer than 2.9.1
+/// A version to try before the stable one: 1.1.0-rc.1
+bool isPrerelease(String version) => version.contains('-rc.');
+
+/// Numeric comparison of dotted versions: 2.10.0 is newer than 2.9.1. A pre-release comes before
+/// its stable version: 1.1.0-rc.2 < 1.1.0-rc.10 < 1.1.0 (the same order as compareVersions of the
+/// backend)
 bool isNewerVersion(String candidate, String current) {
-  List<int> parts(String value) => value.split('.').map((part) => int.tryParse(part) ?? 0).toList();
+  List<int> parts(String value) => value.split('-rc.').first.split('.').map((part) => int.tryParse(part) ?? 0).toList();
   final a = parts(candidate), b = parts(current);
   for (var i = 0; i < a.length || i < b.length; i++) {
     final delta = (i < a.length ? a[i] : 0) - (i < b.length ? b[i] : 0);
     if (delta != 0) return delta > 0;
   }
-  return false;
+  if (!isPrerelease(current)) return false;
+  int rc(String value) => int.tryParse(value.split('-rc.').last) ?? 0;
+  return !isPrerelease(candidate) || rc(candidate) > rc(current);
 }
 
 /// Opens a link, with a message when it fails

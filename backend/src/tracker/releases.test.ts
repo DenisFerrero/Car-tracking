@@ -199,6 +199,22 @@ describe("automatic updates, releases, fuel prices", { skip: SKIP }, () => {
 			apkUrl: `${base}/download/car-tracking-2.5.0.apk`, publishedAt: "2026-11-20T10:00:00.000Z"
 		});
 
+		// A pre-release published without its checkbox is "latest" until the pipeline corrects it: no
+		// app, no firmware and no notification for who runs the stable version
+		const latest = requests.length;
+		release("v2.6.0-rc.1", [asset("firmware-lilygo-sim.bin", image(2000)), asset("car-tracking-2.6.0-rc.1.apk", Buffer.from("apk"))]);
+		assert.equal(await releases.check(), 0);
+		assert.equal(requests.length, latest + 1);
+		assert.equal((await h.api("GET", "/api/app/release", { token: owner.token })).body.release.version, "2.5.0");
+		assert.equal((await h.sql`SELECT 1 FROM firmware_images WHERE version LIKE '%rc%'`).length, 0);
+
+		// A tracker with a pre-release (installed over USB) gets the stable version, not an older one
+		const beta = await Tracker.connect(h, OTHER_IMEI);
+		await beta.hello("2.5.0-rc.1+lilygo-sim");
+		const offered = (await h.api("GET", `/api/devices/${other}/firmware`, { token: owner.token })).body;
+		assert.deepEqual([offered.version, offered.available.map((item: { version: string }) => item.version)], ["2.5.0-rc.1", ["2.5.0"]]);
+		await beta.close();
+
 		// A download that fails stops the check (retried at the next one)
 		release("v2.6.0", [{ name: "firmware-lilygo-sim.bin", size: 10, browser_download_url: `${base}/download/missing` }]);
 		await assert.rejects(releases.check(), /HTTP 404/);

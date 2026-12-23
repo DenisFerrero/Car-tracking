@@ -42,7 +42,7 @@ Requisiti e note:
 L'APK allegato alle release (compilato con `--dart-define=APP_VERSION`) viene letto dal
 backend insieme al firmware (`GITHUB_REPO`). L'app Android confronta la sua versione con
 l'ultima release e mostra un banner con *Scarica* (una volta per versione, *Più tardi* lo
-nasconde). L'app web è servita dal backend ed è sempre aggiornata con il server.
+nasconde), mai una [versione di prova](#versioni-di-prova). L'app web è servita dal backend ed è sempre aggiornata con il server.
 
 ## Store alternativi
 
@@ -50,9 +50,11 @@ Obtainium, Komi Store e simili leggono le release di un repository **pubblico** 
 l'APK allegato. Bastano la pipeline di release e:
 
 - tag `vX.Y.Z` con `versionCode` crescente (la pipeline lo ricava dal tag:
-  `MAJOR×10000 + MINOR×100 + PATCH`);
-- una release non *draft* e non *pre-release* con un solo `.apk` fra gli allegati (i `.bin`
-  del firmware vengono ignorati);
+  `(MAJOR×10000 + MINOR×100 + PATCH)×100 + 99`, vedi
+  [Release e pipeline](../development/releases.md#versioncode));
+- una release non *draft* con un solo `.apk` fra gli allegati (i `.bin` del firmware vengono
+  ignorati); una *pre-release* la vede solo chi ha attivato le [versioni di
+  prova](#versioni-di-prova);
 - **sempre la stessa chiave di firma** (segreti `ANDROID_KEYSTORE_*`): con una chiave diversa
   Android rifiuta l'aggiornamento.
 
@@ -60,6 +62,22 @@ Komi Store (prima GitHub Store) trova da solo i repository pubblici con un APK i
 stabile: non c'è niente da inviare. Descrizione e *topic* del repository aiutano a trovarlo; per
 comparire fra le novità servono almeno una stella, un *topic* come `android` o `android-app` e
 una release degli ultimi 14 giorni (criteri di dicembre 2026).
+
+### Versioni di prova
+
+Le [pre-release](../development/releases.md#pubblicare-una-pre-release) (`1.1.0-rc.1`) non
+arrivano a chi non le chiede:
+
+- **Komi Store**: nella pagina dell'app si sceglie **Pre-release** tra le versioni e si installa;
+  **Include betas** propone poi anche gli aggiornamenti di prova. Finché non c'è una release stabile
+  con l'APK l'app non esce cercandola per nome: si incolla nella ricerca l'indirizzo del repository.
+- **Obtainium**: nelle opzioni dell'app, **Include prereleases**.
+
+Per tornare alle sole versioni stabili si spegne l'opzione: il telefono resta sulla versione di
+prova finché non esce quella definitiva, che la sostituisce. Per tornare **subito** alla versione
+precedente bisogna **disinstallare l'app** e installarla di nuovo: Android non installa un
+`versionCode` più basso. I dati sul server restano; si perdono le impostazioni del telefono e le
+posizioni non ancora inviate.
 
 ## Aspetto
 
