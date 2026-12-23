@@ -100,6 +100,7 @@ void main() {
     app.go(tester, '/devices/1?tab=0');
     await settle(tester);
 
+    final before = DateTime.now();
     await tapAndSettle(tester, find.text(it.parkHere));
     expect(find.text(it.parkingTitle), findsOneWidget);
     expect(find.byKey(const Key('parkingNoPlace')), findsNothing);
@@ -114,7 +115,11 @@ void main() {
     final body = backend.lastBody('/api/devices/1/parking', 'PUT');
     expect((body['remindMinutes'], body['note']), (15, 'Piano -2'));
     final end = DateTime.parse(body['expiresAt'] as String);
-    expect(end.difference(DateTime.now()).inMinutes, inInclusiveRange(59, 75));
+    // One hour after the panel was opened, to the next quarter: without the seconds, so up to a
+    // minute less on the quarter itself; not from now, a slow run takes some seconds to get here
+    expect(end.isAfter(before.add(const Duration(minutes: 59))), isTrue);
+    expect(end.isAfter(DateTime.now().add(const Duration(minutes: 75))), isFalse);
+    expect(end.toLocal().minute % 15, 0);
     expect(find.text(it.parkingSaved), findsOneWidget);
     expect(find.text(it.parkingUntil(formatTime(end.toLocal()))), findsOneWidget);
     expect(find.byKey(const Key('parkingMarker')), findsOneWidget);

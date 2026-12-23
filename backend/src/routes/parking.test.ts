@@ -19,6 +19,8 @@ describe("parking", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL
 	let live: Live;
 	const IMEI = "860000000000301";
 	const notices = (kind: string) => live.of("notification").filter(item => item.notification.kind === kind);
+	/** The TELEMETRY frame handled: the confirmation follows the database write and the proposal */
+	const handled = (counter: number) => waitFor(() => tracker.confirmed() === counter);
 	const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60e3).toISOString();
 
 	before(async () => {
@@ -107,12 +109,12 @@ describe("parking", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL
 	test("ended when the vehicle leaves; old parkings removed", async () => {
 		await h.sql`UPDATE parkings SET started_at = now() - interval '10 minutes' WHERE device_id = ${car} AND ended_at IS NULL`;
 		// Still: the parking stays
-		tracker.send([point(new Date(Date.now() - 30e3), 45.07, 7.68, { status: STATUS.HEARTBEAT, speed: 0 })]);
-		await sleep(200);
+		await handled(tracker.send([point(new Date(Date.now() - 30e3), 45.07, 7.68, { status: STATUS.HEARTBEAT, speed: 0 })]));
 		await runParkings(h.server.ctx);
 		assert.notEqual((await h.api("GET", `/api/devices/${car}/parking`, { token: anna.token })).body.parking, null);
+		// While it drives the confirmation comes later (ackIntervalMs): the point in the database
 		tracker.send([point(new Date(Date.now() - 20e3), 45.08, 7.69, { speed: 45 })]);
-		await sleep(200);
+		await waitFor(async () => (await h.sql`SELECT 1 FROM positions WHERE device_id = ${car} AND lat = 45.08`).length === 1);
 		await runParkings(h.server.ctx);
 		assert.equal((await h.api("GET", `/api/devices/${car}/parking`, { token: anna.token })).body.parking, null);
 
@@ -126,21 +128,21 @@ describe("parking", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL
 		const prompt = `/api/devices/${car}/parking/prompt`;
 		assert.equal((await h.api("PUT", prompt, { token: anna.token, body: { enabled: "yes" } })).status, 400);
 		// Off: nothing
-		tracker.send([point(new Date(Date.now() - 10e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]);
-		await sleep(300);
+		await handled(tracker.send([point(new Date(Date.now() - 10e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]));
+		await sleep(100);
 		assert.equal(notices("parking_prompt").length, 0);
 		assert.equal((await h.api("PUT", prompt, { token: anna.token, body: { enabled: true } })).body.prompt, true);
 		// A point of the offline queue, 20 minutes old: nothing
-		tracker.send([point(new Date(Date.now() - 20 * 60e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]);
-		await sleep(300);
+		await handled(tracker.send([point(new Date(Date.now() - 20 * 60e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]));
+		await sleep(100);
 		assert.equal(notices("parking_prompt").length, 0);
 		tracker.send([point(new Date(Date.now() - 5e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]);
 		await waitFor(() => notices("parking_prompt").length === 1);
 		const proposal = notices("parking_prompt")[0]!.notification;
 		assert.deepEqual([proposal.deviceId, proposal.lat, proposal.lon], [car, 45.07, 7.68]);
 		// Again a few minutes later: nothing
-		tracker.send([point(new Date(Date.now() - 2e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]);
-		await sleep(300);
+		await handled(tracker.send([point(new Date(Date.now() - 2e3), 45.07, 7.68, { status: STATUS.ENGINE_OFF, speed: 0 })]));
+		await sleep(100);
 		assert.equal(notices("parking_prompt").length, 1);
 		// Already parked: nothing (later than the pause between proposals)
 		await h.api("PUT", `/api/devices/${car}/parking`, { token: anna.token, body: {} });
