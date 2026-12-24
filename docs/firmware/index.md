@@ -105,7 +105,8 @@ Le build con `AUTO_UPDATE 1` (le immagini ufficiali) una volta al giorno, dopo l
 un frame `UPDATE_CHECK` (~100 B, ~3 KB al mese). Se il proprietario non li ha disattivati
 (*Impostazioni → Aggiornamenti automatici*) il server offre la versione più recente della
 variante e il tracker la installa da solo (~1,3 MB di SIM per aggiornamento). Un'immagine che
-ha già fallito su quel tracker non viene riproposta.
+ha già fallito su quel tracker non viene riproposta; se è mancata solo la rete (tempo scaduto) sì,
+un altro giorno, fino a 5 volte. A mano si può sempre richiedere.
 
 **Firmware personalizzati**: lasciano `AUTO_UPDATE 0` e non chiedono mai aggiornamenti, così
 una versione modificata non viene sostituita da quella ufficiale; l'installazione manuale resta
@@ -146,7 +147,7 @@ pausa dell'antifurto continua anche dopo il riavvio.
 
 | Evento | Comportamento |
 | :--- | :--- |
-| Quadro acceso | Campionamento ogni 5 s, invio a lotti, coda offline senza rete |
+| Quadro acceso | Campionamento ogni 5 s, invio a lotti, coda offline senza rete (la ricerca della rete va a piccoli passi, senza buchi nella traccia) |
 | Quadro spento (dopo 5 s) | Posizione di parcheggio e coda, confermate dal server (al massimo 30 s), poi deep sleep |
 | Ogni 4 ore | Risveglio, posizione di standby (heartbeat), di nuovo in deep sleep |
 | Movimento (LIS3DH) | Allarme: tracciamento per 60 s, esteso finché l'auto si sposta (max 15 min) |
@@ -159,7 +160,11 @@ pausa dell'antifurto continua anche dopo il riavvio.
 - **Allarme senza rete o server**: resta in coda e il tracker si risveglia per consegnarlo dopo 1,
   2, 5, 15 e 30 minuti, poi con l'heartbeat; al massimo 10 tentativi fra due heartbeat, per
   batteria e SIM. Con WiFi e SIM, se il WiFi è agganciato ma non raggiunge il server, si passa
-  alla SIM per 10 minuti.
+  alla SIM per 10 minuti. Un allarme prova prima la SIM: lontano da casa non aspetta il WiFi.
+- **Coda piena** (settimane senza rete): prima si libera lo spazio dei punti già confermati, poi si
+  scarta la metà più vecchia.
+- **Ora sbagliata del GNSS** (oltre 5 minuti da quella nota): creduta solo se dura almeno 10
+  secondi, i punti nel frattempo si scartano.
 - Auto sollevata o alimentazione staccata **durante** un allarme: avvisano anche loro.
   L'alimentazione staccata durante la pausa dell'antifurto avvisa alla fine della pausa, se è
   ancora staccata.

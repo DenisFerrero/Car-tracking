@@ -10,6 +10,7 @@ import websocket from "@fastify/websocket";
 import type { Context } from "./context.ts";
 import type { Gateway } from "./tracker/gateway.ts";
 import { ApiError, errorHandler } from "./http/errors.ts";
+import { ProxyTrust } from "./http/proxy.ts";
 import { Sessions, isApiRoute, registerAuth } from "./http/session.ts";
 import { registerAccountRoutes } from "./routes/account.ts";
 import { registerAdminRoutes } from "./routes/admin.ts";
@@ -84,17 +85,13 @@ export function createLogger (level: string) {
 	};
 }
 
-function trustProxy (value: string): string[] | boolean {
-	if (value === "true") return true;
-	if (value === "false" || value === "") return false;
-	return value.split(",").map(item => item.trim());
-}
-
 export async function buildApp (ctx: Context, gateway: Gateway): Promise<FastifyInstance> {
 	const { config } = ctx;
+	const proxy = new ProxyTrust(config.TRUST_PROXY, ctx.log);
+	await proxy.start();
 	const app = Fastify({
 		loggerInstance: ctx.log,
-		trustProxy: trustProxy(config.TRUST_PROXY),
+		trustProxy: address => proxy.trusts(address),
 		bodyLimit: 64 * 1024,
 		// Overlong parameters (tokens of the public links) reach the validation: 404, not 414
 		routerOptions: { maxParamLength: 1500 },
@@ -106,6 +103,7 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		onConstructorPoisoning: "error"
 	});
 	app.setErrorHandler(errorHandler);
+	app.addHook("onClose", async () => proxy.close());
 	// Slow requests in the platform log, by route pattern; not the WebSockets (they last as
 	// long as the connection) nor the paths without a route
 	app.addHook("onResponse", async (request, reply) => {
@@ -124,9 +122,9 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 				scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
 				styleSrc: ["'self'", "'unsafe-inline'"],
 				imgSrc: ["'self'", "data:", "blob:", tileOrigin],
-				// Flutter downloads the fallback fonts (Noto) from Google Fonts
-				connectSrc: ["'self'", tileOrigin, "https://fonts.gstatic.com"],
-				fontSrc: ["'self'", "https://fonts.gstatic.com"],
+				// The fonts are in the app: Google would see the address of who opens a public link
+				connectSrc: ["'self'", tileOrigin],
+				fontSrc: ["'self'"],
 				workerSrc: ["'self'", "blob:"],
 				frameAncestors: ["'none'"],
 				objectSrc: ["'none'"],

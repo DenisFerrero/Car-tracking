@@ -168,6 +168,24 @@ void main() {
     expect(find.text(it.fuelPriceAutoHint), findsOneWidget);
   });
 
+  testWidgets('trips of an electric car without the price: kWh, not litres', (tester) async {
+    final cost = {'fuelL': 1.5, 'fuelCost': null, 'wearCost': null, 'cost': null};
+    final backend = fullBackend()
+      ..on('GET', '/api/devices/1/trips', (_) => {
+            'trips': [],
+            'days': [],
+            'energyUnit': 'kWh',
+            'totals': {'distanceKm': 10.0, 'drivingMin': 20, 'maxSpeed': 50, 'trips': 1, 'cost': cost},
+          });
+    final app = TestApp(backend);
+    await app.start(tester);
+    app.go(tester, '/devices/1?tab=2');
+    await settle(tester);
+    expect(find.text('1,5 kWh'), findsOneWidget);
+    expect(find.text(it.mEnergy), findsOneWidget);
+    expect(costText(it, cost, energy: 'kWh'), '1,50 kWh');
+  });
+
   testWidgets('summary: allowance, charges in kWh, deadline expected by km', (tester) async {
     final month = lastMonth();
     final backend = fullBackend()

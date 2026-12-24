@@ -17,3 +17,5 @@ app/android/.gradle/
 firmware/
 hardware/
 edge/
+secrets/
+**/*.pem

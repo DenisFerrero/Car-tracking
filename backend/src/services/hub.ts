@@ -45,6 +45,8 @@ interface Connection {
 	alive: boolean;
 	tokens: number;
 	refilledAt: number;
+	/** Counts the changes of its devices: what was read before one is old */
+	changes: number;
 }
 
 /** The sessions still valid among the given ones (hex of the hash): http/session.ts validSessions */
@@ -87,12 +89,16 @@ export class Hub implements SessionListener {
 		// Counted at once: connections opened together can't pass the limit while the devices load
 		const connection: Connection = {
 			socket, user, session: auth.tokenHash, devices: new Map(), watching: new Set(), alive: true,
-			tokens: MESSAGE_BURST, refilledAt: Date.now()
+			tokens: MESSAGE_BURST, refilledAt: Date.now(), changes: 0
 		};
 		this.#connections.add(connection);
 		socket.on("close", () => this.#connections.delete(connection));
 		try {
-			connection.devices = await visibleDevices(this.#sql, user.id);
+			// A share revoked while they are read must not come back with the old answer
+			for (let before = -1; before !== connection.changes;) {
+				before = connection.changes;
+				connection.devices = await visibleDevices(this.#sql, user.id);
+			}
 		} catch (error) {
 			this.#connections.delete(connection);
 			throw error;
@@ -135,7 +141,11 @@ export class Hub implements SessionListener {
 		if (message.type === "ping") {
 			this.#send(connection, { type: "pong" });
 		} else if (message.type === "watch") {
-			const access = await deviceAccess(this.#sql, connection.user.id, message.deviceId);
+			let access: Access | null = null;
+			for (let before = -1; before !== connection.changes;) {
+				before = connection.changes;
+				access = await deviceAccess(this.#sql, connection.user.id, message.deviceId);
+			}
 			if (!access) return;
 			connection.devices.set(message.deviceId, access);
 			connection.watching.add(message.deviceId);
@@ -216,8 +226,11 @@ export class Hub implements SessionListener {
 	async refreshUser (userId: number): Promise<void> {
 		const own = [...this.#connections].filter(connection => connection.user.id === userId);
 		if (own.length === 0) return;
+		const reading = new Map(own.map(connection => [connection, ++connection.changes]));
 		const devices = await visibleDevices(this.#sql, userId);
 		for (const connection of own) {
+			// Another change meanwhile: its own reading is newer
+			if (connection.changes !== reading.get(connection)) continue;
 			for (const id of connection.devices.keys()) {
 				if (!devices.has(id)) {
 					connection.watching.delete(id);

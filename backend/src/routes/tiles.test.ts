@@ -96,6 +96,23 @@ describe("map tiles", () => {
 			fs.utimesSync(old, new Date(), new Date(Date.now() - 1000));
 			assert.deepEqual((await cache.get(4, 3, 3))!.data, PNG);
 
+			// Not an image (an error page with status 200), a redirect to another host: the old tile
+			provider.reply = () => ({ body: Buffer.from("<html>maintenance</html>") });
+			assert.deepEqual((await cache.get(4, 3, 3))!.data, PNG);
+			assert.equal(await cache.get(5, 1, 0), null);
+			const asked = provider.requests.length;
+			provider.reply = url => url.startsWith("/elsewhere") ? { body: PNG } : { status: 302, headers: { location: `${provider.base}/elsewhere` } };
+			assert.equal(await cache.get(5, 1, 0), null);
+			assert.equal(provider.requests.length, asked + 1);
+			// Stored before the check: downloaded again, never served
+			provider.reply = () => ({ body: PNG });
+			fs.writeFileSync(old, "<html>");
+			fs.utimesSync(old, new Date(), new Date(Date.now() + 3600e3));
+			assert.deepEqual((await cache.get(4, 3, 3))!.data, PNG);
+			fs.writeFileSync(old, "<html>");
+			provider.reply = () => ({ status: 500 });
+			assert.equal(await cache.get(4, 3, 3), null);
+
 			// Not writable: served without the cache
 			const file = path.join(dir, "blocked");
 			fs.writeFileSync(file, "x");
@@ -232,11 +249,11 @@ describe("map tiles", () => {
 			const token = String(link.body.url).split("/").at(-1)!;
 			assert.equal((await tile(`3/1/1?link=${token}`)).status, 200);
 			await h.sql`UPDATE live_links SET revoked_at = now()`;
-			// Validity kept a minute: a link ended now still counts, another one never did
-			assert.equal((await tile(`3/1/2?link=${token}`)).status, 200);
+			// Asked every time: a link ended now downloads nothing more
+			assert.equal((await tile(`3/1/2?link=${token}`)).status, 401);
 			assert.equal((await tile(`3/1/3?link=${"x".repeat(43)}`)).status, 401);
 			assert.equal((await tile("3/1/3?link=short")).status, 400);
-			assert.equal(provider.requests.length, 3);
+			assert.equal(provider.requests.length, 2);
 
 			// A client above its downloads of the day: 429, the cached tiles still served
 			const banned = mock.method(Throttle.prototype, "isBanned", () => true);
@@ -248,7 +265,7 @@ describe("map tiles", () => {
 				banned.mock.restore();
 				hit.mock.restore();
 			}
-			assert.equal(provider.requests.length, 3);
+			assert.equal(provider.requests.length, 2);
 
 			assert.equal((await tile("2/4/0")).status, 404);
 			assert.equal((await tile("20/0/0")).status, 400);

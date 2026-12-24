@@ -56,7 +56,8 @@ const schema = z.object({
 	// Page of the users and groups (lldap), linked from the administration page
 	USERS_ADMIN_URL: z.string().default(""),
 	APP_NAME: z.string().default("Car Tracking"),
-	// Proxies in front of the backend (Traefik): the client address comes from X-Forwarded-For
+	// Proxies in front of the backend (Traefik): the client address comes from X-Forwarded-For.
+	// Names (resolved again now and then), IPs, networks or loopback/linklocal/uniquelocal, by commas
 	TRUST_PROXY: z.string().default("loopback,uniquelocal"),
 
 	// Flutter web build served by the backend, empty to disable

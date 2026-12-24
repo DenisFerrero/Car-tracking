@@ -31,6 +31,16 @@ Position _point(int minute, {double? lat, int speed = 50, bool stale = false, in
     );
 
 void main() {
+  test('whole numbers with the separators of thousands', () {
+    for (final text in ['15000', '15.000', '15,000', ' 15 000 ', "15'000", '15\u00a0000']) {
+      expect(parseWhole(text), 15000, reason: text);
+    }
+    expect([parseWhole('0'), parseWhole('1.234.567')], [0, 1234567]);
+    for (final text in ['', '-1', '15.0', '15,5', '1.50', '1500.000', '1.234,567', 'x', '15 km', '99999999999999999999']) {
+      expect(parseWhole(text), isNull, reason: text);
+    }
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(initFormats);
   setUp(() => Intl.defaultLocale = 'it');

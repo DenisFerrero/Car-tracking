@@ -17,6 +17,11 @@ export async function releaseDevice (sql: Sql, id: number, kind: DeviceKind): Pr
 		// Months of history on the compressed chunks: also minutes, the owner asked for it
 		await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
 		const removed = await tx<{ user_id: number }[]>`DELETE FROM device_users WHERE device_id = ${id} RETURNING user_id`;
+		// Where it has been, also as addresses (src/services/places.ts, same rounding)
+		await tx`
+			DELETE FROM places p USING (SELECT DISTINCT floor(lat * 1e4 + 0.5)::int AS lat, floor(lon * 1e4 + 0.5)::int AS lon
+				FROM positions WHERE device_id = ${id} AND lat IS NOT NULL) k
+			WHERE p.lat_e4 = k.lat AND p.lon_e4 = k.lon`;
 		await tx`DELETE FROM positions WHERE device_id = ${id}`;
 		await tx`DELETE FROM traffic WHERE device_id = ${id}`;
 		await tx`DELETE FROM notifications WHERE device_id = ${id}`;

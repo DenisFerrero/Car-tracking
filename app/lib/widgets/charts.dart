@@ -51,6 +51,7 @@ class TimeChart extends StatelessWidget {
     required this.from,
     required this.to,
     this.unit = '',
+    this.digits,
     this.minY,
     this.maxY,
     this.thresholds = const [],
@@ -60,6 +61,9 @@ class TimeChart extends StatelessWidget {
   final DateTime from;
   final DateTime to;
   final String unit;
+
+  /// Decimals of the tooltips, null: as many as the value needs
+  final int? digits;
   final double? minY;
   final double? maxY;
 
@@ -138,7 +142,7 @@ class TimeChart extends StatelessWidget {
               getTooltipItems: (spots) => [
                 for (final spot in spots)
                   LineTooltipItem(
-                    '${series[spot.barIndex].label}: ${_number(spot.y)}$unit\n'
+                    '${series[spot.barIndex].label}: ${_number(spot.y, digits)}$unit\n'
                     '${DateFormat('d/M HH:mm', 'it').format(DateTime.fromMillisecondsSinceEpoch(spot.x.round()))}',
                     TextStyle(color: series[spot.barIndex].color, fontSize: 11),
                   ),
@@ -174,7 +178,9 @@ Widget _axisLabel(double value, TitleMeta meta) {
   return SideTitleWidget(meta: meta, child: Text(text, style: const TextStyle(fontSize: 10)));
 }
 
-String _number(double value) {
+/// Value in a tooltip; with [digits] always with those decimals (a price per litre)
+String _number(double value, [int? digits]) {
+  if (digits != null) return formatDecimal(value, digits);
   if (value.abs() >= 100 || value == value.roundToDouble()) return value.round().toString();
   return formatDecimal(value, 1);
 }
@@ -209,6 +215,7 @@ class Bars extends StatelessWidget {
     this.colors,
     this.color,
     this.unit = '',
+    this.digits,
     this.limit,
     this.limitLabel,
   });
@@ -218,6 +225,9 @@ class Bars extends StatelessWidget {
   final List<Color>? colors;
   final Color? color;
   final String unit;
+
+  /// Decimals of the tooltips, null: as many as the value needs
+  final int? digits;
 
   /// Horizontal reference, e.g. the daily SIM budget
   final double? limit;
@@ -279,7 +289,7 @@ class Bars extends StatelessWidget {
       barTouchData: BarTouchData(
         touchTooltipData: BarTouchTooltipData(
           getTooltipItem: (group, groupIndex, rod, rodIndex) => BarTooltipItem(
-            '${labels[group.x]}: ${_number(rod.toY)}$unit',
+            '${labels[group.x]}: ${_number(rod.toY, digits)}$unit',
             const TextStyle(fontSize: 11, color: Colors.white),
           ),
         ),
@@ -301,13 +311,16 @@ class Bars extends StatelessWidget {
 
 /// Bars of more series side by side (a series per vehicle), with a legend
 class GroupedBars extends StatelessWidget {
-  const GroupedBars({super.key, required this.labels, required this.series, this.unit = ''});
+  const GroupedBars({super.key, required this.labels, required this.series, this.unit = '', this.digits});
 
   final List<String> labels;
 
   /// Values aligned with the labels, null = no value
   final List<({String label, Color color, List<double?> values})> series;
   final String unit;
+
+  /// Decimals of the tooltips, null: as many as the value needs
+  final int? digits;
 
   @override
   Widget build(BuildContext context) {
@@ -349,7 +362,7 @@ class GroupedBars extends StatelessWidget {
           barTouchData: BarTouchData(
             touchTooltipData: BarTouchTooltipData(
               getTooltipItem: (group, groupIndex, rod, rodIndex) => BarTooltipItem(
-                '${series[rodIndex].label} · ${labels[group.x]}: ${_number(rod.toY)}$unit',
+                '${series[rodIndex].label} · ${labels[group.x]}: ${_number(rod.toY, digits)}$unit',
                 const TextStyle(fontSize: 11, color: Colors.white),
               ),
             ),

@@ -26,6 +26,8 @@ const MAX_PRICE = 5;
 const ITALY = { minLat: 35, maxLat: 48, minLon: 6, maxLon: 19 };
 // Rows per INSERT: 7 values each, well below the 65,535 parameters of a statement
 const CHUNK = 5000;
+// A file with less than this share of the stations or prices of before was cut short
+const MIN_SHARE = 0.5;
 // The files are a few MB
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 
@@ -51,24 +53,25 @@ export interface StationPrice {
 function rowsOf (csv: string): { extracted: string | null; rows: string[][] } {
 	const lines = csv.split(/\r?\n/);
 	const extracted = /(\d{4}-\d{2}-\d{2})/.exec(lines[0] ?? "")?.[1] ?? null;
-	// Tabs inside the names (copied from spreadsheets) become spaces
-	const rows = lines.slice(2).filter(line => line.trim() !== "").map(line => line.split("|").map(value => value.replace(/\s+/g, " ").trim()));
+	// Tabs inside the names (copied from spreadsheets) and characters the database refuses become spaces
+	const rows = lines.slice(2).filter(line => line.trim() !== "").map(line => line.split("|").map(value => value.replace(/[\s\0]+/g, " ").trim()));
 	return { extracted, rows };
 }
 
 /** Stations of the registry, those with a position in Italy */
 export function parseStations (csv: string): { extracted: string | null; stations: Station[] } {
 	const { extracted, rows } = rowsOf(csv);
-	const stations: Station[] = [];
+	const stations = new Map<number, Station>();
 	for (const row of rows) {
 		if (row.length < 10) continue;
 		const id = Number(row[0]);
 		const lat = Number(row[8]), lon = Number(row[9]);
 		if (!Number.isInteger(id) || id <= 0 || id > 2 ** 31 - 1 || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
 		if (lat < ITALY.minLat || lat > ITALY.maxLat || lon < ITALY.minLon || lon > ITALY.maxLon) continue;
-		stations.push({ id, name: row[4]!, brand: row[2]!, address: row[5]!, city: row[6]!, lat, lon });
+		// Told twice: the last row
+		stations.set(id, { id, name: row[4]!, brand: row[2]!, address: row[5]!, city: row[6]!, lat, lon });
 	}
-	return { extracted, stations };
+	return { extracted, stations: [...stations.values()] };
 }
 
 // A formatter costs far more than its use, and a file has 100,000 times: one for all of them
@@ -168,6 +171,11 @@ export class FuelStations {
 		const prices = parsePrices(await download("prezzo_alle_8.csv")).filter(price => known.has(price.stationId));
 		// A file cut short or in a new format: the stations of before stay
 		if (stations.length === 0 || prices.length === 0 || extracted === null) throw new Error("Unknown format of the fuel stations");
+		const [before] = await this.#sql<{ stations: number; prices: number }[]>`
+			SELECT (SELECT count(*)::int FROM fuel_stations) AS stations, (SELECT count(*)::int FROM fuel_station_prices) AS prices`;
+		if (stations.length < before!.stations * MIN_SHARE || prices.length < before!.prices * MIN_SHARE) {
+			throw new Error(`Fuel stations cut short: ${stations.length} instead of ${before!.stations}, prices ${prices.length} instead of ${before!.prices}`);
+		}
 		await this.#sql.begin(async tx => {
 			await tx`DELETE FROM fuel_station_prices`;
 			await tx`DELETE FROM fuel_stations`;

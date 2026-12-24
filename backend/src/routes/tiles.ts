@@ -27,27 +27,16 @@ const tileParams = z.strictObject({
 });
 const tileQuery = z.strictObject({ link: z.string().regex(/^[A-Za-z0-9_-]{32,100}$/).optional() });
 
-/** Validity of the public links asked by the maps, kept a minute (dozens of tiles per page) */
-const LINK_CHECK_TTL = 60e3;
-const LINK_CHECK_MAX = 1000;
-
 export function registerTileRoutes (app: FastifyInstance, ctx: Context): void {
 	const { config, sql } = ctx;
 	if (!config.MAP_TILE_CACHE_DIR) return;
 	const cache = new TileCache(config.MAP_TILE_CACHE_DIR, config.MAP_TILE_URL, config.MAP_TILE_CACHE_MB, config.PUBLIC_URL,
 		ctx.log.child({ component: "tiles" }), config.MAP_TILE_DOWNLOAD_LIMIT);
-	const links = new Map<string, { valid: boolean; until: number }>();
 
+	/** Asked every time, as the sessions are: a link revoked stops at once */
 	async function validLink (token: string): Promise<boolean> {
-		const hash = hashToken(token);
-		const key = hash.toString("hex");
-		const now = Date.now();
-		const known = links.get(key);
-		if (known && known.until > now) return known.valid;
-		const [link] = await sql`SELECT 1 FROM live_links WHERE token_hash = ${hash} AND revoked_at IS NULL AND expires_at > now()
+		const [link] = await sql`SELECT 1 FROM live_links WHERE token_hash = ${hashToken(token)} AND revoked_at IS NULL AND expires_at > now()
 			AND user_id IN (SELECT id FROM users WHERE NOT disabled)`;
-		if (links.size >= LINK_CHECK_MAX) links.clear();
-		links.set(key, { valid: link !== undefined, until: now + LINK_CHECK_TTL });
 		return link !== undefined;
 	}
 

@@ -391,6 +391,32 @@ void main() {
     expect(find.byKey(const Key('editSave')), findsNothing);
   });
 
+  testWidgets('edit mode: not saved, the changes stay; the widgets of a newer server are kept', (tester) async {
+    final newer = {...w('x', 'fromTheFuture', 'gauge'), 'option': 1};
+    final backend = dashboardBackend(initial: [
+      dashboardJson(1, 'Auto', [w('a', 'distance', 'number'), newer, w('b', 'trips', 'number')]),
+    ]);
+    final save = backend.routes['PUT /api/dashboards/1']!;
+    final app = TestApp(backend);
+    await app.start(tester);
+    await openDashboards(tester, app);
+    await tapAndSettle(tester, find.byKey(const Key('dashboardEdit')));
+    await tapAndSettle(tester, find.byKey(const Key('widgetAdd')));
+    await tapAndSettle(tester, find.byKey(const Key('widgetSave')));
+    backend.on('PUT', '/api/dashboards/1', (_) => Reply.error(503, 'unavailable'));
+    await tapAndSettle(tester, find.byKey(const Key('editSave')));
+    expect(find.byKey(const Key('editSave')), findsOneWidget);
+    expect(find.text(it.dashboardSaved), findsNothing);
+    await clearSnackbars(tester);
+
+    backend.on('PUT', '/api/dashboards/1', save);
+    await tapAndSettle(tester, find.byKey(const Key('editSave')));
+    expect(find.byKey(const Key('editSave')), findsNothing);
+    final widgets = (backend.lastBody('/api/dashboards/1', 'PUT')['layout'] as Map)['widgets'] as List;
+    expect(widgets, hasLength(4));
+    expect(widgets[1], newer);
+  });
+
   testWidgets('editor: custom period, status of shared vehicles; changes discarded', (tester) async {
     final backend = dashboardBackend(initial: [dashboardJson(1, 'Auto', [w('a', 'distance', 'number')])]);
     final app = TestApp(backend);

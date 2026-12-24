@@ -147,6 +147,14 @@ describe("fuel stations", { skip: SKIP }, () => {
 		await assert.rejects(stations.refresh(), /Unknown format/);
 		files.set("/exportCSV/prezzo_alle_8.csv", { status: 500, body: "" });
 		await assert.rejects(stations.refresh(), /HTTP 500/);
+		// Valid but cut short: most of the prices, then most of the stations missing
+		files.set("/exportCSV/prezzo_alle_8.csv", { status: 200, body: PRICES.split("\r\n").slice(0, 3).join("\r\n") });
+		await assert.rejects(stations.refresh(), /cut short/);
+		files.set("/exportCSV/prezzo_alle_8.csv", { status: 200, body: PRICES });
+		files.set("/exportCSV/anagrafica_impianti_attivi.csv", { status: 200, body: REGISTRY.split("\n").slice(0, 3).join("\n") });
+		await assert.rejects(stations.refresh(), /cut short/);
+		files.set("/exportCSV/anagrafica_impianti_attivi.csv", { status: 200, body: REGISTRY });
+		files.set("/exportCSV/prezzo_alle_8.csv", { status: 500, body: "" });
 		const [counted] = await h.sql<{ count: number }[]>`SELECT count(*)::int AS count FROM fuel_stations`;
 		assert.equal(counted!.count, 3);
 	});

@@ -47,8 +47,9 @@ services:
       OIDC_REAUTH_DAYS: ${OIDC_REAUTH_DAYS:-30}
       OIDC_RELINK_UNTIL: ${OIDC_RELINK_UNTIL:-}
       USERS_ADMIN_URL: https://${USERS_HOST:-utenti.${BASE_DOMAIN}}
-      # Traefik on the docker network
-      TRUST_PROXY: uniquelocal
+      # Only Traefik of homelab-edge, by its name on the network "edge": another container there
+      # can't choose the address its requests seem to come from
+      TRUST_PROXY: ${TRUST_PROXY:-traefik}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-30}
       LOG_SLOW_REQUEST_MS: ${LOG_SLOW_REQUEST_MS:-1000}

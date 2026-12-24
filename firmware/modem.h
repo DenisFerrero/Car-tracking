@@ -25,7 +25,7 @@ bool modemAlive();
 ModemInfo modemReadInfo();
 
 // Cellular data connection
-bool modemAttach();
+bool modemAttach(unsigned long waitMs);
 bool modemAttached();
 void modemDetach();
 

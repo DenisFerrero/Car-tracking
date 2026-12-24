@@ -14,7 +14,7 @@ const _cars = {'tracker', 'vehicle'};
 const _trackers = {'tracker'};
 
 class MetricInfo {
-  const MetricInfo(this.key, this.source, this.kinds, this.icon, this.label, this.format, {this.chartUnit = '', this.chartScale = 1});
+  const MetricInfo(this.key, this.source, this.kinds, this.icon, this.label, this.format, {this.chartUnit = '', this.chartScale = 1, this.chartDigits});
 
   final String key;
   final Source source;
@@ -30,6 +30,9 @@ class MetricInfo {
   /// Unit and divisor on the axes of the charts
   final String chartUnit;
   final double chartScale;
+
+  /// Decimals in the tooltips of the charts, null: as many as the value needs
+  final int? chartDigits;
 
   bool get sampled => source == Source.positions;
   bool get daily => source == Source.days || source == Source.costs || source == Source.refuels;
@@ -80,12 +83,12 @@ final metrics = <MetricInfo>[
   MetricInfo('refuelCost', Source.refuels, _cars, Icons.local_gas_station, (l) => l.mRefuelCost, _euro, chartUnit: ' €'),
   MetricInfo('refuelLitres', Source.refuels, _cars, Icons.water_drop, (l) => l.mRefuelLitres, _unit('l', 1), chartUnit: ' l'),
   MetricInfo('refuelPrice', Source.refuels, _cars, Icons.price_change, (l) => l.mRefuelPrice, (l, v) => '${formatEuro(v, digits: 3)}/l',
-      chartUnit: ' €/l'),
+      chartUnit: ' €/l', chartDigits: 3),
   MetricInfo('realConsumption', Source.refuels, _cars, Icons.speed, (l) => l.mRealConsumption, _unit('l/100 km', 1),
       chartUnit: ' l/100 km'),
   MetricInfo('chargedEnergy', Source.refuels, _cars, Icons.ev_station, (l) => l.mChargedEnergy, _unit('kWh', 1), chartUnit: ' kWh'),
   MetricInfo('chargePrice', Source.refuels, _cars, Icons.price_change, (l) => l.mChargePrice,
-      (l, v) => '${formatEuro(v, digits: 3)}/kWh', chartUnit: ' €/kWh'),
+      (l, v) => '${formatEuro(v, digits: 3)}/kWh', chartUnit: ' €/kWh', chartDigits: 3),
   MetricInfo('realEnergyConsumption', Source.refuels, _cars, Icons.speed, (l) => l.mRealEnergyConsumption,
       _unit('kWh/100 km', 1), chartUnit: ' kWh/100 km'),
   MetricInfo('speed', Source.positions, _all, Icons.speed, (l) => l.mSpeed, _unit('km/h'), chartUnit: ' km/h'),
@@ -234,19 +237,23 @@ var _sequence = 0;
 String newWidgetId() => 'w${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_sequence++).toRadixString(36)}';
 
 class Dashboard {
-  Dashboard({required this.id, required this.name, required this.period, required this.widgets, this.current = false});
+  Dashboard({required this.id, required this.name, required this.period, required this.widgets, this.unknown = const [], this.current = false});
 
   factory Dashboard.fromJson(Map<String, dynamic> json) {
     final layout = json['layout'] as Map<String, dynamic>;
+    final items = (layout['widgets'] as List).cast<Map<String, dynamic>>();
     return Dashboard(
       id: json['id'] as int,
       name: json['name'] as String,
       current: json['current'] == true,
       period: layout['period'] as Object,
-      // Metrics no longer in the catalog (an app newer or older than the server): left out
       widgets: [
-        for (final item in (layout['widgets'] as List).cast<Map<String, dynamic>>())
+        for (final item in items)
           if (metricByKey.containsKey(item['metric'])) DashWidget.fromJson(item),
+      ],
+      unknown: [
+        for (final (index, item) in items.indexed)
+          if (!metricByKey.containsKey(item['metric'])) (index, item),
       ],
     );
   }
@@ -256,11 +263,20 @@ class Dashboard {
   final Object period;
   final List<DashWidget> widgets;
 
+  /// Widgets of metrics that this app doesn't know (older than the server), with their place: not
+  /// shown, but kept when the dashboard is saved
+  final List<(int, Map<String, dynamic>)> unknown;
+
   /// Shown in the analysis of every vehicle instead of the standard one
   final bool current;
 
-  static Map<String, dynamic> layout(Object period, List<DashWidget> widgets) =>
-      {'version': 1, 'period': period, 'widgets': [for (final w in widgets) w.toJson()]};
+  static Map<String, dynamic> layout(Object period, List<DashWidget> widgets, [List<(int, Map<String, dynamic>)> unknown = const []]) {
+    final items = [for (final w in widgets) w.toJson()];
+    for (final (index, item) in unknown) {
+      items.insert(index.clamp(0, items.length), item);
+    }
+    return {'version': 1, 'period': period, 'widgets': items};
+  }
 }
 
 /// Ready-made dashboards: a starting point, every widget can be changed

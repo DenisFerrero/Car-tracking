@@ -1,4 +1,4 @@
-import type { Sql } from "../db.ts";
+import type { Sql, Tx } from "../db.ts";
 import { DEFAULT_LOCALE } from "../i18n.ts";
 import type { Locale, NotificationData, NotificationKind } from "../i18n.ts";
 import { EVENT } from "../protocol/protocol.ts";
@@ -90,6 +90,8 @@ export class Notifier {
 	readonly #hub: Hub;
 	readonly #push: Push | null;
 	readonly #places: Places | null;
+	/** Inside together(): its transaction, and what to tell once it's saved */
+	#open: { tx: Tx; tell: (() => void)[] } | null = null;
 
 	constructor (sql: Sql, hub: Hub, push: Push | null = null, places: Places | null = null) {
 		this.#sql = sql;
@@ -98,10 +100,30 @@ export class Notifier {
 		this.#places = places;
 	}
 
+	/**
+	 * A mark "already told" and its notifications in one transaction: a failure or a stop of the
+	 * server halfway saves neither, and the next run tells it. The apps are told once it's saved
+	 */
+	async together<T> (work: (tx: Tx, notifier: Notifier) => Promise<T>): Promise<T> {
+		const inside = new Notifier(this.#sql, this.#hub, this.#push, this.#places);
+		const tell: (() => void)[] = [];
+		const result = await this.#sql.begin(async tx => {
+			inside.#open = { tx, tell };
+			return work(tx, inside);
+		}) as T;
+		for (const item of tell) item();
+		return result;
+	}
+
+	/** The transaction of together(), or the pool */
+	get #db (): Sql | Tx {
+		return this.#open?.tx ?? this.#sql;
+	}
+
 	/** Alarm or state change of a tracker, health of the car and deadlines, for its owner */
 	async notifyDevice (deviceId: number, kind: Kind, at: Date, position: Position = { lat: null, lon: null },
 		extra: Omit<NotificationData, "device" | "time"> = {}): Promise<void> {
-		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null }[]>`
+		const recipients = await this.#db<{ user_id: number; name: string; imei: string | null }[]>`
 			SELECT du.user_id, d.name, d.imei FROM device_users du
 			JOIN users u ON u.id = du.user_id AND NOT u.disabled
 			JOIN devices d ON d.id = du.device_id
@@ -114,7 +136,7 @@ export class Notifier {
 	/** Events of a point of a tracker (not the car alarm nor the crash), for its owner */
 	async notifyEvents (deviceId: number, events: number, at: Date, position: Position): Promise<void> {
 		if (kindsOfEvents(events).length === 0) return;
-		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null; kinds: string[] | null }[]>`
+		const recipients = await this.#db<{ user_id: number; name: string; imei: string | null; kinds: string[] | null }[]>`
 			SELECT du.user_id, d.name, d.imei, ns.kinds FROM device_users du
 			JOIN users u ON u.id = du.user_id AND NOT u.disabled
 			JOIN devices d ON d.id = du.device_id
@@ -130,7 +152,7 @@ export class Notifier {
 
 	/** Alarm of the car: the owner always (no settings can silence it), the viewers who keep it on */
 	async notifyCarAlarm (deviceId: number, kind: CarAlarmKind, at: Date, position: Position): Promise<void> {
-		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null; role: Role; since: Date }[]>`
+		const recipients = await this.#db<{ user_id: number; name: string; imei: string | null; role: Role; since: Date }[]>`
 			SELECT du.user_id, d.name, d.imei, du.role, du.created_at AS since FROM device_users du
 			JOIN users u ON u.id = du.user_id AND NOT u.disabled
 			JOIN devices d ON d.id = du.device_id
@@ -148,7 +170,7 @@ export class Notifier {
 	 * an active share, with no settings to silence it, the people who could help
 	 */
 	async notifyCrash (deviceId: number, at: Date, position: Position): Promise<void> {
-		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null; role: Role; since: Date }[]>`
+		const recipients = await this.#db<{ user_id: number; name: string; imei: string | null; role: Role; since: Date }[]>`
 			SELECT du.user_id, d.name, d.imei, du.role, du.created_at AS since FROM device_users du
 			JOIN users u ON u.id = du.user_id AND NOT u.disabled
 			JOIN devices d ON d.id = du.device_id
@@ -163,7 +185,7 @@ export class Notifier {
 	/** Alert chosen by a user on a device they see: long stop, low battery of a phone, speed and hours of the trips */
 	async notifyUser (userId: number, deviceId: number, kind: "long_stop" | "phone_battery" | "speeding" | "usage_hours", at: Date,
 		extra: Pick<NotificationData, "battery" | "hours" | "speed" | "limit">, position: Position = { lat: null, lon: null }): Promise<void> {
-		const [recipient] = await this.#sql<{ name: string; imei: string | null }[]>`
+		const [recipient] = await this.#db<{ name: string; imei: string | null }[]>`
 			SELECT d.name, d.imei FROM users u, devices d WHERE u.id = ${userId} AND NOT u.disabled AND d.id = ${deviceId}`;
 		if (!recipient) return;
 		await this.#deliver(userId, deviceId, kind, { device: deviceName(recipient), time: at.toISOString(), ...extra }, position);
@@ -171,7 +193,7 @@ export class Notifier {
 
 	/** A device entered or left an arrival area of a user */
 	async notifyArea (userId: number, deviceId: number, kind: "geofence_enter" | "geofence_exit", area: string, at: Date, position: Position): Promise<void> {
-		const [recipient] = await this.#sql<{ name: string; imei: string | null }[]>`
+		const [recipient] = await this.#db<{ name: string; imei: string | null }[]>`
 			SELECT d.name, d.imei FROM users u, devices d WHERE u.id = ${userId} AND NOT u.disabled AND d.id = ${deviceId}`;
 		if (!recipient) return;
 		await this.#deliver(userId, deviceId, kind, { device: deviceName(recipient), area, time: at.toISOString() }, position);
@@ -179,7 +201,7 @@ export class Notifier {
 
 	/** Totals of the month just ended (src/services/summary.ts) */
 	async notifySummary (userId: number, month: string, totals: MonthTotals): Promise<void> {
-		const [recipient] = await this.#sql`SELECT 1 FROM users WHERE id = ${userId} AND NOT disabled`;
+		const [recipient] = await this.#db`SELECT 1 FROM users WHERE id = ${userId} AND NOT disabled`;
 		if (!recipient) return;
 		await this.#deliver(userId, null, "monthly_summary", {
 			device: "", month, distanceKm: totals.distanceKm, trips: totals.trips, cost: totals.cost, time: new Date().toISOString()
@@ -189,7 +211,7 @@ export class Notifier {
 	/** Parking of a vehicle: proposal, reminder before the end, end (time: the ignition off or the end) */
 	async notifyParking (userId: number, deviceId: number, kind: "parking_prompt" | "parking_reminder" | "parking_expired", at: Date,
 		extra: Pick<NotificationData, "minutes">, position: Position): Promise<void> {
-		const [recipient] = await this.#sql<{ name: string; imei: string | null }[]>`
+		const [recipient] = await this.#db<{ name: string; imei: string | null }[]>`
 			SELECT d.name, d.imei FROM users u, devices d WHERE u.id = ${userId} AND NOT u.disabled AND d.id = ${deviceId}`;
 		if (!recipient) return;
 		await this.#deliver(userId, deviceId, kind, { device: deviceName(recipient), time: at.toISOString(), ...extra },
@@ -203,7 +225,7 @@ export class Notifier {
 
 	/** New errors of the platform log: the first one in the text, the count of the others */
 	async notifyAdmins (errors: NewError[]): Promise<void> {
-		const admins = await this.#sql<{ id: number }[]>`
+		const admins = await this.#db<{ id: number }[]>`
 			SELECT id FROM users WHERE is_admin AND admin_alerts AND NOT disabled`;
 		const [first] = errors;
 		for (const admin of admins) {
@@ -218,7 +240,7 @@ export class Notifier {
 		const { lat, lon } = position;
 		const places = this.#places;
 		if (!places?.enabled || !ADDRESS_KINDS.has(kind) || lat === null || lon === null || recipients.length === 0) return new Map();
-		const users = await this.#sql<{ id: number; locale: Locale | null }[]>`
+		const users = await this.#db<{ id: number; locale: Locale | null }[]>`
 			SELECT id, locale FROM users WHERE id = ANY (${recipients.map(recipient => recipient.user_id)}::int[])`;
 		const locales = [...new Set(users.map(user => user.locale ?? DEFAULT_LOCALE))];
 		const known = new Map(await Promise.all(locales.map(async locale => [locale, await places.quickAddress(lat, lon, locale, ADDRESS_BUDGET_MS)] as const)));
@@ -239,7 +261,7 @@ export class Notifier {
 		const where = (address ?? await this.#addresses(kind, position, [{ user_id: userId }])).get(userId);
 		const data = where ? { ...values, address: where } : values;
 		const dedupe = once ? `${deviceId}/${kind}/${data.time}` : null;
-		const notification = await this.#sql.begin(async tx => {
+		const store = async (tx: Tx) => {
 			const [row] = await tx<{ id: number; created_at: Date }[]>`
 				INSERT INTO notifications (user_id, device_id, kind, data, lat, lon, dedupe)
 				VALUES (${userId}, ${deviceId}, ${kind}, ${this.#sql.json(data as never)}, ${position.lat}, ${position.lon}, ${dedupe})
@@ -247,13 +269,19 @@ export class Notifier {
 				RETURNING id, created_at`;
 			if (row) await this.#push?.enqueue(tx, userId, { id: row.id, deviceId, kind, data });
 			return row;
-		});
+		};
+		const open = this.#open;
+		const notification = open ? await store(open.tx) : await this.#sql.begin(store);
 		if (!notification) return;
-		this.#hub.toUser(userId, {
-			type: "notification",
-			notification: { id: notification.id, deviceId, kind, data, lat: position.lat, lon: position.lon, createdAt: notification.created_at, readAt: null }
-		});
-		this.#push?.flush(userId);
+		const tell = () => {
+			this.#hub.toUser(userId, {
+				type: "notification",
+				notification: { id: notification.id, deviceId, kind, data, lat: position.lat, lon: position.lon, createdAt: notification.created_at, readAt: null }
+			});
+			this.#push?.flush(userId);
+		};
+		if (open) open.tell.push(tell);
+		else tell();
 	}
 }
 

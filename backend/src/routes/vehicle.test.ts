@@ -373,7 +373,7 @@ describe("statistics, trip log, car", { skip: !process.env.TEST_DATABASE_URL && 
 		};
 		const km = async (daysAgo: number) => (await h.sql<{ distance_km: number }[]>`
 			SELECT distance_km FROM daily_stats WHERE device_id = ${id} AND day = ${iso(Date.now() - daysAgo * DAY)}::date`)[0]?.distance_km;
-		const pending = async () => (await h.sql`SELECT 1 FROM daily_pending WHERE device_id = ${id}`).length;
+		const pending = async () => (await h.sql`SELECT 1 FROM daily_pending WHERE device_id = ${id} UNION ALL SELECT 1 FROM daily_running WHERE device_id = ${id}`).length;
 
 		await trip(10);
 		resetDailyJobs();

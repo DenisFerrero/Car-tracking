@@ -166,7 +166,7 @@ ModemInfo modemReadInfo() {
   return info;
 }
 
-bool modemAttach() {
+bool modemAttach(unsigned long waitMs) {
 #if CONNECTION_MODE == 2 || CONNECTION_MODE == 3
   if (modem.isGprsConnected()) return true;
 
@@ -174,7 +174,7 @@ bool modemAttach() {
   if (!unlockSim(net.simPin)) return false;
 
   Serial.print("Waiting for the cellular network...");
-  if (!modem.waitForNetwork(60000L)) {
+  if (!modem.waitForNetwork(waitMs)) {
     Serial.println(" FAILED");
     return false;
   }

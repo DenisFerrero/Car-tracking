@@ -6,7 +6,7 @@
 TimescaleDB with a coverage threshold, `npm audit` of the production dependencies), app
 (strings in step with `tool/strings.py`, analysis, tests with coverage ≥ 98%) and firmware
 (build of the default and full variants, unit tests and cross test of the protocol with g++) and
-the numbering of the releases (`.github/scripts/release-version.test.sh`). Actions are pinned by
+the numbering of the releases (`.github/scripts/release-version.test.sh`, `image-tags.test.sh`). Actions are pinned by
 commit.
 
 The check of the dependencies (`node scripts/audit.ts` in `backend/`) fails for every known
@@ -39,6 +39,9 @@ versions of TimescaleDB. For alerts on known vulnerabilities: Settings → Advan
       the tag) and attaches it to the release;
     - builds the backend image for amd64 and arm64 and publishes it on
       `ghcr.io/<owner>/<repository>` with the tags `X.Y.Z`, `X.Y`, `X` and `latest`.
+      The last three move only when the version is the highest of their line: a fix `1.2.4`
+      released after `1.3.0` takes only `1.2.4` and `1.2`, and the servers following `1` stay on
+      `1.3.0` (`.github/scripts/image-tags.sh`).
 
     The steps that publish run in the `release` environment: they start only after the
     approval (**Review deployments → Approve and deploy** on the page of the run); the last

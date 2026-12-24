@@ -738,6 +738,28 @@ void main() {
       expect(closed.phoneService.stored, isNull);
     });
 
+    testWidgets('logout while the sharing starts: nothing goes on; another server forgets the choices', (tester) async {
+      final token = Completer<Object?>();
+      final backend = fullBackend()..on('POST', '/api/phones/3/token', (_) => token.future);
+      final app = TestApp(backend, web: false, token: 't');
+      await app.start(tester, prefs: {'phone.1.device': 3, 'phone.1.sharing': true, 'phone.1.vehicle': 4});
+      expect(backend.calls('/api/phones/3/token'), hasLength(1));
+      await app.session.logout();
+      // The answer of the old session, whatever it says, doesn't touch the phone
+      token.complete(Reply.error(404, 'not_found'));
+      await settle(tester);
+      final prefs = await SharedPreferences.getInstance();
+      expect([app.phone.sharing, app.phone.gone, await app.phoneService.running()], [false, false, false]);
+      expect(prefs.getInt('phone.1.device'), 3);
+
+      // User 1 of another server is someone else
+      await prefs.setString('phone.server', 'https://other.test');
+      final other = TestApp(fullBackend(), web: false, token: 't');
+      await other.start(tester, prefs: {'phone.server': 'https://other.test', 'phone.1.device': 3, 'phone.1.vehicle': 4});
+      expect([other.phone.deviceId, other.phone.vehicleId], [null, null]);
+      expect((await SharedPreferences.getInstance()).getKeys().where((key) => key.startsWith('phone.')), ['phone.server']);
+    });
+
     testWidgets('service of another user stopped, deleted phone forgotten at the login', (tester) async {
       final backend = fullBackend()..on('POST', '/api/phones/3/token', (_) => Reply.error(404, 'not_found'));
       final app = TestApp(backend, web: false);
@@ -804,7 +826,7 @@ void main() {
       expect(statuses.last.queued, 0);
 
       // An invalid batch is dropped, not retried forever
-      backend.on('POST', '/api/phones/positions', (_) => Reply.error(400, 'bad_request'));
+      backend.on('POST', '/api/phones/positions', (_) => Reply.error(400, 'validation'));
       await tester.pump(const Duration(seconds: 30));
       expect(uploader.queue, isEmpty);
       // Server errors: kept for the next attempt

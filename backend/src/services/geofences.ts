@@ -1,4 +1,4 @@
-import type { Sql } from "../db.ts";
+import type { Sql, Tx } from "../db.ts";
 import { canSee } from "./access.ts";
 import type { Role } from "./access.ts";
 import { distanceMeters } from "./analytics.ts";
@@ -190,17 +190,22 @@ export class Geofences {
 		}
 		if (checkedAt === area.checked_at) return;
 
+		const told = crossings.filter(({ kind, point }) => (kind === "geofence_enter" ? area.notify_enter : area.notify_exit)
+			// Crossed before the share, told by a late point: the side is followed, nothing is said
+			&& canSee(area, point.time) && inSchedule(area.schedule, point.time, this.#timeZone));
 		// Conditional update: concurrent batches of the same device don't notify twice
-		const updated = await this.#sql`
+		const follow = (db: Sql | Tx) => db`
 			UPDATE geofences SET inside = ${inside}, checked_at = ${checkedAt}
 			WHERE id = ${area.id} AND checked_at IS NOT DISTINCT FROM ${area.checked_at}`;
-		if (updated.count !== 1) return;
-		for (const { kind, point } of crossings) {
-			if (kind === "geofence_enter" ? !area.notify_enter : !area.notify_exit) continue;
-			// Crossed before the share, told by a late point: the side is followed, nothing is said
-			if (!canSee(area, point.time)) continue;
-			if (!inSchedule(area.schedule, point.time, this.#timeZone)) continue;
-			await this.#notifier.notifyArea(area.user_id, deviceId, kind, area.name, point.time, { lat: point.lat, lon: point.lon });
+		if (told.length === 0) {
+			await follow(this.#sql);
+			return;
 		}
+		await this.#notifier.together(async (tx, notifier) => {
+			if ((await follow(tx)).count !== 1) return;
+			for (const { kind, point } of told) {
+				await notifier.notifyArea(area.user_id, deviceId, kind, area.name, point.time, { lat: point.lat, lon: point.lon });
+			}
+		});
 	}
 }

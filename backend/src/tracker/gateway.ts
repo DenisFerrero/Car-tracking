@@ -185,6 +185,10 @@ export function mergeSeconds (rows: PositionRow[]): PositionRow[] {
 	return [...merged.values()];
 }
 
+/** A timer this late means that the server stood still; the time to read what arrived meanwhile */
+const LATE_MS = 500;
+const HELLO_GRACE_MS = 2000;
+
 /** Class of the advisory lock of a device while events join its points */
 const JOIN_LOCK = 0x6a6f696e;
 
@@ -234,7 +238,7 @@ export class Gateway implements Downlink {
 		const session: Session = {
 			socket, ip, key, pending: true, imei: null, deviceId: null, ready: false, queue: Promise.resolve(), queued: 0, queuedBytes: 0,
 			rejected: false, discard: false, telemetry: 0, unacked: 0, urgent: false, ackedAt: 0, ackTimer: null, acksStopped: false,
-			timer: setTimeout(() => this.#fail(session, "No HELLO"), this.#options.helloMs)
+			timer: this.#helloTimer(() => session)
 		};
 		this.#pendingTotal += 1;
 		this.#pending.set(key, (this.#pending.get(key) ?? 0) + 1);
@@ -276,6 +280,21 @@ export class Gateway implements Downlink {
 			this.#sockets.delete(session);
 			if (session.imei && this.#trackers.get(session.imei) === session) this.#trackers.delete(session.imei);
 		});
+	}
+
+	/**
+	 * Time for the HELLO. A server that stood still meanwhile (a long computation) fires the timer
+	 * before reading what already arrived: a tracker must not pay for it as a wrong key
+	 */
+	#helloTimer (of: () => Session, wait = this.#options.helloMs): NodeJS.Timeout {
+		const due = Date.now() + wait;
+		return setTimeout(() => {
+			const session = of();
+			// Being read: its answer closes or keeps the connection
+			if (session.queued > 0) return;
+			if (Date.now() - due > LATE_MS) session.timer = this.#helloTimer(of, HELLO_GRACE_MS);
+			else this.#fail(session, "No HELLO");
+		}, wait);
 	}
 
 	/** No longer waiting for its HELLO (authenticated, refused or closed): its place is free */
@@ -534,7 +553,8 @@ export class Gateway implements Downlink {
 		hub.toDevice(device.id, { type: "device", deviceId: device.id, online: true, lastSeenAt, firmware: info.firmware },
 			{ type: "device", deviceId: device.id, online: true, lastSeenAt });
 		if (device.first) hub.toDevice(device.id, { type: "registered", deviceId: device.id });
-		if (device.offline_notified) await this.#ctx.notifier.notifyDevice(device.id, "online", new Date());
+		// A notification that fails must not leave the tracker without commands
+		if (device.offline_notified) await this.#afterSave(device.id, () => this.#ctx.notifier.notifyDevice(device.id, "online", new Date()));
 		// Ready only now: a command created meanwhile is sent once, by this flush
 		session.ready = true;
 		await this.#ctx.commands.flush(device.id);
@@ -545,7 +565,14 @@ export class Gateway implements Downlink {
 	async #onFirmwareRequest (session: Session, deviceId: number, payload: Buffer): Promise<void> {
 		const { offset, length } = decodeFirmwareRequest(payload);
 		const image = await this.#ctx.firmware.pendingImage(deviceId);
-		if (!image) throw new ProtocolError("No firmware update pending");
+		if (!image) {
+			// Cancelled, or its image deleted: an empty chunk tells the tracker to stop asking
+			const end = encodeFirmwareChunk(offset, Buffer.alloc(0));
+			if (this.#open(session)) session.socket.send(end, { binary: true });
+			await this.#traffic(deviceId, TYPE.FW_REQUEST, true, payload.length);
+			await this.#traffic(deviceId, TYPE.FW_CHUNK, false, end.length);
+			return;
+		}
 		if (length < 1 || length > FW_MAX_WINDOW || offset + length > image.length) throw new ProtocolError("Invalid firmware window");
 		const traffic: { time: Date; device_id: number; frame_type: number; uplink: boolean; bytes: number }[] =
 			[{ time: new Date(), device_id: deviceId, frame_type: TYPE.FW_REQUEST, uplink: true, bytes: payload.length }];

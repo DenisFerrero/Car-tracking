@@ -47,6 +47,8 @@ interface Metric {
 	kinds: readonly DeviceKind[];
 	/** How days and vehicles add up (days and costs) */
 	total?: Total;
+	/** Decimals of the totals, 2 unless told (a price per litre has 3) */
+	digits?: number;
 	day?: (day: DayStats) => number | null;
 	cost?: keyof TripCost;
 	/** Mileage allowance of the business km of the day */
@@ -91,10 +93,10 @@ export const METRICS = {
 	reimbursement: { source: "costs", kinds: ALL, total: "sum", allowance: true },
 	refuelCost: { source: "refuels", kinds: CARS, total: "sum", refuel: items => sumOf(items.map(item => item.cost)) },
 	refuelLitres: { source: "refuels", kinds: CARS, total: "sum", energy: "fuel", refuel: items => sumOf(items.map(item => item.litres)) },
-	refuelPrice: { source: "refuels", kinds: CARS, total: "avg", energy: "fuel", refuel: items => lastOf(items.map(item => item.pricePerLitre)) },
+	refuelPrice: { source: "refuels", kinds: CARS, total: "avg", digits: 3, energy: "fuel", refuel: items => lastOf(items.map(item => item.pricePerLitre)) },
 	realConsumption: { source: "refuels", kinds: CARS, total: "avg", energy: "fuel", refuel: items => lastOf(items.map(item => item.consumption)) },
 	chargedEnergy: { source: "refuels", kinds: CARS, total: "sum", energy: "electric", refuel: items => sumOf(items.map(item => item.litres)) },
-	chargePrice: { source: "refuels", kinds: CARS, total: "avg", energy: "electric", refuel: items => lastOf(items.map(item => item.pricePerLitre)) },
+	chargePrice: { source: "refuels", kinds: CARS, total: "avg", digits: 3, energy: "electric", refuel: items => lastOf(items.map(item => item.pricePerLitre)) },
 	realEnergyConsumption: { source: "refuels", kinds: CARS, total: "avg", energy: "electric", refuel: items => lastOf(items.map(item => item.consumption)) },
 	speed: { source: "positions", kinds: ALL, column: "CASE WHEN status = 0 THEN speed END" },
 	altitude: { source: "positions", kinds: ALL, column: "altitude" },
@@ -221,14 +223,14 @@ export function weekOf (iso: string): string {
 	return date.toISOString().slice(0, 10);
 }
 
-const round = (value: number) => Math.round(value * 100) / 100;
+const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
-function total (values: (number | null)[], kind: Total): number | null {
+function total (values: (number | null)[], kind: Total, digits = 2): number | null {
 	const present = values.filter((value): value is number => value !== null);
 	if (present.length === 0) return null;
 	if (kind === "max") return Math.max(...present);
 	const sum = present.reduce((a, b) => a + b, 0);
-	return round(kind === "sum" ? sum : sum / present.length);
+	return round(kind === "sum" ? sum : sum / present.length, digits);
 }
 
 // Buckets of the points: the first one with at most MAX_POINTS values
@@ -329,9 +331,9 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 		if (days > MAX_DAYS) throw new WidgetError("period_too_long");
 		const values = await Promise.all(ids.map(async device => ({ id: device.id, days: await dayValues(metric, device, from, to) })));
 		const group = GROUP[widget.view]!;
-		if (group === "total") return { value: total(values.flatMap(item => item.days.map(entry => entry.value)), metric.total!) };
+		if (group === "total") return { value: total(values.flatMap(item => item.days.map(entry => entry.value)), metric.total!, metric.digits) };
 		if (group === "vehicle") {
-			return { values: values.map(item => ({ deviceId: item.id, value: total(item.days.map(entry => entry.value), metric.total!) })) };
+			return { values: values.map(item => ({ deviceId: item.id, value: total(item.days.map(entry => entry.value), metric.total!, metric.digits) })) };
 		}
 		const bucket = dailyBucket(widget.bucket ?? "auto", days);
 		return {
@@ -342,7 +344,7 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 					const key = dayKey[bucket](entry.day);
 					buckets.set(key, [...buckets.get(key) ?? [], entry.value]);
 				}
-				return { deviceId: item.id, points: [...buckets].map(([key, list]) => [key, total(list, metric.total!)]) };
+				return { deviceId: item.id, points: [...buckets].map(([key, list]) => [key, total(list, metric.total!, metric.digits)]) };
 			})
 		};
 	};

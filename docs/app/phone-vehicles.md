@@ -21,7 +21,8 @@ storico). Solo nell'app Android (il browser non può inviare la posizione in bac
   rete restano in coda (fino a 2000, anche in un file dell'app: non si perdono se il telefono si
   riavvia, l'app si aggiorna o il sistema chiude il servizio) e partono a lotti; un invio senza
   risposta si abbandona dopo 30 secondi e la coda si ritenta da sola, con attese crescenti fino
-  a 5 minuti. Fermare la condivisione cancella la coda non inviata.
+  a 5 minuti. Solo un lotto che il server giudica non valido si scarta; con qualsiasi altro
+  errore resta in coda. Fermare la condivisione cancella la coda non inviata.
 - Valori fuori scala (in aereo il GPS segna anche 900 km/h e 11.000 m): la velocità si ferma a
   400 km/h e l'altitudine diventa sconosciuta; un punto con coordinate impossibili si scarta da
   solo, il resto del lotto arriva comunque.

@@ -29,39 +29,49 @@ static void applyConfirmed() {
   }
 }
 
-static void toSpool(const Point *points, size_t count) {
+// False when the flash refused them
+static bool toSpool(const Point *points, size_t count) {
   size_t before = spoolCount();
-  spoolAppend(points, count);
+  bool stored = spoolAppend(points, count);
   // Queue full (the oldest points dropped, maybe some in flight) or a failed write: the
   // confirmations of the frames in flight would remove other points
   if (spoolCount() != before + count) uplinkForgetInFlight();
+  return stored;
+}
+
+// The newest points in RAM; full (the flash refuses them) the oldest go
+static void toRam(const Point *points, size_t count) {
+  if (count > OUTBOX_RAM_POINTS) {
+    points += count - OUTBOX_RAM_POINTS;
+    count = OUTBOX_RAM_POINTS;
+  }
+  if (ramCount + count > OUTBOX_RAM_POINTS) {
+    size_t dropped = ramCount + count - OUTBOX_RAM_POINTS;
+    memmove(ram, ram + dropped, (ramCount - dropped) * sizeof(Point));
+    ramCount -= dropped;
+    uplinkForgetInFlight();
+  }
+  memcpy(ram + ramCount, points, count * sizeof(Point));
+  ramCount += count;
 }
 
 void outboxPersist() {
   applyConfirmed();
   if (ramCount == 0) return;
   Serial.printf("[OUTBOX] %u points not confirmed kept in the flash\n", (unsigned)ramCount);
-  toSpool(ram, ramCount);
-  ramCount = 0;
+  // Not stored: they stay in RAM, sent from there while the tracker is awake
+  if (toSpool(ram, ramCount)) ramCount = 0;
 }
 
 void outboxAdd(const Point *points, size_t count) {
   if (count == 0) return;
   applyConfirmed();
 
-  if (!uplinkReady()) {
-    // Offline: to the flash, after the points kept in RAM
-    outboxPersist();
-    toSpool(points, count);
-    return;
-  }
-  if (ramCount + count > OUTBOX_RAM_POINTS) outboxPersist();
-  if (count > OUTBOX_RAM_POINTS) {
-    toSpool(points, count);
-    return;
-  }
-  memcpy(ram + ramCount, points, count * sizeof(Point));
-  ramCount += count;
+  // Offline: to the flash, after the points kept in RAM
+  bool online = uplinkReady();
+  if (!online || ramCount + count > OUTBOX_RAM_POINTS) outboxPersist();
+  if (ramCount == 0 && (!online || count > OUTBOX_RAM_POINTS) && toSpool(points, count)) return;
+  toRam(points, count);
 }
 
 size_t outboxCount() {

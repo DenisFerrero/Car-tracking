@@ -17,6 +17,8 @@ class _ServerSetupScreenState extends ConsumerState<ServerSetupScreen> {
   bool _busy = false;
 
   Future<void> _connect() async {
+    if (_url.text.trim().toLowerCase().startsWith('http://') && !await _confirmUnencrypted()) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       await ref.read(sessionProvider).connect(_url.text);
@@ -26,6 +28,21 @@ class _ServerSetupScreenState extends ConsumerState<ServerSetupScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// Allowed (a server on the home network), but told: whoever is on the way reads everything
+  Future<bool> _confirmUnencrypted() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.l10n.serverUnencryptedTitle),
+          content: Text(context.l10n.serverUnencryptedBody),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.l10n.cancel)),
+            FilledButton(key: const Key('unencrypted'), onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.continueLabel)),
+          ],
+        ),
+      ) ??
+      false;
 
   @override
   Widget build(BuildContext context) {

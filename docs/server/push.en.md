@@ -76,6 +76,9 @@ install -m 644 ~/Downloads/<project>-firebase-adminsdk-*.json secrets/fcm_servic
 With the two files empty (the initial setup of [Installation](install.md#secrets)) the
 Android app shows notifications only while it is open, and the browser still uses Web Push.
 
+A broken file, or one of another project, doesn't stop the server: the reason is in the
+[platform log](logs.md) and the Android notifications stay off until it's fixed.
+
 To change the key of the service account: generate a new one, replace the file, restart the
 backend and delete the old one in *Google Cloud → IAM → Service accounts*.
 

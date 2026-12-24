@@ -33,11 +33,12 @@ export const MAX_ZOOM = 19;
 /** Tiles downloaded from the provider for one client address a day (a map with an empty cache asks 50-100 a view) */
 export const CLIENT_DOWNLOADS_PER_DAY = 5000;
 
-function typeOf (data: Buffer): string {
+/** null: not an image (an error page sent as a tile) */
+function typeOf (data: Buffer): string | null {
 	if (data.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "image/png";
 	if (data[0] === 0xff && data[1] === 0xd8) return "image/jpeg";
 	if (data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
-	return "application/octet-stream";
+	return null;
 }
 
 /** Seconds of validity from the headers of the provider */
@@ -98,7 +99,9 @@ export class TileCache {
 		const now = Date.now();
 		if (stat && stat.mtimeMs > now) {
 			const data = await fs.readFile(file);
-			return { data, type: typeOf(data), maxAge: Math.min(CLIENT_MAX_AGE, Math.round((stat.mtimeMs - now) / 1000)) };
+			const type = typeOf(data);
+			// Not an image: stored before they were checked, downloaded again
+			if (type) return { data, type, maxAge: Math.min(CLIENT_MAX_AGE, Math.round((stat.mtimeMs - now) / 1000)) };
 		}
 		let pending = this.#inflight.get(key);
 		if (!pending && download !== false && this.#allowDownload(now, download)) {
@@ -109,7 +112,8 @@ export class TileCache {
 		if (tile || !stat) return tile;
 		// Provider unreachable: the expired tile is better than none
 		const data = await fs.readFile(file);
-		return { data, type: typeOf(data), maxAge: MIN_MAX_AGE };
+		const type = typeOf(data);
+		return type ? { data, type, maxAge: MIN_MAX_AGE } : null;
 	}
 
 	/** Below the downloads per minute of the server and, for a client, its downloads of the day */
@@ -155,7 +159,8 @@ export class TileCache {
 			.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
 		let response: Response;
 		try {
-			response = await fetch(url, { headers: this.#headers, signal: AbortSignal.timeout(15e3) });
+			// A redirect could lead to any address, also of the internal network
+			response = await fetch(url, { headers: this.#headers, redirect: "error", signal: AbortSignal.timeout(15e3) });
 		} catch (error) {
 			this.#log.warn({ err: error }, "Tile provider unreachable");
 			return null;
@@ -172,10 +177,14 @@ export class TileCache {
 			this.#log.warn({ err: error }, "Tile not downloaded");
 			return null;
 		}
-		if (data.length === 0) return null;
+		const type = typeOf(data);
+		if (!type) {
+			this.#log.warn({ bytes: data.length }, "Tile provider answered without an image");
+			return null;
+		}
 		const maxAge = maxAgeOf(response.headers);
 		await this.#store(file, data, maxAge);
-		return { data, type: typeOf(data), maxAge: Math.min(CLIENT_MAX_AGE, maxAge) };
+		return { data, type, maxAge: Math.min(CLIENT_MAX_AGE, maxAge) };
 	}
 
 	async #store (file: string, data: Buffer, maxAge: number): Promise<void> {

@@ -21,6 +21,7 @@ are files, see [Secrets](#secrets).
 | `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | [Limits of the connections](#connection-limits) to the database in milliseconds (default 30000, 10000, 60000; 0 = none) |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Data retention, SIM data plan (traffic chart), unreachable tracker alert |
 | `PHONE_RETENTION_DAYS` | Retention of the personal positions of the phones (default 30), shorter than the vehicles' |
+| `TRUST_PROXY` | Proxy in front of the backend, the only one believed about the address of the caller (request limits, login attempts): names, IPs or networks separated by commas. Default `traefik`, the container of homelab-edge: change it only with another proxy, never to a whole shared network |
 | `TIMEZONE` | Time zone of the days of the statistics and of the area schedules |
 | `LOG_RETENTION_DAYS`, `LOG_SLOW_REQUEST_MS`, `LOG_SLOW_QUERY_MS` | [Platform log](logs.md): days kept (default 30), thresholds of a slow request and query |
 | `BACKEND_MEMORY_LIMIT`, `BACKEND_HEAP_MB` | Maximum memory of the backend container (default `1g`, Docker units) and heap of Node in MB (default 768, about 3/4 of the limit): a bug or a heavy request don't take memory from the database on the same server |
@@ -65,7 +66,8 @@ compatible provider or your own tile server in `MAP_TILE_URL`; with an empty
 Trips, trip log, live position, notifications and widget show the address ("Via Roma 12,
 Torino") with the reverse geocoding of [Photon](https://github.com/komoot/photon) on
 OpenStreetMap. The backend asks every point once (rounded to about 10 m, in the language of the
-user) and keeps it in the database for 180 days; when Photon doesn't answer the coordinates
+user) and keeps it in the database for `PHONE_RETENTION_DAYS` days (addresses too tell where one
+has been); deleting a vehicle, a phone or an account deletes those of its points as well. When Photon doesn't answer the coordinates
 stay. It is **optional**: without it car-tracking works the same with the coordinates, and the
 positions of the cars never go to a public service.
 

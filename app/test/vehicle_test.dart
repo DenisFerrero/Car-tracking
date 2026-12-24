@@ -594,6 +594,14 @@ void main() {
       backend.on('POST', '/api/devices/1/maintenance', (_) => Reply.error(400, 'too_many_deadlines'));
       await tapAndSettle(tester, find.byKey(const Key('addDeadline')));
       await tester.enterText(find.byKey(const Key('deadlineKm')), '60000');
+      // A number written wrong is told, not saved as if it were empty; separators are fine
+      final sent = backend.calls('/api/devices/1/maintenance', 'POST').length;
+      await tester.enterText(find.byKey(const Key('deadlineEveryKm')), '15.0');
+      await tapAndSettle(tester, find.byKey(const Key('deadlineSave')));
+      // On the field and at the bottom
+      expect(find.text(it.invalidNumber), findsNWidgets(2));
+      expect(backend.calls('/api/devices/1/maintenance', 'POST'), hasLength(sent));
+      await tester.enterText(find.byKey(const Key('deadlineEveryKm')), '15.000');
       await tapAndSettle(tester, find.byKey(const Key('deadlineSave')));
       expect(find.byType(SnackBar), findsOneWidget);
     });

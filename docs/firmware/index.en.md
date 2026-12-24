@@ -105,7 +105,8 @@ Builds with `AUTO_UPDATE 1` (the official images) send once a day, after the ACK
 `UPDATE_CHECK` frame (~100 B, ~3 KB a month). Unless the owner turned them off (*Settings →
 Automatic updates*) the server offers the latest version of the variant and the tracker
 installs it on its own (~1.3 MB of SIM per update). An image that already failed on that
-tracker isn't offered again.
+tracker isn't offered again; when only the network was missing (timeout) it is, another day, up
+to 5 times. It can always be asked for by hand.
 
 **Custom firmware**: keeps `AUTO_UPDATE 0` and never asks for updates, so a modified version
 isn't replaced by the official one; manual installation stays possible.
@@ -145,7 +146,7 @@ restart too.
 
 | Event | Behavior |
 | :--- | :--- |
-| Ignition on | Sampling every 5 s, batched upload, offline queue without network |
+| Ignition on | Sampling every 5 s, batched upload, offline queue without network (the network is looked for in short steps, without holes in the track) |
 | Ignition off (after 5 s) | Parking position and queue, confirmed by the server (at most 30 s), then deep sleep |
 | Every 4 hours | Wake-up, standby position (heartbeat), back to deep sleep |
 | Movement (LIS3DH) | Alarm: tracking for 60 s, extended while the car moves (max 15 min) |
@@ -158,7 +159,12 @@ restart too.
 - **Alarm without a network or server**: it stays in the queue and the tracker wakes up to deliver
   it after 1, 2, 5, 15 and 30 minutes, then with the heartbeat; at most 10 attempts between two
   heartbeats, for the battery and the SIM. With WiFi and SIM, a WiFi that is connected but
-  doesn't reach the server gives way to the SIM for 10 minutes.
+  doesn't reach the server gives way to the SIM for 10 minutes. An alarm tries the SIM first: away
+  from home it doesn't wait for the WiFi.
+- **Queue full** (weeks without a network): the room of the points already confirmed is freed first,
+  then the oldest half is dropped.
+- **Wrong time of the GNSS** (more than 5 minutes from the known one): believed only when it lasts
+  at least 10 seconds, the points meanwhile are dropped.
 - Car lifted or power cut **during** an alarm: they alert too. A power cut during the anti-theft
   pause alerts at the end of the pause, if it's still cut.
 - An alarm without any position or time since the tracker has power (an underground garage, just

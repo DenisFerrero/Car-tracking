@@ -101,6 +101,8 @@ the download, over the manifest `car-tracking-firmware\n<variant>\n<version>\n<S
 rebuilt with their own variant and the version of the offer (`firmware/sign.sh`); personal
 builds without the key ignore the unknown type and use `FW_OFFER`. All of them take only
 versions newer than the installed one: a refused offer gets `FW_RESULT` 5 and the update ends.
+An `FW_CHUNK` without data (the offset only, 4 bytes) says the update was cancelled or its image
+deleted: the tracker stops at once, without staying awake to wait; earlier firmware ignores it.
 Sizes: ~59 bytes the plain offer, ~130 bytes the signed one, once per update (see
 [Signed images](../firmware/signing.md)).
 

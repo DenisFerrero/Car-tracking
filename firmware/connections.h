@@ -10,7 +10,9 @@
 void printVariables();
 
 // WiFi and/or cellular according to CONNECTION_MODE
-bool startNetwork();
+// Waits for the network at most waitMs (the WiFi 30 s, or until it isn't in range). simFirst: an
+// alarm, away from home most of the times, doesn't wait for the WiFi (CONNECTION_MODE 3)
+bool startNetwork(unsigned long waitMs, bool simFirst);
 bool networkConnected();
 
 // Called by serverLoop() for every frame received
@@ -18,7 +20,7 @@ typedef void (*FrameHandler)(const uint8_t *frame, size_t length);
 
 // WebSocket to the server, a single attempt: the caller handles the back-off
 void serverBegin(FrameHandler onFrame);
-bool serverConnect();
+bool serverConnect(unsigned long networkWaitMs, bool simFirst);
 bool serverConnected();
 // Reads the frames received and keeps the connection alive (pings every KEEP_ALIVE_SEC)
 void serverLoop();

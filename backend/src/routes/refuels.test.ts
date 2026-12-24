@@ -182,7 +182,7 @@ describe("refuels", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL
 		})).body.results.w.values;
 		assert.deepEqual(await data("chargedEnergy", [car, vehicle]), [{ deviceId: car, value: 72 }, { deviceId: vehicle, value: null }]);
 		// Average of the days: 0.25 at home, 0.50 at the station
-		assert.deepEqual(await data("chargePrice", [car]), [{ deviceId: car, value: 0.38 }]);
+		assert.deepEqual(await data("chargePrice", [car]), [{ deviceId: car, value: 0.375 }]);
 		assert.deepEqual(await data("realEnergyConsumption", [car]), [{ deviceId: car, value: 16 }]);
 		// The litres skip the electric vehicle
 		assert.deepEqual(await data("refuelLitres", [car, vehicle]), [{ deviceId: car, value: null }, { deviceId: vehicle, value: 40 }]);

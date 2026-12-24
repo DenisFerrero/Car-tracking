@@ -171,7 +171,7 @@ class _DeviceMonth extends StatelessWidget {
     final lines = [
       l.summaryDriven(formatInt((device['distanceKm'] as num).round()), device['trips'] as int, formatDuration(l, device['drivingMin'] as int)),
       if ((device['businessKm'] as num) > 0) l.summaryBusiness(formatInt((device['businessKm'] as num).round())),
-      if (cost != null && cost['cost'] != null) l.summaryCost(costText(l, cost)),
+      if (cost != null && cost['cost'] != null) l.summaryCost(costText(l, cost, energy: energy)),
       if (device['reimbursement'] != null) l.summaryReimbursement(formatEuro(device['reimbursement'] as num)),
       if ((refuels['count'] as int) > 0)
         (energy == 'kWh' ? l.summaryCharges : l.summaryRefuels)(refuels['count'] as int,

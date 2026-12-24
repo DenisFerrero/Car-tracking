@@ -102,6 +102,9 @@ verificano la firma prima di scaricare, sul manifesto
 propria variante e la versione dell'offerta (`firmware/sign.sh`); le build personali senza la
 chiave ignorano il tipo sconosciuto e usano `FW_OFFER`. Tutti accettano solo versioni più nuove
 di quella installata: un'offerta rifiutata riceve `FW_RESULT` 5 e l'aggiornamento finisce.
+Un `FW_CHUNK` senza dati (solo l'offset, 4 byte) dice che l'aggiornamento è annullato o
+l'immagine eliminata: il tracker smette subito, senza restare sveglio ad aspettare; i firmware
+precedenti lo ignorano.
 Dimensioni: ~59 byte l'offerta semplice, ~130 byte quella firmata, una volta per aggiornamento
 (vedi [Firma delle immagini](../firmware/signing.md)).
 

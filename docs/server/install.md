@@ -22,6 +22,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | [Limiti delle connessioni](#limiti-delle-connessioni) al database in millisecondi (default 30000, 10000, 60000; 0 = nessuno) |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Conservazione dei dati, piano dati della SIM (grafico del traffico), avviso di tracker non raggiungibile |
 | `PHONE_RETENTION_DAYS` | Conservazione delle posizioni personali dei telefoni (default 30), più breve di quella dei veicoli |
+| `TRUST_PROXY` | Proxy davanti al backend, l'unico creduto per l'indirizzo di chi chiama (limiti di richieste, tentativi di accesso): nomi, IP o reti separati da virgole. Predefinito `traefik`, il container di homelab-edge: cambialo solo con un altro proxy, mai con un'intera rete condivisa |
 | `TIMEZONE` | Fuso dei giorni delle statistiche e degli orari delle aree |
 | `LOG_RETENTION_DAYS`, `LOG_SLOW_REQUEST_MS`, `LOG_SLOW_QUERY_MS` | [Log della piattaforma](logs.md): giorni di conservazione (default 30), soglie di richiesta e query lenta |
 | `BACKEND_MEMORY_LIMIT`, `BACKEND_HEAP_MB` | Memoria massima del container del backend (default `1g`, unità di Docker) e heap di Node in MB (default 768, circa 3/4 del limite): un errore o una richiesta pesante non tolgono memoria al database sullo stesso server |
@@ -67,7 +68,9 @@ server di tasselli; con `MAP_TILE_CACHE_DIR` vuota l'app li chiede direttamente 
 Viaggi, registro viaggi, posizione dal vivo, notifiche e widget mostrano l'indirizzo ("Via Roma
 12, Torino") con il reverse geocoding di [Photon](https://github.com/komoot/photon) su
 OpenStreetMap. Il backend chiede ogni punto una volta (arrotondato a circa 10 m, nella lingua
-dell'utente) e lo tiene nel database per 180 giorni; se Photon non risponde restano le
+dell'utente) e lo tiene nel database per `PHONE_RETENTION_DAYS` giorni (anche gli indirizzi dicono
+dove si è stati); eliminando un veicolo, un telefono o un account si cancellano anche quelli dei
+suoi punti. Se Photon non risponde restano le
 coordinate. È **facoltativo**: senza, car-tracking funziona uguale con le coordinate, e le
 posizioni delle auto non vanno mai a un servizio pubblico.
 

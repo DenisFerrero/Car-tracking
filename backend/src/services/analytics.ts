@@ -132,7 +132,8 @@ export function drivingScore (style: DrivingStyle, distanceKm: number): number {
  */
 export function splitTrips (points: TrackPoint[], fromSpeed = false): Trip[] {
 	const trips: Trip[] = [];
-	let current: { points: TrackPoint[]; distance: number; maxSpeed: number } | null = null;
+	// located: its last point with a position (looking for it each time would cost the square of the points)
+	let current: { points: TrackPoint[]; distance: number; maxSpeed: number; located: TrackPoint | null } | null = null;
 	let last: TrackPoint | null = null;
 
 	const close = () => {
@@ -170,14 +171,15 @@ export function splitTrips (points: TrackPoint[], fromSpeed = false): Trip[] {
 		if (current && last && point.time.getTime() - last.time.getTime() > MAX_GAP_MS) close();
 
 		if (driving) {
-			if (!current) current = { points: [], distance: 0, maxSpeed: 0 };
-			const previous = [...current.points].reverse().find(item => item.lat !== null && !item.stale);
+			if (!current) current = { points: [], distance: 0, maxSpeed: 0, located: null };
+			const previous = current.located;
 			if (previous && point.lat !== null && point.lon !== null && !point.stale) {
 				const meters = distanceMeters(previous.lat!, previous.lon!, point.lat, point.lon);
 				const seconds = (point.time.getTime() - previous.time.getTime()) / 1000;
 				if (seconds > 0 && meters / seconds * 3.6 <= MAX_PLAUSIBLE_KMH) current.distance += meters;
 			}
 			current.points.push(point);
+			if (point.lat !== null && !point.stale) current.located = point;
 			current.maxSpeed = Math.max(current.maxSpeed, point.speed ?? 0);
 			if (point.status === STATUS_ENGINE_OFF) close();
 		}
@@ -190,6 +192,25 @@ export function splitTrips (points: TrackPoint[], fromSpeed = false): Trip[] {
 /** Trips of a tracker, or of a phone and a vehicle fed by it (no engine: stops longer than 5 minutes) */
 export function tripsOfKind<T extends TrackPoint> (kind: DeviceKind, points: T[]): Trip[] {
 	return kind === "tracker" ? splitTrips(points) : splitTrips(phoneTrack(points), true);
+}
+
+/** When a vehicle had a tracker in it; null: always */
+export type TrackerPeriods = { since: Date; until: Date | null }[] | null;
+
+/**
+ * Trips of a vehicle over its whole history: the points of when it had a tracker with the rule of
+ * the trackers, the ones of the phone with that of the phones. Mounting or removing the tracker
+ * doesn't change the trips already made
+ */
+export function tripsOfHistory<T extends TrackPoint> (kind: DeviceKind, points: T[], periods: TrackerPeriods): Trip[] {
+	if (kind === "phone" || periods === null) return tripsOfKind(kind, points);
+	const runs: { kind: DeviceKind; points: T[] }[] = [];
+	for (const point of points) {
+		const source = periods.some(item => point.time >= item.since && (item.until === null || point.time < item.until)) ? "tracker" : "vehicle";
+		if (runs.at(-1)?.kind !== source) runs.push({ kind: source, points: [] });
+		runs.at(-1)!.points.push(point);
+	}
+	return runs.flatMap(run => tripsOfKind(run.kind, run.points));
 }
 
 /** Score of several trips, weighted by their distance; null without trips */
@@ -350,7 +371,10 @@ export function toLogbook (trips: Trip[], tags: { start: Date; purpose: "busines
 	const it = locale === "it";
 	const separator = it ? ";" : ",";
 	const number = (value: number, digits: number) => it ? value.toFixed(digits).replace(".", ",") : value.toFixed(digits);
-	const text = (value: string) => /[;,"\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+	const quoted = (value: string) => /[;,"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+	// Written by people (notes, names, addresses): a spreadsheet would run as a formula what starts
+	// like one, the apostrophe keeps it a text
+	const text = (value: string) => quoted(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
 	const date = (value: Date) => value.toLocaleDateString("sv-SE", { timeZone });
 	const time = (value: Date) => value.toLocaleTimeString("it-IT", { timeZone, hour: "2-digit", minute: "2-digit" });
 	const label = { business: it ? "Lavoro" : "Business", personal: it ? "Personale" : "Personal", none: "" };
@@ -364,8 +388,11 @@ export function toLogbook (trips: Trip[], tags: { start: Date; purpose: "busines
 	// (GEOCODING_URL), the coordinates where unknown
 	const withDrivers = drivers.size > 0;
 	const places = addresses.size > 0;
-	const where = (trip: Trip, end: boolean) => addresses.get(trip.start.getTime())?.[end ? 1 : 0]
-		?? (end ? `${trip.endLat.toFixed(5)} ${trip.endLon.toFixed(5)}` : `${trip.startLat.toFixed(5)} ${trip.startLon.toFixed(5)}`);
+	const where = (trip: Trip, end: boolean) => {
+		const address = addresses.get(trip.start.getTime())?.[end ? 1 : 0];
+		if (address) return text(address);
+		return end ? `${trip.endLat.toFixed(5)} ${trip.endLon.toFixed(5)}` : `${trip.startLat.toFixed(5)} ${trip.startLon.toFixed(5)}`;
+	};
 	const header = [
 		...it
 			? ["Data", "Partenza", "Arrivo", places ? "Da" : "Da (lat, lon)", places ? "A" : "A (lat, lon)", "Km", "Durata (min)", "Tipo", "Note"]
@@ -389,7 +416,7 @@ export function toLogbook (trips: Trip[], tags: { start: Date; purpose: "busines
 		if (cost) tripCosts[purpose].push(cost);
 		const refund = allowance && purpose === "business" ? reimbursement(trip.distanceKm, allowance, date(trip.start)) : null;
 		if (refund !== null) allowances.push(refund);
-		return [date(trip.start), time(trip.start), time(trip.end), text(where(trip, false)), text(where(trip, true)), number(trip.distanceKm, 1), trip.durationMin, label[purpose],
+		return [date(trip.start), time(trip.start), time(trip.end), where(trip, false), where(trip, true), number(trip.distanceKm, 1), trip.durationMin, label[purpose],
 			text(tag?.note ?? ""), ...withDrivers ? [text(drivers.get(trip.start.getTime()) ?? "")] : [], ...costCells(cost),
 			...allowance ? [money(refund)] : []].join(separator);
 	});
@@ -397,7 +424,7 @@ export function toLogbook (trips: Trip[], tags: { start: Date; purpose: "busines
 	const total = (name: string, km: number, items: TripCost[], refund: number | null) =>
 		[name, "", "", "", "", number(km, 1), "", "", "", ...withDrivers ? [""] : [], ...costCells(costs && sumCosts(items)),
 			...allowance ? [money(refund)] : []].join(separator);
-	return [header.join(separator), ...rows, "",
+	return [header.map(quoted).join(separator), ...rows, "",
 		total(it ? "Totale lavoro" : "Total business", totals.business, tripCosts.business, refunds),
 		total(it ? "Totale personale" : "Total personal", totals.personal, tripCosts.personal, null),
 		total(it ? "Non indicato" : "Not marked", totals.none, tripCosts.none, null),

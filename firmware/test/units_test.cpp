@@ -244,6 +244,13 @@ static void testAckWindow() {
 
 static void testClock() {
   // Unknown: any source sets it
+  // A time of the GNSS wrong for a moment, forward or back, then right again; one that lasts
+  ClockJump jump = {0, 0};
+  check(gnssTimeTrusted(false, 0, 86400, 1, jump) && gnssTimeTrusted(true, 1000, 1000 + CLOCK_JUMP_SEC, 1, jump), "clock: GNSS trusted near the known time");
+  check(!gnssTimeTrusted(true, 1000, 87400, 1, jump) && !gnssTimeTrusted(true, 1000, 87400, 3, jump) &&
+        gnssTimeTrusted(true, 1000, 1001, 4, jump) && !gnssTimeTrusted(true, 1000, 87400, 14, jump), "clock: GNSS wrong for a moment ignored");
+  check(!gnssTimeTrusted(true, 1000, 87401, 20, jump) && !gnssTimeTrusted(true, 1000, -87401, 21, jump) &&
+        gnssTimeTrusted(true, 1000, -87401, 21 + CLOCK_JUMP_HOLD_SEC, jump), "clock: GNSS jump trusted when it lasts");
   check(utcCorrects(false, 0, 1000, UTC_SERVER), "clock: unknown, set by the server");
   // Behind: every source moves it forward, within the tolerance nothing changes
   check(utcCorrects(true, 1000, 1010, UTC_SERVER) && utcCorrects(true, 1000, 1010, UTC_SERVER_REPLY) &&

@@ -10,7 +10,7 @@ using namespace proto;
 #define SPOOL_TMP_FILE "/spool.tmp"
 // 192 KB: about 4900 points, many hours of driving with the adaptive sampling. Reduced
 // on the small file systems (Minimal SPIFFS partition scheme): the
-// queue gets at most 40% of the partition, dropOldest() needs room for a copy of half.
+// queue gets at most 40% of the partition, keepFrom() needs room for a copy.
 #ifndef SPOOL_MAX_BYTES
   #define SPOOL_MAX_BYTES 196608
 #endif
@@ -45,16 +45,16 @@ static void clearSpool() {
   head = 0;
 }
 
-// Keeps the newest half of the queue when it's full. A power loss at any step leaves a whole
-// queue: the newest half goes to a copy, the index is set to its start (0), then the copy
+// Keeps only the bytes from an offset on, up to end: without the points already confirmed, or
+// without the oldest half when the queue is really full. A power loss at any step leaves a whole
+// queue: what stays goes to a copy, the index is set to its start (0), then the copy
 // replaces the queue in one step (rename over the file, atomic on LittleFS). Lost between the
 // index and the rename, the old queue restarts from its first point: points already confirmed
 // are sent again, and the server discards the duplicates.
-static void dropOldest() {
-  size_t size = fileSize();
-  size_t pending = (size - head) / RECORD;
-  uint32_t from = head + (pending / 2) * RECORD;
-  size_t expected = size - from;
+static void keepFrom(uint32_t from, size_t end) {
+  size_t pending = (end - head) / RECORD;
+  size_t dropped = (from - head) / RECORD;
+  size_t expected = end - from;
 
   size_t copied = 0;
   File source = LittleFS.open(SPOOL_FILE, FILE_READ);
@@ -62,7 +62,8 @@ static void dropOldest() {
   if (source && target && source.seek(from)) {
     uint8_t buffer[RECORD * 16];
     size_t read;
-    while ((read = source.read(buffer, sizeof(buffer))) > 0) {
+    while (copied < expected &&
+           (read = source.read(buffer, expected - copied < sizeof(buffer) ? expected - copied : sizeof(buffer))) > 0) {
       size_t written = target.write(buffer, read);
       copied += written;
       if (written != read) break;
@@ -87,7 +88,15 @@ static void dropOldest() {
     Serial.printf("[SPOOL] Full and not replaced, dropped %u points\n", (unsigned)pending);
     return;
   }
-  Serial.printf("[SPOOL] Full, dropped the %u oldest points\n", (unsigned)(pending / 2));
+  if (dropped > 0) Serial.printf("[SPOOL] Full, dropped the %u oldest points\n", (unsigned)dropped);
+}
+
+// Room for new bytes: the points confirmed go first, the ones waiting only when they don't fit
+static void makeRoom(size_t bytes) {
+  size_t size = fileSize();
+  if (size + bytes <= maxBytes) return;
+  size_t pending = (size - head) / RECORD;
+  keepFrom(pending * RECORD + bytes <= maxBytes ? head : head + (pending / 2) * RECORD, size);
 }
 
 bool spoolInit() {
@@ -114,7 +123,7 @@ bool spoolInit() {
     valid = false;
   }
 
-  // Copy of a dropOldest() cut by a power loss: the queue is still whole
+  // Copy of a keepFrom() cut by a power loss: the queue is still whole
   LittleFS.remove(SPOOL_TMP_FILE);
 
   // A head beyond the data or not aligned means a corrupted index
@@ -130,8 +139,9 @@ bool spoolInit() {
 
 bool spoolAppend(const Point *points, size_t count) {
   if (!ready || count == 0) return false;
-  if (fileSize() + count * RECORD > maxBytes) dropOldest();
+  makeRoom(count * RECORD);
 
+  size_t before = fileSize();
   File file = LittleFS.open(SPOOL_FILE, FILE_APPEND);
   if (!file) return false;
   size_t written = file.write((const uint8_t *)points, count * RECORD);
@@ -140,7 +150,10 @@ bool spoolAppend(const Point *points, size_t count) {
   if (!LittleFS.exists(SPOOL_HEAD_FILE)) saveHead();
 
   Serial.printf("[SPOOL] Stored %u points offline\n", (unsigned)count);
-  return written == count * RECORD;
+  if (written == count * RECORD) return true;
+  // Written in part: a piece of a point would shift all the next ones
+  if (fileSize() > before) keepFrom(head, before);
+  return false;
 }
 
 size_t spoolCount() {

@@ -103,6 +103,7 @@ class AnalysisTab extends ConsumerWidget {
     final trips = (data['trips'] as List).cast<Map<String, dynamic>>();
     final drivers = (data['drivers'] as List? ?? const []).cast<Map<String, dynamic>>();
     final cost = totals['cost'] as Map<String, dynamic>?;
+    final energy = data['energyUnit'] as String? ?? 'l';
     final score = totals['score'] as int?;
     final harsh = ['harshBrakes', 'harshAccels', 'harshTurns'].fold<int>(0, (sum, key) => sum + (totals[key] as int? ?? 0));
     final crashes = totals['crashes'] as int? ?? 0;
@@ -116,7 +117,10 @@ class AnalysisTab extends ConsumerWidget {
         if (cost?['cost'] != null)
           _Kpi(icon: Icons.euro, label: l.kpiCost, value: formatEuro(cost!['cost'] as num))
         else if (cost?['fuelL'] != null)
-          _Kpi(icon: Icons.local_gas_station, label: l.kpiFuel, value: '${formatDecimal((cost!['fuelL'] as num).toDouble(), 1)} l'),
+          _Kpi(
+              icon: energy == 'kWh' ? Icons.bolt : Icons.local_gas_station,
+              label: energy == 'kWh' ? l.mEnergy : l.kpiFuel,
+              value: '${formatDecimal((cost!['fuelL'] as num).toDouble(), 1)} $energy'),
         // Driving style of the trips: score, harsh manoeuvres, crashes
         if (score != null) ...[
           _Kpi(icon: Icons.emoji_events, label: l.kpiDrivingScore, value: l.drivingScoreValue(score)),
@@ -188,19 +192,19 @@ class AnalysisTab extends ConsumerWidget {
                   ),
                   trailing: const Icon(Icons.map_outlined),
                   onTap: () => showTripMap(context, device, DateTime.parse(trip['start'] as String), DateTime.parse(trip['end'] as String)),
-                  title: Text('${formatDayTime(DateTime.parse(trip['start'] as String).toLocal())} → '
+                  title: Text('${formatDayTime(DateTime.parse(trip['start'] as String).toLocal())} – '
                       '${formatTime(DateTime.parse(trip['end'] as String).toLocal())}'),
                   subtitle: Text([
                     // Where from and where to, when the server knows the addresses
                     if (trip['startAddress'] != null || trip['endAddress'] != null)
-                      '${trip['startAddress'] ?? '…'} → ${trip['endAddress'] ?? '…'}',
+                      '${trip['startAddress'] ?? '…'} – ${trip['endAddress'] ?? '…'}',
                     l.tripDetail(
                       formatDecimal(_num(trip['distanceKm'])!, 1),
                       formatDuration(l, trip['durationMin'] as int),
                       '${trip['avgSpeed']}',
                       '${trip['maxSpeed']}',
                     ),
-                    if (trip['cost'] != null) costText(l, trip['cost'] as Map<String, dynamic>),
+                    if (trip['cost'] != null) costText(l, trip['cost'] as Map<String, dynamic>, energy: energy),
                     if (trip['score'] != null) _style(l, trip),
                     if (trip['driver'] != null) _driver(l, trip['driver'] as Map<String, dynamic>),
                     if ((trip['note'] as String? ?? '').isNotEmpty) trip['note'] as String,
@@ -685,7 +689,7 @@ class _TripMap extends ConsumerWidget {
             if (points.isEmpty) return Center(child: Text(l.noPositions));
             return Column(children: [
               ListTile(
-                title: Text('${formatDayTime(period.from.toLocal())} → ${formatTime(period.to.toLocal())}'),
+                title: Text('${formatDayTime(period.from.toLocal())} – ${formatTime(period.to.toLocal())}'),
                 trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
               ),
               Expanded(

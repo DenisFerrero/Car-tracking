@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
+import { lockCount } from "../db.ts";
 import type { Sql } from "../db.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
 import { requireRecentLogin } from "../http/session.ts";
@@ -119,9 +120,12 @@ export function registerFriendRoutes (app: FastifyInstance, ctx: Context): void 
 			return { id: friend.id, name: friend.name, status: "friends" };
 		}
 		if (await friendCount(user.id) >= MAX_FRIENDS) throw badRequest(`At most ${MAX_FRIENDS} friends`, "too_many_friends");
-		const [pending] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM friend_requests WHERE from_id = ${user.id}`;
-		const inserted = pending!.count >= MAX_PENDING ? null : await sql`
-			INSERT INTO friend_requests (from_id, to_id) VALUES (${user.id}, ${friend.id}) ON CONFLICT DO NOTHING RETURNING 1`;
+		const inserted = await sql.begin(async tx => {
+			await lockCount(tx, user.id);
+			const [pending] = await tx<{ count: number }[]>`SELECT count(*)::int AS count FROM friend_requests WHERE from_id = ${user.id}`;
+			return pending!.count >= MAX_PENDING ? null : await tx`
+				INSERT INTO friend_requests (from_id, to_id) VALUES (${user.id}, ${friend.id}) ON CONFLICT DO NOTHING RETURNING 1`;
+		});
 		if (inserted === null) throw badRequest(`At most ${MAX_PENDING} pending requests`, "too_many_requests");
 		// Name only: the code alone doesn't reveal anything else of the user
 		if (inserted.length > 0) ctx.hub.toUser(friend.id, { type: "friends", userId: user.id, name: user.name, request: true });

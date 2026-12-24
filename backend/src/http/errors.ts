@@ -20,8 +20,16 @@ export const forbidden = (message = "Not allowed", code = "forbidden") => new Ap
 export const notFound = (message = "Not found") => new ApiError(404, "not_found", message);
 export const conflict = (message: string, code = "conflict") => new ApiError(409, code, message);
 
+/** A text PostgreSQL can't store: the NUL character, at any depth */
+function hasNul (data: unknown): boolean {
+	if (typeof data === "string") return data.includes("\0");
+	if (typeof data !== "object" || data === null) return false;
+	return Object.values(data).some(hasNul);
+}
+
 /** Validates a body / query / params, 400 with the first issue */
 export function parse<T extends z.ZodType> (schema: T, data: unknown): z.infer<T> {
+	if (hasNul(data)) throw badRequest("Invalid character", "validation");
 	const result = schema.safeParse(data);
 	if (!result.success) {
 		const issue = result.error.issues[0];

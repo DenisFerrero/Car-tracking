@@ -3,9 +3,9 @@ import type { DeviceKind } from "./access.ts";
 import { ALARM_EVENTS, EVENT } from "../protocol/protocol.ts";
 import { allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import type { Sql } from "../db.ts";
-import { CONNECTION_COST, FRAME_OVERHEAD, averageScore, tripsOfKind } from "./analytics.ts";
+import { CONNECTION_COST, FRAME_OVERHEAD, averageScore } from "./analytics.ts";
 import type { TrackPoint } from "./analytics.ts";
-import { TRIP_EDGE, tagsOf } from "./trips.ts";
+import { TRIP_EDGE, tagsOf, tripsOf } from "./trips.ts";
 
 // Summary of a device per local day (TIMEZONE): km, driving time, trips with the business /
 // personal km of the trip log (each trip whole in the day it starts in, as in the trip log),
@@ -101,7 +101,7 @@ export async function computeDay (sql: Sql, timeZone: string, device: Device, da
 		WHERE device_id = ${device.id} AND status = 0 AND time < ${start} AND time > ${start}::timestamptz - interval '3 days'`;
 	const inDay = (time: Date) => time >= start && time < end;
 	const points = around.filter(point => inDay(point.time));
-	const trips = tripsOfKind(device.kind, around).filter(trip => inDay(trip.start));
+	const trips = (await tripsOf(sql, device, around)).filter(trip => inDay(trip.start));
 	const tagged = tagsOf(trips, tags);
 	const km = (purpose: string) => round(trips.filter((_, i) => tagged[i]?.purpose === purpose).reduce((sum, trip) => sum + trip.distanceKm, 0), 3);
 	const voltages = points.map(point => point.voltage).filter((value): value is number => value !== null);
@@ -113,7 +113,8 @@ export async function computeDay (sql: Sql, timeZone: string, device: Device, da
 		drivingMin: trips.reduce((sum, trip) => sum + trip.durationMin, 0),
 		trips: trips.length,
 		maxSpeed: trips.reduce((max, trip) => Math.max(max, trip.maxSpeed), 0),
-		restVoltage: device.kind === "tracker" ? restVoltage(points, before!.time) : null,
+		// Also of a car whose tracker was moved meanwhile: only the trackers measure it
+		restVoltage: device.kind === "phone" ? null : restVoltage(points, before!.time),
 		minVoltage: voltages.length ? round(Math.min(...voltages), 2) : null,
 		trafficBytes: traffic!.bytes + traffic!.frames * FRAME_OVERHEAD + traffic!.connections * CONNECTION_COST,
 		alarms: points.filter(point => (point.events & ALARM_EVENTS) !== 0).length,
@@ -138,46 +139,36 @@ export async function storeDay (sql: Sql, deviceId: number, stats: DayStats): Pr
 			harsh_events = excluded.harsh_events, driving_score = excluded.driving_score, crashes = excluded.crashes`;
 }
 
-/** Marks of late points given back (a failed run): the earliest time stays */
-async function restorePending (sql: Sql, pending: [number, Date][]): Promise<void> {
-	for (const [deviceId, since] of pending) {
-		await sql`
-			INSERT INTO daily_pending (device_id, since) VALUES (${deviceId}, ${since})
-			ON CONFLICT (device_id) DO UPDATE SET since = LEAST(daily_pending.since, excluded.since)`;
-	}
-}
-
 /**
  * Stores the past days not summarized yet, the last ones again and those that received late
- * points (daily_pending, marked by a trigger on the positions). A device that fails is logged
- * and keeps its mark for the next run; the other devices go on.
+ * points (daily_pending, marked by a trigger on the positions). Also of a vehicle whose tracker
+ * was moved: its last days are still to be summarized. A device that fails, or not reached before a
+ * stop of the server, keeps its mark for the next run; the other devices go on.
  */
 export async function updateDailyStats (ctx: Context): Promise<void> {
 	const { sql, config } = ctx;
 	// Taken now: points arriving from here on mark their device again for the next run
-	const pending = new Map((await sql<{ device_id: number; since: Date }[]>`DELETE FROM daily_pending RETURNING device_id, since`)
+	await sql`
+		WITH taken AS (DELETE FROM daily_pending RETURNING device_id, since)
+		INSERT INTO daily_running (device_id, since) SELECT device_id, since FROM taken
+		ON CONFLICT (device_id) DO UPDATE SET since = LEAST(daily_running.since, excluded.since)`;
+	const pending = new Map((await sql<{ device_id: number; since: Date }[]>`SELECT device_id, since FROM daily_running`)
 		.map(row => [row.device_id, row.since]));
-	let current: string;
-	let devices: (Device & { last: string | null; first: string | null })[];
-	try {
-		current = await today(sql, config.TIMEZONE);
-		// The first point of every device over the months, on the compressed chunks: the only
-		// statement of the job that reads more than a day. The days are then summarized one by one
-		devices = await sql.begin(async tx => {
-			await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
-			return tx<(Device & { last: string | null; first: string | null })[]>`
-				SELECT d.id, d.kind,
-					(SELECT to_char(max(day), 'YYYY-MM-DD') FROM daily_stats WHERE device_id = d.id) AS last,
-					(SELECT to_char(min(time) AT TIME ZONE ${config.TIMEZONE}, 'YYYY-MM-DD') FROM positions
-						WHERE device_id = d.id AND time > now() - ${`${BACKFILL_DAYS} days`}::interval) AS first
-				FROM devices d WHERE d.registered_at IS NOT NULL AND EXISTS (SELECT 1 FROM device_users WHERE device_id = d.id)`;
-		});
-	} catch (error) {
-		await restorePending(sql, [...pending]);
-		throw error;
-	}
-	// Marks of the devices left out (removed, never registered) are dropped
-	const failed: [number, Date][] = [];
+	const current = await today(sql, config.TIMEZONE);
+	// The first point of every device over the months, on the compressed chunks: the only
+	// statement of the job that reads more than a day. The days are then summarized one by one
+	const devices = await sql.begin(async tx => {
+		await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
+		return tx<(Device & { last: string | null; first: string | null })[]>`
+			SELECT d.id, d.kind,
+				(SELECT to_char(max(day), 'YYYY-MM-DD') FROM daily_stats WHERE device_id = d.id) AS last,
+				(SELECT to_char(min(time) AT TIME ZONE ${config.TIMEZONE}, 'YYYY-MM-DD') FROM positions
+					WHERE device_id = d.id AND time > now() - ${`${BACKFILL_DAYS} days`}::interval) AS first
+			FROM devices d WHERE EXISTS (SELECT 1 FROM device_users WHERE device_id = d.id)`;
+	});
+	// Nothing to summarize for the marks of the devices without an owner
+	const known = devices.map(device => device.id);
+	await sql`DELETE FROM daily_running WHERE device_id <> ALL (${known}::int[])`;
 	for (const device of devices) {
 		if (!device.first) continue;
 		const since = pending.get(device.id) ?? null;
@@ -191,17 +182,36 @@ export async function updateDailyStats (ctx: Context): Promise<void> {
 						((${since}::timestamptz - ${TRIP_EDGE}::interval) AT TIME ZONE ${config.TIMEZONE})::date)),
 					${current}::date - 1, interval '1 day') day`;
 			for (const { day } of days) await storeDay(sql, device.id, await computeDay(sql, config.TIMEZONE, device, day));
+			if (since) await sql`DELETE FROM daily_running WHERE device_id = ${device.id}`;
 		} catch (error) {
 			ctx.log.error({ err: error, deviceId: device.id }, "Daily statistics not updated");
-			if (since) failed.push([device.id, since]);
 		}
 	}
-	await restorePending(sql, failed);
 	for (const kind of ["tracker", "vehicle", "phone"] as const) {
-		await sql`
-			DELETE FROM daily_stats WHERE day < now()::date - ${KEEP_DAYS[kind]}::int
-				AND device_id IN (SELECT id FROM devices WHERE kind = ${kind})`;
+		await sql.begin(async tx => {
+			const [row] = await tx<{ oldest: string }[]>`SELECT to_char(now()::date - ${KEEP_DAYS[kind]}::int, 'YYYY-MM-DD') AS oldest`;
+			// The km of the days removed stay in the odometer
+			await tx`
+				UPDATE devices d SET odometer_day = ${row!.oldest}::date, odometer_base = odometer_base + COALESCE((
+					SELECT sum(distance_km) FROM daily_stats s WHERE s.device_id = d.id AND s.day >= d.odometer_day AND s.day < ${row!.oldest}::date), 0)
+				WHERE kind = ${kind} AND odometer_base IS NOT NULL AND odometer_day < ${row!.oldest}::date`;
+			await tx`DELETE FROM daily_stats WHERE day < ${row!.oldest}::date AND device_id IN (SELECT id FROM devices WHERE kind = ${kind})`;
+		});
 	}
+}
+
+/** The last days before today not stored yet (after midnight, until the job of the hour), from a day on */
+export async function missingDays (sql: Sql, timeZone: string, device: Device, from: string, current: string, last = current): Promise<DayStats[]> {
+	const days = await sql<{ day: string }[]>`
+		SELECT to_char(d.day, 'YYYY-MM-DD') AS day FROM generate_series(${current}::date - 2, ${current}::date - 1, interval '1 day') AS d (day)
+		WHERE d.day >= ${from}::date AND d.day <= ${last}::date
+			AND NOT EXISTS (SELECT 1 FROM daily_stats s WHERE s.device_id = ${device.id} AND s.day = d.day::date)
+			AND EXISTS (SELECT 1 FROM positions p WHERE p.device_id = ${device.id} AND p.time >= d.day::timestamp AT TIME ZONE ${timeZone}
+				AND p.time < (d.day::timestamp + interval '1 day') AT TIME ZONE ${timeZone})
+		ORDER BY d.day`;
+	const stats: DayStats[] = [];
+	for (const { day } of days) stats.push(await computeDay(sql, timeZone, device, day));
+	return stats;
 }
 
 /** Stored days of a period (until today when to is null) and today computed now */
@@ -215,7 +225,9 @@ export async function daysOf (sql: Sql, timeZone: string, device: Device, from: 
 			driving_score AS "drivingScore", crashes
 		FROM daily_stats WHERE device_id = ${device.id} AND day >= ${from}::date AND day <= ${last}::date AND day < ${current}::date
 		ORDER BY day`;
-	return from <= current && last >= current ? [...rows, await computeDay(sql, timeZone, device, current)] : rows;
+	const missing = await missingDays(sql, timeZone, device, from, current, last);
+	const days = missing.length ? [...rows, ...missing].sort((a, b) => a.day.localeCompare(b.day)) : rows;
+	return from <= current && last >= current ? [...days, await computeDay(sql, timeZone, device, current)] : days;
 }
 
 /** Recomputes a past day after a change of the trip log */

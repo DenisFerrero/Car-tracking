@@ -208,6 +208,7 @@ class WidgetCard extends ConsumerWidget {
           values: [for (final item in values) ((item['value'] as num?) ?? 0) / info.chartScale],
           colors: [for (final item in values) colors[item['deviceId']]!],
           unit: info.chartUnit,
+          digits: info.chartDigits,
         );
       default:
         return _overTime(context, data, names, colors);
@@ -227,6 +228,7 @@ class WidgetCard extends ConsumerWidget {
         from: from,
         to: end.isAfter(DateTime.now()) ? DateTime.now() : end,
         unit: info.chartUnit,
+        digits: info.chartDigits,
         series: [
           for (final s in series)
             Series(names[s['deviceId']]!, colors[s['deviceId']]!, [
@@ -246,6 +248,7 @@ class WidgetCard extends ConsumerWidget {
     return GroupedBars(
       labels: [for (final t in times) label.format(t)],
       unit: info.chartUnit,
+      digits: info.chartDigits,
       series: [
         for (final s in series)
           (

@@ -20,6 +20,8 @@ import { WidgetUpdates } from "./services/widgets.ts";
 import { Geofences } from "./services/geofences.ts";
 import { Hub } from "./services/hub.ts";
 import { Fcm, parseFirebaseApp, parseServiceAccount } from "./services/fcm.ts";
+import type { FirebaseApp } from "./services/fcm.ts";
+import { eachOf } from "./services/each.ts";
 import { Notifier } from "./services/notifier.ts";
 import { Push } from "./services/push.ts";
 import { WebPush } from "./services/web-push.ts";
@@ -64,13 +66,17 @@ async function applyRetention (sql: Sql, days: number, logDays: number): Promise
  * and the open connections of the viewer stop receiving the device
  */
 export async function expireShares (ctx: Context): Promise<void> {
-	const ended = await ctx.sql<{ device_id: number; user_id: number }[]>`
-		DELETE FROM device_users WHERE expires_at <= now() RETURNING device_id, user_id`;
-	for (const { device_id: deviceId, user_id: userId } of ended) {
-		await ctx.sql`DELETE FROM geofences WHERE device_id = ${deviceId} AND user_id = ${userId}`;
-		await ctx.sql`DELETE FROM notification_settings WHERE device_id = ${deviceId} AND user_id = ${userId}`;
-		await ctx.hub.refreshUser(userId);
-	}
+	const ended = await ctx.sql.begin(async tx => {
+		const shares = await tx<{ device_id: number; user_id: number }[]>`
+			DELETE FROM device_users WHERE expires_at <= now() RETURNING device_id, user_id`;
+		// With the share or not at all: left behind, they would come back with a new share
+		for (const { device_id: deviceId, user_id: userId } of shares) {
+			await tx`DELETE FROM geofences WHERE device_id = ${deviceId} AND user_id = ${userId}`;
+			await tx`DELETE FROM notification_settings WHERE device_id = ${deviceId} AND user_id = ${userId}`;
+		}
+		return shares;
+	});
+	await eachOf(new Set(ended.map(share => share.user_id)), userId => ctx.hub.refreshUser(userId));
 }
 
 /** Alarms saved and not told yet, then the push messages not sent yet */
@@ -78,6 +84,26 @@ export async function resumeDelivery (ctx: Context): Promise<void> {
 	await ctx.alarms.resume();
 	await ctx.push.resume();
 }
+
+/** Firebase from its two files, null without them. They are optional: a broken one never stops the server */
+export function androidPush (config: Config, log: FastifyBaseLogger): { fcm: Fcm; app: FirebaseApp } | null {
+	if (!config.FCM_SERVICE_ACCOUNT || !config.FCM_APP) return null;
+	const read = <T>(file: string, work: () => T): T | null => {
+		try {
+			return work();
+		} catch {
+			// Without the reason: the parser quotes the text, and that is a secret
+			log.error({ file }, "Push on Android off: the file of Firebase is not valid");
+			return null;
+		}
+	};
+	const fcm = read("fcm_service_account.json", () => new Fcm(parseServiceAccount(config.FCM_SERVICE_ACCOUNT), { token: config.FCM_TOKEN_URL, api: config.FCM_API_URL }));
+	const app = read("google-services.json", () => parseFirebaseApp(config.FCM_APP, config.ANDROID_PACKAGE));
+	return fcm && app ? { fcm, app } : null;
+}
+
+/** Longest wait at the shutdown for the jobs in progress */
+const JOBS_DRAIN_MS = 5000;
 
 /** Time of the last hourly part of the jobs */
 let lastDailyRun = 0;
@@ -123,13 +149,18 @@ export async function runJobs (ctx: Context): Promise<string[]> {
 	};
 
 	await step("offline", async () => {
-		const offline = await ctx.sql<{ id: number; last_seen_at: Date }[]>`
-			UPDATE devices SET offline_notified = true
+		const silent = await ctx.sql<{ id: number }[]>`
+			SELECT id FROM devices
 			WHERE NOT offline_notified AND registered_at IS NOT NULL AND kind = 'tracker'
 				AND last_seen_at < now() - ${`${ctx.config.OFFLINE_AFTER_HOURS} hours`}::interval
-				AND EXISTS (SELECT 1 FROM device_users WHERE device_id = devices.id)
-			RETURNING id, last_seen_at`;
-		for (const device of offline) await ctx.notifier.notifyDevice(device.id, "offline", device.last_seen_at);
+				AND EXISTS (SELECT 1 FROM device_users WHERE device_id = devices.id)`;
+		// Marked with its notification: it can be the only sign of a tracker removed or jammed
+		await eachOf(silent, ({ id }) => ctx.notifier.together(async (tx, notifier) => {
+			const [device] = await tx<{ last_seen_at: Date }[]>`
+				UPDATE devices SET offline_notified = true WHERE id = ${id} AND NOT offline_notified
+					AND last_seen_at < now() - ${`${ctx.config.OFFLINE_AFTER_HOURS} hours`}::interval RETURNING last_seen_at`;
+			if (device) await notifier.notifyDevice(id, "offline", device.last_seen_at);
+		}));
 	});
 	await step("longStops", () => notifyLongStops(ctx));
 	// Summaries of the days and checks of the cars: every hour is enough
@@ -148,7 +179,7 @@ export async function runJobs (ctx: Context): Promise<string[]> {
 		await step("slowQueries", () => ctx.platformLog.snapshotQueries(ctx.sql));
 		await step("links", () => purgeLinks(ctx));
 		await step("driverPresence", () => purgePresence(ctx.sql, ctx.config.RETENTION_DAYS));
-		await step("places", () => ctx.places.purge());
+		await step("places", () => ctx.places.purge(ctx.config.PHONE_RETENTION_DAYS));
 	}
 
 	// Positions of the phones: shorter retention than the trackers. The ids as constants: with
@@ -198,11 +229,8 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 	const hub = new Hub(sql, of("realtime"), commands, hashes => validSessions(sql, hashes, config.OIDC_REAUTH_DAYS));
 	const firmware = new Firmware(sql, secrets, commands, hub, of("firmware"));
 	// Android only with both files of Firebase; Web Push always
-	const android = config.FCM_SERVICE_ACCOUNT && config.FCM_APP ? {
-		fcm: new Fcm(parseServiceAccount(config.FCM_SERVICE_ACCOUNT), { token: config.FCM_TOKEN_URL, api: config.FCM_API_URL }),
-		app: parseFirebaseApp(config.FCM_APP, config.ANDROID_PACKAGE)
-	} : null;
-	if (!android && (config.FCM_SERVICE_ACCOUNT || config.FCM_APP)) log.warn("Push on Android off: both FCM_SERVICE_ACCOUNT and FCM_APP are needed");
+	const android = androidPush(config, log);
+	if (!(config.FCM_SERVICE_ACCOUNT && config.FCM_APP) && (config.FCM_SERVICE_ACCOUNT || config.FCM_APP)) log.warn("Push on Android off: both FCM_SERVICE_ACCOUNT and FCM_APP are needed");
 	const push = new Push(sql, of("push"), android, new WebPush(config.CRYPTO_MASTER_KEY, config.PUBLIC_URL), config.TIMEZONE, config.OIDC_REAUTH_DAYS);
 	const places = new Places(sql, of("places"), config.GEOCODING_URL);
 	const notifier = new Notifier(sql, hub, push, places);
@@ -252,9 +280,13 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 
 	const jobsLog = of("jobs");
 	// A run still going when the timer fires again: that tick is skipped
+	const working = new Set<Promise<unknown>>();
 	const every = (work: () => Promise<unknown>, ms: number, failure: string) => {
 		const run = exclusive(work);
-		return setInterval(() => void run().catch(error => jobsLog.error({ err: error }, failure)), ms);
+		return setInterval(() => {
+			const current: Promise<unknown> = run().catch(error => jobsLog.error({ err: error }, failure)).finally(() => working.delete(current));
+			working.add(current);
+		}, ms);
 	};
 	const jobs = [
 		every(() => runJobs(ctx), JOB_INTERVAL, "Jobs failed"),
@@ -273,6 +305,9 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		address,
 		async close () {
 			for (const job of jobs) clearInterval(job);
+			let drain: NodeJS.Timeout | undefined;
+			await Promise.race([Promise.all(working), new Promise(resolve => { drain = setTimeout(resolve, JOBS_DRAIN_MS); })]);
+			clearTimeout(drain);
 			widgets.close();
 			// The trackers first: the frames already received are saved while the database and
 			// the realtime channel are still there

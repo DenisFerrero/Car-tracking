@@ -105,6 +105,8 @@
   "loginErrUnavailable": "Login page unreachable: try again shortly.",
   "loginErrFailed": "Login failed: try again.",
   "loginCancelled": "Login cancelled.",
+  "serverUnencryptedTitle": "Connection not encrypted",
+  "serverUnencryptedBody": "With http:// anyone on the same network can read the positions and your session. Use it only for a test on your home network.",
   "serverUnreachableTitle": "Server unreachable",
   "serverUnreachableHint": "Check the Internet connection. The app tries again by itself and gets back in without a new login.",
   "serverChange": "Server: {host} · change",

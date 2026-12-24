@@ -34,12 +34,15 @@ class _DashboardsScreenState extends ConsumerState<DashboardsScreen> {
   bool _dirty = false;
   bool _busy = false;
 
-  Future<void> _run(Future<void> Function() action) async {
+  /// false when the server refused, or didn't answer
+  Future<bool> _run(Future<void> Function() action) async {
     setState(() => _busy = true);
     try {
       await action();
+      return true;
     } on ApiException catch (error) {
       if (mounted) showError(context, error);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -91,10 +94,10 @@ class _DashboardsScreenState extends ConsumerState<DashboardsScreen> {
     });
   }
 
-  Future<void> _save(Dashboard dashboard, {String? name, Object? period, List<DashWidget>? widgets}) => _run(() async {
+  Future<bool> _save(Dashboard dashboard, {String? name, Object? period, List<DashWidget>? widgets}) => _run(() async {
         await ref.read(apiProvider).put('/api/dashboards/${dashboard.id}', {
           'name': name ?? dashboard.name,
-          'layout': Dashboard.layout(period ?? dashboard.period, widgets ?? dashboard.widgets),
+          'layout': Dashboard.layout(period ?? dashboard.period, widgets ?? dashboard.widgets, dashboard.unknown),
         });
         ref.invalidate(dashboardsProvider);
       });
@@ -127,11 +130,12 @@ class _DashboardsScreenState extends ConsumerState<DashboardsScreen> {
     }
     if (action == 'share') return shareDashboard(context, ref, dashboard);
     if (action == 'current') {
-      return _run(() async {
+      await _run(() async {
         await ref.read(apiProvider).put('/api/dashboards/${dashboard.id}/current', {'current': !dashboard.current});
         ref.invalidate(dashboardsProvider);
         if (mounted) showMessage(context, dashboard.current ? l.dashboardCurrentUnset : l.dashboardCurrentSet(dashboard.name));
       });
+      return;
     }
     if (!await confirmDelete(context, l.dashboardDeleteBody(dashboard.name))) return;
     await _run(() async {
@@ -142,7 +146,10 @@ class _DashboardsScreenState extends ConsumerState<DashboardsScreen> {
   }
 
   Future<void> _pickPeriod(Dashboard dashboard, String choice) async {
-    if (choice != 'custom') return _save(dashboard, period: choice);
+    if (choice != 'custom') {
+      await _save(dashboard, period: choice);
+      return;
+    }
     final now = DateTime.now();
     final range = await showDateRangePicker(
       context: context,
@@ -200,8 +207,8 @@ class _DashboardsScreenState extends ConsumerState<DashboardsScreen> {
   }
 
   Future<void> _saveEditing(Dashboard dashboard) async {
-    await _save(dashboard, widgets: _editing);
-    if (!mounted) return;
+    // Not saved: the changes stay on the screen, to try again
+    if (!await _save(dashboard, widgets: _editing) || !mounted) return;
     setState(() {
       _editing = null;
       _dirty = false;

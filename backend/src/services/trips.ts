@@ -1,7 +1,7 @@
 import type { Sql } from "../db.ts";
 import type { DeviceKind } from "./access.ts";
-import { tripsOfKind } from "./analytics.ts";
-import type { TrackPoint, Trip } from "./analytics.ts";
+import { tripsOfHistory } from "./analytics.ts";
+import type { TrackPoint, TrackerPeriods, Trip } from "./analytics.ts";
 
 // Trips of a period, the same for every view: a trip belongs to the period (day, month, list) it
 // starts in, whole. Its tag (purpose, note, driver) follows the trip even when late points move
@@ -15,13 +15,22 @@ import type { TrackPoint, Trip } from "./analytics.ts";
 export const TRIP_EDGE = "24 hours";
 const TRIP_EDGE_MS = 24 * 3600e3;
 
+/** Trips of some points of a device, each with the rule of what recorded them (tracker or phone) */
+export async function tripsOf (sql: Sql, device: { id: number; kind: DeviceKind }, points: TrackPoint[]): Promise<Trip[]> {
+	if (device.kind === "phone") return tripsOfHistory("phone", points, null);
+	// The points have the resolution of a second
+	const periods: TrackerPeriods = await sql<{ since: Date; until: Date | null }[]>`
+		SELECT date_trunc('second', installed_at) AS since, removed_at AS until FROM tracker_installations WHERE vehicle_id = ${device.id}`;
+	return tripsOfHistory(device.kind, points, device.kind === "tracker" && periods.length === 0 ? null : periods);
+}
+
 /** The trips that start in the period, both ends included */
 export async function tripsIn (sql: Sql, device: { id: number; kind: DeviceKind }, from: Date, to: Date): Promise<Trip[]> {
 	const points = await sql<TrackPoint[]>`
 		SELECT time, lat, lon, speed, status, stale, events FROM positions
 		WHERE device_id = ${device.id} AND time BETWEEN ${new Date(from.getTime() - TRIP_EDGE_MS)} AND ${new Date(to.getTime() + TRIP_EDGE_MS)}
 		ORDER BY time`;
-	return tripsOfKind(device.kind, points).filter(trip => trip.start >= from && trip.start <= to);
+	return (await tripsOf(sql, device, points)).filter(trip => trip.start >= from && trip.start <= to);
 }
 
 /** The trip under way at a moment, null when the car was parked */

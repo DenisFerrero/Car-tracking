@@ -198,7 +198,8 @@ class _Queued {
 /// answer gives up after [requestTimeout]; after a failure the queue is tried again by itself
 /// ([retryFirst], doubling up to [retryMax]), also when no new fix comes. When the phone
 /// stands still the last fix is sent again every [keepAlive]: the friends see that the
-/// position is current. The battery level of the phone goes with the positions when it
+/// position is current; only a fix of this run, with the location still on ([located]) and for the
+/// same vehicle: an old one isn't where the phone is now. The battery level of the phone goes with the positions when it
 /// changes. During a [pause] the fixes are dropped and the friends see the end of the pause.
 /// From the vehicle ([drive]) the fixes become positions of that car: each queued fix keeps
 /// the choice made when it was taken. The car can also be recognized: while the Bluetooth of a
@@ -222,6 +223,7 @@ class PhoneUploader {
     this.leaveAfter = const Duration(minutes: 2),
     this.onStatus,
     this.battery,
+    this.located,
     this.store,
   }) : _http = client ?? http.Client(),
         vehicleId = config.vehicleId,
@@ -247,6 +249,9 @@ class PhoneUploader {
 
   /// Battery level of the phone (%), null when unknown
   final Future<int?> Function()? battery;
+
+  /// Whether the location of the phone is on and allowed, null: always
+  final Future<bool> Function()? located;
 
   /// Copy of the queue on file, null: only in memory
   final PhoneQueueStore? store;
@@ -275,6 +280,9 @@ class PhoneUploader {
   Timer? _leaving;
   final _queue = <_Queued>[];
 
+  /// The last fix as it was queued, while it says where the phone is now ([_repeatLast])
+  _Queued? _current;
+
   StreamSubscription<Fix>? _subscription;
   Timer? _upload;
   Timer? _alive;
@@ -283,6 +291,7 @@ class PhoneUploader {
   Duration? _retryDelay;
   bool _sending = false;
   bool _stopped = false;
+  bool _discarded = false;
   // Changes of the pause, and the last one the server knows
   int _pauseVersion = 0;
   int _pauseSent = 0;
@@ -334,8 +343,15 @@ class PhoneUploader {
     if (keepAlive != null) _alive = Timer.periodic(keepAlive!, (_) => _repeatLast());
   }
 
-  void stop() {
+  /// [discard]: the sharing was turned off (by the user, at the logout), nothing more is sent nor
+  /// written. Otherwise (reboot, update of the app) the queue stays on file for the next start
+  void stop({bool discard = false}) {
     _stopped = true;
+    if (discard) {
+      _discarded = true;
+      _queue.clear();
+      _parked = null;
+    }
     _subscription?.cancel();
     _subscription = null;
     _upload?.cancel();
@@ -350,6 +366,7 @@ class PhoneUploader {
     _resume?.cancel();
     pausedUntil = duration == null ? null : DateTime.now().add(duration);
     if (duration != null) _resume = Timer(duration, () => pause(null));
+    _current = null;
     _pauseVersion++;
     // Kept on file: a restart of the service must not end the pause
     _save();
@@ -426,6 +443,7 @@ class PhoneUploader {
     if (valid == null) return;
     lastFix = valid;
     _queue.add(_Queued(valid, _target));
+    _current = _queue.last;
     if (_queue.length > maxQueue) _queue.removeRange(0, _queue.length - maxQueue);
     _save();
     final since = lastSent == null ? null : DateTime.now().difference(lastSent!);
@@ -438,22 +456,32 @@ class PhoneUploader {
   }
 
   /// Still here: the last fix with the current time
-  void _repeatLast() {
-    final fix = lastFix;
-    if (fix == null || _queue.isNotEmpty || paused || waiting) return;
+  Future<void> _repeatLast() async {
+    // The car got in or out of meanwhile: the fix of before isn't the position of the other one
+    if (waiting || _current?.vehicle != _target) _current = null;
+    final last = _current;
+    if (last == null || _queue.isNotEmpty || paused) return;
+    if (located != null && !await located!()) {
+      // Moved with the location off: only a new fix tells where
+      _current = null;
+      return;
+    }
+    if (_current != last || last.vehicle != _target) return;
+    final fix = last.fix;
     _onFix((time: DateTime.now(), lat: fix.lat, lon: fix.lon, accuracy: fix.accuracy, speed: 0, altitude: fix.altitude));
   }
 
-  Future<void> flush() async {
+  /// [bare]: without the state of the phone (battery, pause, car left), refused by the server
+  Future<void> flush({bool bare = false}) async {
     await _restored;
-    if (_sending || (_queue.isEmpty && _pauseVersion == _pauseSent && _parked == null) || gone) return;
+    if (_discarded || _sending || (_queue.isEmpty && _pauseVersion == _pauseSent && _parked == null) || gone) return;
     _sending = true;
     _retry?.cancel();
     final batch = _queue.take(_batch).toList();
     final pauseVersion = _pauseVersion;
     // With the last batch: the server proposes the parking where the car was last seen
     final parked = _queue.length <= _batch ? _parked : null;
-    var sent = false;
+    var sent = false, again = false;
     try {
       // A level that doesn't come is left out
       final level = await battery?.call().then<int?>((value) => value).timeout(const Duration(seconds: 5), onTimeout: () => null);
@@ -462,9 +490,9 @@ class PhoneUploader {
             Uri.parse('${config.server}/api/phones/positions'),
             headers: {'content-type': 'application/json', 'authorization': 'Bearer ${config.token}'},
             body: jsonEncode({
-              if (level != null && level != _batterySent) 'battery': level,
-              if (pauseVersion != _pauseSent) 'pausedUntil': pausedUntil?.toUtc().toIso8601String(),
-              if (parked != null) 'parked': {'vehicleId': parked.vehicle, 'time': parked.time.toUtc().toIso8601String()},
+              if (!bare && level != null && level != _batterySent) 'battery': level,
+              if (!bare && pauseVersion != _pauseSent) 'pausedUntil': pausedUntil?.toUtc().toIso8601String(),
+              if (!bare && parked != null) 'parked': {'vehicleId': parked.vehicle, 'time': parked.time.toUtc().toIso8601String()},
               'positions': [
                 for (final item in batch)
                   {
@@ -480,15 +508,25 @@ class PhoneUploader {
             }),
           )
           .timeout(requestTimeout);
-      if (response.statusCode == 401) {
+      // Stopped while waiting for the answer: a new service may already use the file
+      if (_discarded) return;
+      final refused = response.statusCode < 400 ? null : _errorOf(response.body);
+      if (response.statusCode == 401 && refused == 'invalid_token') {
+        // The service stopped or started again meanwhile: the token is of before
+        if (_stopped) return;
         // Phone deleted or a new token elsewhere: nothing more to send
         gone = true;
         _queue.clear();
         _save();
         stop();
-      } else if (response.statusCode < 300 || response.statusCode == 400) {
-        // 400: invalid batch, never accepted: dropped instead of blocking the queue. The fixes
-        // sent go by identity: the oldest ones may have left the queue meanwhile (full)
+      } else if (response.statusCode == 400 && refused == 'validation' && !bare && batch.isNotEmpty) {
+        // Maybe only the state is wrong (a pause too long with the clock of the phone): the
+        // positions once more, alone
+        again = true;
+      } else if (response.statusCode < 300 || (response.statusCode == 400 && refused == 'validation')) {
+        // An invalid batch is never accepted: dropped instead of blocking the queue. Any other
+        // refusal (a proxy, a server in error) keeps it. The fixes sent go by identity: the oldest
+        // ones may have left the queue meanwhile (full)
         final done = batch.toSet();
         _queue.removeWhere(done.contains);
         lastSent = DateTime.now();
@@ -504,6 +542,7 @@ class PhoneUploader {
     } finally {
       _sending = false;
     }
+    if (again) return flush(bare: true);
     onStatus?.call(status);
     if (sent) {
       _retryDelay = null;
@@ -523,9 +562,19 @@ class PhoneUploader {
     }
   }
 
+  /// The code of a refusal of the backend, null when the answer isn't its own (a proxy)
+  static String? _errorOf(String body) {
+    try {
+      final json = jsonDecode(body);
+      return json is Map && json['error'] is String ? json['error'] as String : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// The queue saved on file for this phone of this user (a file of another phone is ignored)
   void _save() {
-    if (store == null) return;
+    if (store == null || _discarded) return;
     if (_saving != null) {
       _saveAgain = true;
       return;
@@ -548,7 +597,7 @@ class PhoneUploader {
         } on Exception {
           // Storage full or not writable: the queue stays in memory
         }
-      } while (_saveAgain);
+      } while (_saveAgain && !_discarded);
       _saving = null;
     }();
   }

@@ -46,6 +46,9 @@ backend insieme al firmware (`GITHUB_REPO`). L'app Android confronta la sua vers
 l'ultima release e mostra un banner con *Scarica* (una volta per versione, *Più tardi* lo
 nasconde), mai una [versione di prova](#versioni-di-prova). L'app web è servita dal backend ed è sempre aggiornata con il server.
 
+L'app web include i suoi caratteri (latino, greco e cirillico) e non li chiede a Google: emoji e
+altri alfabeti, per esempio in un nome o in una nota, vi appaiono come riquadri; su Android no.
+
 ## Store alternativi
 
 Obtainium, Komi Store e simili leggono le release di un repository **pubblico** e propongono

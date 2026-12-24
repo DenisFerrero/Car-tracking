@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, mock, test } from "node:test";
 import { EVENT, STATUS } from "../protocol/protocol.ts";
 import { runJobs } from "../server.ts";
 import { alertDriving, tripAlerts } from "../services/driving.ts";
-import { kindsOfEvents } from "../services/notifier.ts";
+import { Notifier, kindsOfEvents } from "../services/notifier.ts";
 import { localTime } from "../services/schedule.ts";
 import { Harness, Tracker, point, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
@@ -267,21 +267,24 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 
 		// The app sends the batch again: nothing new is saved, the areas are evaluated. The
 		// notification of the first area fails: the second one is notified all the same
-		const notifier = h.server.ctx.notifier as unknown as Record<string, unknown>;
-		const notifyArea = h.server.ctx.notifier.notifyArea.bind(h.server.ctx.notifier);
+		const notifyArea = Notifier.prototype.notifyArea;
 		let calls = 0;
-		notifier.notifyArea = (...args: Parameters<typeof notifyArea>) => ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyArea(...args);
+		const failing = mock.method(Notifier.prototype, "notifyArea", function (this: Notifier, ...args: Parameters<typeof notifyArea>) {
+			return ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyArea.apply(this, args);
+		});
 		try {
 			assert.equal((await h.api("POST", path, { token: upload, body: batch })).status, 500);
 		} finally {
-			delete notifier.notifyArea;
+			failing.mock.restore();
 		}
 		assert.equal(calls, 2);
 		assert.equal((await entered()).length, 1);
 
-		// Once more: both areas already checked that point, nothing twice
-		assert.deepEqual((await h.api("POST", path, { token: upload, body: batch })).body, { accepted: 0 });
-		assert.equal((await entered()).length, 1);
+		// Once more: the area that failed is told now, the other one not twice
+		for (let i = 0; i < 2; i++) {
+			assert.deepEqual((await h.api("POST", path, { token: upload, body: batch })).body, { accepted: 0 });
+			assert.deepEqual((await entered()).sort(), ["Due", "Uno"]);
+		}
 		for (const area of areas) await h.api("DELETE", `/api/geofences/${area.body.id}`, { token: bruno.token });
 	});
 
@@ -357,14 +360,15 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		// No moving point: nothing read; a user that fails doesn't stop the others
 		await alertDriving(h.server.ctx, phoneId, [{ ...at(0, 120), status: 1 }]);
 		await h.sql`UPDATE device_users SET speed_alert = 50, speed_alerted_at = NULL WHERE device_id = ${phoneId}`;
-		const notifier = h.server.ctx.notifier as unknown as Record<string, unknown>;
-		const notifyUser = h.server.ctx.notifier.notifyUser.bind(h.server.ctx.notifier);
+		const notifyUser = Notifier.prototype.notifyUser;
 		let calls = 0;
-		notifier.notifyUser = (...args: Parameters<typeof notifyUser>) => ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyUser(...args);
+		const failing = mock.method(Notifier.prototype, "notifyUser", function (this: Notifier, ...args: Parameters<typeof notifyUser>) {
+			return ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyUser.apply(this, args);
+		});
 		try {
 			await assert.rejects(alertDriving(h.server.ctx, phoneId, [{ ...at(0, 120), time: new Date() }]), /connection refused/);
 		} finally {
-			delete notifier.notifyUser;
+			failing.mock.restore();
 		}
 		assert.equal(calls, 2);
 		await h.sql`UPDATE device_users SET speed_alert = NULL WHERE device_id = ${phoneId}`;

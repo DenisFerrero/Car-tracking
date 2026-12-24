@@ -1,6 +1,7 @@
 import type { Context } from "../context.ts";
 import type { Sql } from "../db.ts";
 import { STATUS } from "../protocol/protocol.ts";
+import { eachOf } from "./each.ts";
 
 // Parking of a vehicle: where and since when, the end of the paid time when there is one
 // (a ticket or the disc; none when it's paid by the minute, e.g. Telepass), a reminder
@@ -50,8 +51,6 @@ export async function activeParking (sql: Sql, deviceId: number): Promise<Parkin
 	return row ?? null;
 }
 
-const prompted = new Map<number, number>();
-
 /** Points just stored of a tracker: an ignition off proposes a parking to the owners who want it */
 export async function promptParking (ctx: Context, deviceId: number, points: { time: Date; status: number; lat: number | null; lon: number | null }[],
 	now = Date.now()): Promise<boolean> {
@@ -70,15 +69,19 @@ export async function promptLeftVehicle (ctx: Context, deviceId: number, time: D
 }
 
 async function propose (ctx: Context, deviceId: number, off: { time: Date; lat: number | null; lon: number | null }, now: number): Promise<boolean> {
-	if (now - (prompted.get(deviceId) ?? 0) < PROMPT_EVERY) return false;
-	const [device] = await ctx.sql<{ prompt: boolean }[]>`SELECT parking_prompt AS prompt FROM devices WHERE id = ${deviceId}`;
-	if (!device?.prompt || await activeParking(ctx.sql, deviceId)) return false;
-	prompted.set(deviceId, now);
-	const owners = await ctx.sql<{ user_id: number }[]>`SELECT user_id FROM device_users WHERE device_id = ${deviceId} AND role = 'owner'`;
-	for (const owner of owners) {
-		await ctx.notifier.notifyParking(owner.user_id, deviceId, "parking_prompt", off.time, {}, { lat: off.lat, lon: off.lon });
-	}
-	return true;
+	if (await activeParking(ctx.sql, deviceId)) return false;
+	return ctx.notifier.together(async (tx, notifier) => {
+		// In the database: the same point sent again after a restart of the server proposes nothing
+		const marked = await tx`
+			UPDATE devices SET parking_prompted_at = ${new Date(now)} WHERE id = ${deviceId} AND parking_prompt
+				AND (parking_prompted_at IS NULL OR parking_prompted_at <= ${new Date(now - PROMPT_EVERY)})`;
+		if (marked.count !== 1) return false;
+		const owners = await tx<{ user_id: number }[]>`SELECT user_id FROM device_users WHERE device_id = ${deviceId} AND role = 'owner'`;
+		for (const owner of owners) {
+			await notifier.notifyParking(owner.user_id, deviceId, "parking_prompt", off.time, {}, { lat: off.lat, lon: off.lon });
+		}
+		return true;
+	});
 }
 
 /** Job of every minute: parkings ended by leaving, reminders, ends, old parkings removed */
@@ -92,22 +95,29 @@ export async function runParkings (ctx: Context): Promise<void> {
 	// The widgets that show the car: the parking is over, and so its end
 	for (const row of left) ctx.widgets.touch(row.device_id, true);
 
-	// Conditional updates: concurrent jobs don't notify twice
-	const reminders = await sql<(ParkingRow & { minutes: number })[]>`
-		UPDATE parkings SET reminded_at = now()
-		WHERE ended_at IS NULL AND reminded_at IS NULL AND remind_minutes > 0 AND expires_at > now()
-			AND expires_at - make_interval(mins => remind_minutes) <= now()
-		RETURNING id, device_id, user_id, lat, lon, expires_at, CEIL(EXTRACT(EPOCH FROM expires_at - now()) / 60)::int AS minutes`;
-	for (const row of reminders) {
-		await ctx.notifier.notifyParking(row.user_id, row.device_id, "parking_reminder", row.expires_at!, { minutes: row.minutes }, row);
-	}
-	const expired = await sql<(ParkingRow & { late: boolean })[]>`
-		UPDATE parkings SET expired_notified_at = now()
-		WHERE ended_at IS NULL AND expired_notified_at IS NULL AND expires_at <= now()
-		RETURNING id, device_id, user_id, lat, lon, expires_at, expires_at < now() - ${EXPIRED_NOTIFY_WITHIN}::interval AS late`;
-	for (const row of expired.filter(item => !item.late)) {
-		await ctx.notifier.notifyParking(row.user_id, row.device_id, "parking_expired", row.expires_at!, {}, row);
-	}
-	for (const row of expired) ctx.widgets.touch(row.device_id, true);
+	// Each one marked and told together; conditional updates: concurrent jobs don't notify twice
+	const errors: unknown[] = [];
+	const failed = (error: unknown) => errors.push(error);
+	const toRemind = await sql<{ id: number }[]>`
+		SELECT id FROM parkings WHERE ended_at IS NULL AND reminded_at IS NULL AND remind_minutes > 0 AND expires_at > now()
+			AND expires_at - make_interval(mins => remind_minutes) <= now()`;
+	await eachOf(toRemind, ({ id }) => ctx.notifier.together(async (tx, notifier) => {
+		const [row] = await tx<(ParkingRow & { minutes: number })[]>`
+			UPDATE parkings SET reminded_at = now() WHERE id = ${id} AND ended_at IS NULL AND reminded_at IS NULL AND expires_at > now()
+			RETURNING id, device_id, user_id, lat, lon, expires_at, CEIL(EXTRACT(EPOCH FROM expires_at - now()) / 60)::int AS minutes`;
+		if (row) await notifier.notifyParking(row.user_id, row.device_id, "parking_reminder", row.expires_at!, { minutes: row.minutes }, row);
+	})).catch(failed);
+	const over = await sql<{ id: number }[]>`SELECT id FROM parkings WHERE ended_at IS NULL AND expired_notified_at IS NULL AND expires_at <= now()`;
+	await eachOf(over, async ({ id }) => {
+		const ended = await ctx.notifier.together(async (tx, notifier) => {
+			const [row] = await tx<(ParkingRow & { late: boolean })[]>`
+				UPDATE parkings SET expired_notified_at = now() WHERE id = ${id} AND ended_at IS NULL AND expired_notified_at IS NULL AND expires_at <= now()
+				RETURNING id, device_id, user_id, lat, lon, expires_at, expires_at < now() - ${EXPIRED_NOTIFY_WITHIN}::interval AS late`;
+			if (row && !row.late) await notifier.notifyParking(row.user_id, row.device_id, "parking_expired", row.expires_at!, {}, row);
+			return row;
+		});
+		if (ended) ctx.widgets.touch(ended.device_id, true);
+	}).catch(failed);
+	if (errors.length > 0) throw errors[0];
 	await sql`DELETE FROM parkings WHERE ended_at < now() - ${KEEP_ENDED}::interval`;
 }

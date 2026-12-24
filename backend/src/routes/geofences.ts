@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
+import { lockCount } from "../db.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
 import { requireRecentLogin } from "../http/session.ts";
 import { requireDevice } from "../services/access.ts";
@@ -63,18 +64,20 @@ export function registerGeofenceRoutes (app: FastifyInstance, ctx: Context): voi
 		const body = parse(newArea, request.body);
 		const userId = request.auth!.user.id;
 		await requireDevice(sql, request.auth!.user, id);
-		const [count] = await sql<{ count: number }[]>`
-			SELECT count(*)::int AS count FROM geofences WHERE device_id = ${id} AND user_id = ${userId}`;
-		if (count!.count >= MAX_AREAS_PER_DEVICE) throw badRequest(`At most ${MAX_AREAS_PER_DEVICE} areas per device`, "too_many_areas");
-
 		const shape = body.polygon ? { ...shapeOf(body.polygon), polygon: body.polygon } : { lat: body.lat!, lon: body.lon!, radius: body.radius!, polygon: null };
 		const state = await ctx.geofences.initialState(id, shape);
-		const [created] = await sql`
+		const [created] = await sql.begin(async tx => {
+			await lockCount(tx, id);
+			const [count] = await tx<{ count: number }[]>`
+				SELECT count(*)::int AS count FROM geofences WHERE device_id = ${id} AND user_id = ${userId}`;
+			if (count!.count >= MAX_AREAS_PER_DEVICE) throw badRequest(`At most ${MAX_AREAS_PER_DEVICE} areas per device`, "too_many_areas");
+			return tx`
 			INSERT INTO geofences (user_id, device_id, name, lat, lon, radius, polygon, notify_enter, notify_exit, schedule, inside, checked_at)
 			VALUES (${userId}, ${id}, ${body.name}, ${shape.lat}, ${shape.lon}, ${shape.radius}, ${shape.polygon ? sql.json(shape.polygon) : null},
 				${body.notifyEnter}, ${body.notifyExit},
 				${body.schedule ? sql.json(body.schedule) : null}, ${state.inside}, ${state.checkedAt})
 			RETURNING ${sql.unsafe(COLUMNS)}`;
+		});
 		return created;
 	});
 

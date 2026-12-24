@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
+import { lockCount } from "../db.ts";
 import { hashToken, randomToken } from "../auth/secrets.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
 import { requireRecentLogin } from "../http/session.ts";
@@ -46,11 +47,14 @@ export function registerLinkRoutes (app: FastifyInstance, ctx: Context): void {
 		await requireDevice(sql, request.auth!.user, id, "owner");
 		requireRecentLogin(request);
 		const token = randomToken();
-		const [row] = await sql<{ id: number; expiresAt: Date }[]>`
+		const [row] = await sql.begin(async tx => {
+			await lockCount(tx, id);
+			return tx<{ id: number; expiresAt: Date }[]>`
 			INSERT INTO live_links (device_id, user_id, token_hash, label, expires_at)
 			SELECT ${id}, ${request.auth!.user.id}, ${hashToken(token)}, ${body.label}, now() + make_interval(hours => ${body.hours})
 			WHERE (SELECT count(*) FROM live_links WHERE device_id = ${id} AND revoked_at IS NULL AND expires_at > now()) < ${MAX_ACTIVE_LINKS}
 			RETURNING id, expires_at AS "expiresAt"`;
+		});
 		if (!row) throw badRequest(`At most ${MAX_ACTIVE_LINKS} active links`, "too_many_links");
 		return { id: row.id, url: url(token), expiresAt: row.expiresAt, links: await active(id) };
 	});

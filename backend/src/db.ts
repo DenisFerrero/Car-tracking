@@ -58,6 +58,17 @@ export async function withLongStatements<T> (sql: Sql, statementMs: number, work
 	}
 }
 
+/** Class of the advisory lock of lockCount */
+const COUNT_LOCK = 0x636f756e;
+
+/**
+ * In a transaction that counts the rows of a device or a user before adding one: the others that
+ * do the same wait, or requests sent together would all pass the limit
+ */
+export async function lockCount (tx: Tx, id: number): Promise<void> {
+	await tx`SELECT pg_advisory_xact_lock(${COUNT_LOCK}, ${id})`;
+}
+
 /** Connections of the pool */
 export const POOL_SIZE = 10;
 

@@ -38,7 +38,11 @@
   e secondo fattore obbligatorio (passkey o TOTP) gestiti da Authelia e lldap; gruppi letti a
   ogni accesso, nuovo accesso ogni `OIDC_REAUTH_DAYS` giorni, blocco immediato
   dall'amministrazione. L'app riceve solo un codice monouso di 2 minuti legato al suo
-  verificatore (un'altra app che intercetta `cartracking://auth` non lo può usare). Sessioni opache (solo l'hash nel database): cookie `HttpOnly`/`Secure`/`SameSite=Strict`
+  verificatore (un'altra app che intercetta `cartracking://auth` non lo può usare). **Limite noto**:
+  un'app malevola installata sul telefono può registrare lo stesso indirizzo `cartracking://` e
+  far partire lei un accesso, imitando l'app. Per escluderlo servirebbe un dominio fisso,
+  verificato da Android, mentre lo stesso APK funziona con qualunque server: installa solo app di
+  cui ti fidi e, se appare una richiesta di accesso che non hai avviato, chiudila. Sessioni opache (solo l'hash nel database): cookie `HttpOnly`/`Secure`/`SameSite=Strict`
   con controllo dell'Origin nel browser, token bearer nell'app. CSP restrittiva,
   HSTS. Ogni API controlla l'accesso al singolo dispositivo (404 per quelli altrui) e
   il realtime arriva solo agli utenti del dispositivo. Sessione, ruolo di amministratore (ogni
@@ -84,6 +88,8 @@
   (come la sessione); l'app è esclusa dai backup di Android e dal trasferimento a un nuovo
   telefono, coda delle posizioni compresa. Un punto può indicare solo un veicolo del
   proprietario del telefono, gli altri vengono scartati.
+- **Server senza cifratura**: se l'indirizzo scritto nell'app Android comincia per `http://`, l'app
+  avvisa che accesso e posizioni viaggerebbero in chiaro e chiede conferma.
 - **Trasporto**: REST su HTTPS (HTTP/2 tramite Traefik, compressione) per le richieste e
   un solo WebSocket (`/api/live`) per il realtime: posizioni, stato, comandi, notifiche,
   condivisioni concesse o revocate. Meno latenza e meno overhead del polling, e niente
@@ -118,7 +124,7 @@
 - **Privacy verso terzi**: i tasselli della mappa passano dalla cache del server (il fornitore
   non vede indirizzi né zone guardate dagli utenti; quelli mancanti si scaricano solo per una
   sessione o un link pubblico valido, con un tetto al minuto per tutto il server e uno di 5000 al giorno per indirizzo, 429 oltre; i tasselli già in cache si servono sempre) e la posizione dalle celle si cerca in una
-  copia di OpenCelliD sul server; solo le celle che non conosce vanno, se configurata, a un'API
+  copia di OpenCelliD sul server. L'app web non chiede nulla a Google: i caratteri sono nell'app; solo le celle che non conosce vanno, se configurata, a un'API
   esterna ([Mappe](../server/install.md#mappe), [Posizione dalla cella](../server/opencellid.md)).
 - **Database**: il backend con un account dedicato, proprietario del solo database
   dell'applicazione, non superutente e unico a poterlo aprire (anche sul database condiviso di

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
+import { lockCount } from "../db.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
 import { requireVehicle } from "../services/access.ts";
 import type { DeviceKind } from "../services/access.ts";
@@ -47,7 +48,7 @@ export function registerRefuelRoutes (app: FastifyInstance, ctx: Context): void 
 		const [row] = await sql<{ enabled: boolean; fuelUnit: string; fuelType: FuelType | null }[]>`
 			SELECT rates_from_refuels AS enabled, fuel_unit AS "fuelUnit", fuel_type AS "fuelType" FROM devices WHERE id = ${device.id}`;
 		return {
-			refuels: measured.reverse(),
+			refuels: measured.toReversed(),
 			summary: summary(measured),
 			ratesFromRefuels: row!.enabled,
 			fuelUnit: row!.fuelUnit,
@@ -83,11 +84,15 @@ export function registerRefuelRoutes (app: FastifyInstance, ctx: Context): void 
 		const body = parse(newRefuel, request.body);
 		const access = await requireVehicle(sql, request.auth!.user, id);
 		await notFuture(body.day);
-		const [count] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM refuels WHERE device_id = ${id}`;
-		if (count!.count >= MAX_REFUELS) throw badRequest(`At most ${MAX_REFUELS} refuels`, "too_many_refuels");
-		await sql`
-			INSERT INTO refuels (device_id, day, litres, cost, odometer_km, full_tank, place, note)
-			VALUES (${id}, ${body.day ?? await today(sql, tz)}, ${body.litres}, ${body.cost}, ${body.odometerKm}, ${body.full}, ${body.place}, ${body.note})`;
+		const day = body.day ?? await today(sql, tz);
+		await sql.begin(async tx => {
+			await lockCount(tx, id);
+			const [count] = await tx<{ count: number }[]>`SELECT count(*)::int AS count FROM refuels WHERE device_id = ${id}`;
+			if (count!.count >= MAX_REFUELS) throw badRequest(`At most ${MAX_REFUELS} refuels`, "too_many_refuels");
+			await tx`
+				INSERT INTO refuels (device_id, day, litres, cost, odometer_km, full_tank, place, note)
+				VALUES (${id}, ${day}, ${body.litres}, ${body.cost}, ${body.odometerKm}, ${body.full}, ${body.place}, ${body.note})`;
+		});
 		await syncRefuelRates(sql, id);
 		return present({ id, kind: access.kind });
 	});

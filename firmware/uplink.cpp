@@ -6,6 +6,7 @@
 #include "ota.h"
 #include "signature.h"
 #include <Preferences.h>
+#include <esp_random.h>
 
 using namespace proto;
 
@@ -98,7 +99,9 @@ bool uplinkInit(const ModemInfo &info) {
   lastCommandCounter = prefs.getUInt("cmd", 0);
   lastCommandResult = (CommandResult)prefs.getUChar("cmdres", RESULT_OK);
 
-  counter = prefs.getUInt("ctr", 0);
+  // Memory erased (a flash over USB) with the same key: from 0 the counters, and with them the
+  // nonces, could come again. A random start makes it negligible
+  counter = prefs.isKey("ctr") ? prefs.getUInt("ctr", 0) : esp_random() & 0x3FFFFFFF;
   counterReserved = counter + COUNTER_BLOCK;
   prefs.putUInt("ctr", counterReserved);
 

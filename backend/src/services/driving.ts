@@ -1,4 +1,5 @@
 import type { Context } from "../context.ts";
+import type { Sql, Tx } from "../db.ts";
 import { STATUS } from "../protocol/protocol.ts";
 import { inSchedule } from "./schedule.ts";
 import type { Schedule } from "./schedule.ts";
@@ -92,12 +93,18 @@ async function notifyTrips (ctx: Context, deviceId: number, userId: number, colu
 	notification: (point: DrivingPoint) => { kind: "speeding" | "usage_hours"; extra: { speed?: number; limit?: number } }): Promise<void> {
 	if (result.alertedAt === null || result.alertedAt.getTime() === before?.getTime()) return;
 	// Conditional update: concurrent batches of the same device don't notify twice
-	const updated = await ctx.sql`
+	const mark = (db: Sql | Tx) => db`
 		UPDATE device_users SET ${ctx.sql(column)} = ${result.alertedAt}
 		WHERE device_id = ${deviceId} AND user_id = ${userId} AND ${ctx.sql(column)} IS NOT DISTINCT FROM ${before}`;
-	if (updated.count !== 1) return;
-	for (const point of result.notify) {
-		const { kind, extra } = notification(point);
-		await ctx.notifier.notifyUser(userId, deviceId, kind, point.time, extra, { lat: point.lat, lon: point.lon });
+	if (result.notify.length === 0) {
+		await mark(ctx.sql);
+		return;
 	}
+	await ctx.notifier.together(async (tx, notifier) => {
+		if ((await mark(tx)).count !== 1) return;
+		for (const point of result.notify) {
+			const { kind, extra } = notification(point);
+			await notifier.notifyUser(userId, deviceId, kind, point.time, extra, { lat: point.lat, lon: point.lon });
+		}
+	});
 }

@@ -128,7 +128,7 @@ bool samplePoint(Point &point, Status status) {
   GnssReading fix;
   if (!gnssRead(fix)) return false;
 
-  utcFromGnss(fix.timestamp);
+  if (!utcFromGnss(fix.timestamp)) return false;
 
   memset(&point, 0, sizeof(point));
   point.timestamp = fix.timestamp;

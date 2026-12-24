@@ -21,6 +21,7 @@ static uint32_t received = 0;
 static uint32_t windowEnd = 0;
 static unsigned long lastChunk = 0;
 static bool failed = false;
+static bool cancelled = false;
 static FirmwareStatus failure = FW_WRITE_FAILED;
 static mbedtls_sha256_context sha;
 
@@ -39,6 +40,7 @@ static void reset() {
   received = 0;
   windowEnd = 0;
   failed = false;
+  cancelled = false;
 }
 
 static void sendResult(FirmwareStatus status) {
@@ -82,6 +84,11 @@ void otaOnChunk(const uint8_t *data, size_t length) {
   size_t size = length - 5;
   // A window requested again may repeat bytes already written: only the next ones count
   if (offset != received) return;
+  if (size == 0) {
+    // The update was cancelled, or its image deleted: nothing more will come
+    cancelled = true;
+    return;
+  }
   if (received + size > current.size || Update.write((uint8_t *)payload, size) != size) {
     failed = true;
     failure = FW_WRITE_FAILED;
@@ -111,7 +118,7 @@ bool otaRun(unsigned long budgetMs, ConnectFunction connect, bool (*interrupted)
 
   unsigned long start = millis();
   windowEnd = received;
-  while (!failed && received < current.size && millis() - start < budgetMs) {
+  while (!failed && !cancelled && received < current.size && millis() - start < budgetMs) {
     if (interrupted()) {
       Serial.println("[OTA] Interrupted, again after it");
       reset();
@@ -127,6 +134,11 @@ bool otaRun(unsigned long budgetMs, ConnectFunction connect, bool (*interrupted)
     delay(2);
   }
 
+  if (cancelled) {
+    Serial.println("[OTA] Cancelled by the server");
+    reset();
+    return false;
+  }
   if (failed || received < current.size) {
     sendResult(failed ? failure : FW_TIMEOUT);
     reset();

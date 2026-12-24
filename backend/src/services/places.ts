@@ -17,7 +17,8 @@ const CONCURRENCY = 4;
 const RETRY_EMPTY_MS = 86400e3;
 /** After an answer that came too late, the alarms take only the known addresses for this long */
 const SLOW_MS = 60e3;
-const KEEP_DAYS = 180;
+/** Requests waiting at most: beyond, the points stay without an address for now */
+const MAX_WAITING = 1000;
 
 /** Properties of a feature of Photon (GeoJSON) */
 interface PhotonPlace {
@@ -75,13 +76,16 @@ export class Places {
 	async quickAddress (lat: number, lon: number, locale: Locale, budgetMs: number): Promise<string | null> {
 		if (Date.now() < this.#slowUntil) return this.address(lat, lon, locale, 0);
 		const start = Date.now();
-		const label = await this.address(lat, lon, locale, budgetMs);
+		const label = (await this.addresses([{ lat, lon }], locale, budgetMs, true))[0] ?? null;
 		if (label === null && Date.now() - start >= budgetMs) this.#slowUntil = Date.now() + SLOW_MS;
 		return label;
 	}
 
-	/** Addresses of several points, in order; the ones not ready within budgetMs are null */
-	async addresses (points: { lat: number; lon: number }[], locale: Locale, budgetMs = TIMEOUT_MS): Promise<(string | null)[]> {
+	/**
+	 * Addresses of several points, in order; the ones not ready within budgetMs are null. urgent (an
+	 * alarm): ahead of the requests waiting, a month of trips opened by someone must not take its place
+	 */
+	async addresses (points: { lat: number; lon: number }[], locale: Locale, budgetMs = TIMEOUT_MS, urgent = false): Promise<(string | null)[]> {
 		if (!this.enabled || points.length === 0) return points.map(() => null);
 		const keys = points.map(point => key(point.lat, point.lon));
 		const cached = await this.#sql<{ lat_e4: number; lon_e4: number; label: string | null; resolved_at: Date }[]>`
@@ -96,7 +100,7 @@ export class Places {
 		for (const item of keys) {
 			const id = `${item.lat}/${item.lon}`;
 			if (known.has(id) || results.has(id)) continue;
-			results.set(id, this.#resolve(item.lat, item.lon, locale));
+			results.set(id, this.#resolve(item.lat, item.lon, locale, urgent));
 		}
 		const late = Symbol("late");
 		let timer: NodeJS.Timeout | undefined;
@@ -116,14 +120,16 @@ export class Places {
 	}
 
 	/** One point asked to Photon and stored, a few requests at a time; failures give null (not stored) */
-	#resolve (latE4: number, lonE4: number, locale: Locale): Promise<string | null> {
+	#resolve (latE4: number, lonE4: number, locale: Locale, urgent: boolean): Promise<string | null> {
 		const id = `${latE4}/${lonE4}/${locale}`;
 		const pending = this.#pending.get(id);
-		if (pending) return pending;
-		const promise = this.#slot(async () => {
+		// Maybe still waiting in the queue: an urgent one asks by itself
+		if (pending && !urgent) return pending;
+		if (!urgent && this.#queue.length >= MAX_WAITING) return Promise.resolve(null);
+		const promise = this.#slot(urgent, async () => {
 			try {
 				const ask = (lang: boolean) => fetch(`${this.#url}/reverse?lat=${latE4 / 1e4}&lon=${lonE4 / 1e4}${lang ? `&lang=${locale}` : ""}&limit=1`,
-					{ signal: AbortSignal.timeout(TIMEOUT_MS) });
+					{ redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
 				// A Photon imported without this language refuses it (400): the local names
 				let response = await ask(!this.#withoutLanguage.has(locale));
 				if (response.status === 400 && !this.#withoutLanguage.has(locale)) {
@@ -141,24 +147,27 @@ export class Places {
 				this.#log.warn({ reason: error instanceof Error ? error.message : String(error) }, "Address not found");
 				return null;
 			}
-		}).finally(() => this.#pending.delete(id));
+		}).finally(() => {
+			if (this.#pending.get(id) === promise) this.#pending.delete(id);
+		});
 		this.#pending.set(id, promise);
 		return promise;
 	}
 
-	async #slot<T> (work: () => Promise<T>): Promise<T> {
-		if (this.#running >= CONCURRENCY) await new Promise<void>(resolve => this.#queue.push(resolve));
+	async #slot<T> (urgent: boolean, work: () => Promise<T>): Promise<T> {
+		if (!urgent && this.#running >= CONCURRENCY) await new Promise<void>(resolve => this.#queue.push(resolve));
 		this.#running++;
 		try {
 			return await work();
 		} finally {
 			this.#running--;
-			this.#queue.shift()?.();
+			// Urgent ones go beyond CONCURRENCY: the queue waits until there is room again
+			if (this.#running < CONCURRENCY) this.#queue.shift()?.();
 		}
 	}
 
-	/** Addresses not asked again for a long time */
-	async purge (): Promise<void> {
-		await this.#sql`DELETE FROM places WHERE resolved_at < now() - ${`${KEEP_DAYS} days`}::interval`;
+	/** Addresses are places visited: kept as long as the positions of the phones, then asked again */
+	async purge (keepDays: number): Promise<void> {
+		await this.#sql`DELETE FROM places WHERE resolved_at < now() - ${`${keepDays} days`}::interval`;
 	}
 }

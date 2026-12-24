@@ -171,8 +171,8 @@ class _NumberDialogState extends State<_NumberDialog> {
   }
 
   void _submit() {
-    final value = int.tryParse(_controller.text.trim());
-    if (value == null || value < 0) return setState(() => _error = context.l10n.invalidNumber);
+    final value = parseWhole(_controller.text);
+    if (value == null) return setState(() => _error = context.l10n.invalidNumber);
     Navigator.pop(context, value);
   }
 
@@ -224,6 +224,9 @@ class _DeadlineEditorState extends State<DeadlineEditor> {
   late final _note = _text('note');
   String? _error;
 
+  /// The numbers written wrong: told on their field, never saved as if they were empty
+  Set<TextEditingController> _invalid = const {};
+
   @override
   void dispose() {
     for (final controller in [_title, _dueKm, _everyMonths, _everyKm, _remindDays, _remindKm, _note]) {
@@ -236,12 +239,17 @@ class _DeadlineEditorState extends State<DeadlineEditor> {
         key: Key(key),
         controller: controller,
         keyboardType: number ? TextInputType.number : TextInputType.text,
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: label, errorText: _invalid.contains(controller) ? context.l10n.invalidNumber : null),
       );
 
   void _submit() {
     final l = context.l10n;
-    int? number(TextEditingController controller) => int.tryParse(controller.text.trim());
+    int? number(TextEditingController controller) => parseWhole(controller.text);
+    _invalid = {
+      for (final controller in [_dueKm, _everyMonths, _everyKm, _remindDays, _remindKm])
+        if (controller.text.trim().isNotEmpty && number(controller) == null) controller,
+    };
+    if (_invalid.isNotEmpty) return setState(() => _error = l.invalidNumber);
     final dueKm = number(_dueKm);
     if (_kind == 'other' && _title.text.trim().isEmpty) return setState(() => _error = l.deadlineNeedsTitle);
     if (_date == null && dueKm == null) return setState(() => _error = l.deadlineNeedsDue);

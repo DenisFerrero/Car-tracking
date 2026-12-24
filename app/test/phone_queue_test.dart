@@ -391,6 +391,111 @@ void main() {
     expect(refused, 1);
   });
 
+  test('refusals: only the backend ends the sharing, a wrong state goes without the fixes, a proxy keeps the queue', () async {
+    final answers = <http.Response>[];
+    final bodies = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return answers.isEmpty ? http.Response('{"accepted":1}', 200) : answers.removeAt(0);
+    });
+    final fixes = StreamController<Fix>();
+    final uploader = PhoneUploader(config, fixes.stream, client: client, uploadEvery: Duration.zero, keepAlive: null, battery: () async => 80)..start();
+    Future<void> send() async {
+      fixes.add(fix());
+      await pumpEventQueue();
+    }
+
+    // The page of a proxy, or its own refusal: the fixes wait
+    for (final response in [http.Response('<html>', 401), http.Response('[]', 401), http.Response('Bad Request', 400)]) {
+      answers.add(response);
+      await send();
+    }
+    expect([uploader.gone, uploader.queue.length], [false, 3]);
+
+    // Refused as invalid: the positions again without battery nor pause, and they go
+    bodies.clear();
+    answers.add(http.Response('{"error":"validation"}', 400));
+    await send();
+    expect(bodies.map((body) => (body['positions'] as List).length), [4, 4]);
+    expect([bodies.first.containsKey('battery'), bodies.last.containsKey('battery')], [true, false]);
+    expect(uploader.queue, isEmpty);
+
+    // Invalid also alone: dropped, the next ones go
+    answers.addAll([http.Response('{"error":"validation"}', 400), http.Response('{"error":"validation"}', 400)]);
+    await send();
+    expect(uploader.queue, isEmpty);
+
+    answers.add(http.Response('{"error":"invalid_token"}', 401));
+    await send();
+    expect(uploader.gone, isTrue);
+  });
+
+  test('stopped: nothing sent nor written when turned off, the queue kept otherwise; late answers ignored', () async {
+    var answer = Completer<http.Response>();
+    var calls = 0;
+    final client = MockClient((_) {
+      calls++;
+      return answer.future;
+    });
+    for (final discard in [true, false]) {
+      answer = Completer();
+      final store = MemoryQueueStore();
+      final fixes = StreamController<Fix>();
+      final statuses = <PhoneStatus>[];
+      final uploader = PhoneUploader(config, fixes.stream, client: client, uploadEvery: Duration.zero, keepAlive: null, store: store, onStatus: statuses.add)
+        ..start();
+      fixes.add(fix());
+      await pumpEventQueue();
+      await uploader.saved();
+      final writes = store.writes;
+      uploader.stop(discard: discard);
+      if (discard) {
+        final before = calls;
+        await uploader.flush();
+        expect(calls, before);
+      }
+      // The token was replaced or forgotten: nothing to do with this phone any more
+      answer.complete(http.Response('{"error":"invalid_token"}', 401));
+      await pumpEventQueue();
+      expect([uploader.gone, statuses.any((status) => status.gone), store.writes], [false, false, writes]);
+      expect((jsonDecode(store.data!) as Map)['fixes'], hasLength(1));
+    }
+  });
+
+  test('still here: only a fix of now, of the same vehicle, with the location on', () async {
+    final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+    final store = MemoryQueueStore()
+      ..data = jsonEncode({'server': config.server, 'userId': 1, 'deviceId': 3, 'fixes': [[1000, 45.0, 7.0, 5.0, null, null, null]]});
+    final fixes = StreamController<Fix>();
+    var on = true;
+    final uploader = PhoneUploader(config, fixes.stream,
+        client: backend.client, uploadEvery: Duration.zero, keepAlive: const Duration(milliseconds: 10), store: store, located: () async => on)
+      ..start();
+    int sent() => backend.calls('/api/phones/positions').length;
+    Future<int> meanwhile() async {
+      await pumpEventQueue();
+      final before = sent();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      return sent() - before;
+    }
+
+    // The one read from the file is of before the restart
+    expect(await meanwhile(), 0);
+    fixes.add(fix());
+    expect(await meanwhile(), greaterThan(0));
+    // In the car: not where the phone was before
+    uploader.drive(4);
+    expect(await meanwhile(), 0);
+    fixes.add(fix());
+    expect(await meanwhile(), greaterThan(0));
+    // Location off, then on again: nothing until a new fix
+    on = false;
+    await meanwhile();
+    on = true;
+    expect(await meanwhile(), 0);
+    uploader.stop();
+  });
+
   test('a full queue drops the oldest fixes, the sent ones leave by identity', () async {
     final answer = Completer<void>();
     final requests = <http.Request>[];

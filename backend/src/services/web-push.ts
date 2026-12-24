@@ -102,6 +102,8 @@ export class WebPush {
 				ttl: "86400",
 				urgency: urgent ? "high" : "normal"
 			},
+			// Only the push services allowed at the subscription, never where they would send
+			redirect: "error",
 			body: encrypt(payload, subscription),
 			signal: AbortSignal.timeout(10e3)
 		});

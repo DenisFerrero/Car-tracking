@@ -48,6 +48,9 @@ the latest release and shows a banner with *Download* (once per version, *Later*
 never for a [version to try](#versions-to-try).
 The web app is served by the backend and is always in step with the server.
 
+The web app includes its fonts (Latin, Greek and Cyrillic) and doesn't ask Google for them: emoji and
+other alphabets, for instance in a name or a note, show as boxes there; not on Android.
+
 ## Alternative stores
 
 Obtainium, Komi Store and similar read the releases of a **public** repository and offer the

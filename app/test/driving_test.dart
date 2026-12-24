@@ -220,7 +220,7 @@ void main() {
       await settle(tester);
       await reveal(tester, find.text(it.tripsList(1)));
       await tapAndSettle(tester, find.text(it.tripsList(1)));
-      expect(find.textContaining('Via Roma 12, Torino → …'), findsOneWidget);
+      expect(find.textContaining('Via Roma 12, Torino – …'), findsOneWidget);
 
       app.go(tester, '/notifications');
       await settle(tester);
@@ -473,6 +473,32 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
       await settle(tester);
       expect(widget.states.last, isNull);
+    });
+
+    testWidgets('session over: the widget shows nothing more, also with the app closed', (tester) async {
+      final widget = FakeCarWidget();
+      final backend = fullBackend()
+        ..on('GET', '/api/devices/1/parking', (_) => {'parking': null})
+        ..on('PUT', '/api/account/push/widget', (_) => {'ok': true})
+        ..on('POST', '/api/auth/logout', (_) => {'ok': true});
+      final app = TestApp(backend, web: false, carWidget: widget);
+      await app.start(tester, prefs: {'carWidget.device': 1});
+      await settle(tester);
+      expect(widget.states.last!.name, 'Panda');
+      await app.session.logout();
+      await settle(tester);
+      expect(widget.states.last, isNull);
+      expect((await SharedPreferences.getInstance()).getInt('carWidget.device'), isNull);
+
+      // Closed from another device: known at a silent push
+      SharedPreferences.setMockInitialValues({'carWidget.device': 1});
+      backend.on('GET', '/api/devices/1', (_) => Reply.error(401, 'unauthorized'));
+      final drawn = <CarWidgetState?>[];
+      await refreshCarWidget(app.api, it, 1, (state) async => drawn.add(state));
+      expect(drawn, [null]);
+      backend.on('GET', '/api/devices/1', (_) => Reply.error(503, 'unavailable'));
+      await expectLater(refreshCarWidget(app.api, it, 1, (state) async => drawn.add(state)), throwsA(isA<ApiException>()));
+      expect(drawn, [null]);
     });
 
     testWidgets('no car chosen: the widget asks to open the app', (tester) async {

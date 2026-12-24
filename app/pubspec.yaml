@@ -110,7 +110,13 @@ flutter:
   # Barlow (SIL Open Font License, assets/fonts/OFL.txt), google/fonts commit 6cdf0186
   assets:
     - assets/fonts/OFL.txt
+    - assets/fonts/Roboto-LICENSE.txt
   fonts:
+    # Characters that Barlow doesn't have. With this family in the app Flutter web doesn't download
+    # it from Google, which would see who opens the page (public links included)
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
     - family: Barlow
       fonts:
         - asset: assets/fonts/Barlow-Regular.ttf

@@ -9,7 +9,7 @@ import { tagsOf } from "./trips.ts";
 // previous one continues it. A trip gets the user who was in the car for most of it; the owner
 // can choose another one on the trip (trip_tags.driver_id), which wins.
 
-const MERGE_GAP_MS = 10 * 60e3;
+export const MERGE_GAP_MS = 10 * 60e3;
 // Stays kept: as long as the positions of the cars
 const KEEP_DAYS_DEFAULT = 365;
 
@@ -38,6 +38,17 @@ export async function recordPresence (sql: Sql, deviceId: number, userId: number
 			await tx`INSERT INTO driver_presence (device_id, user_id, start, "end") VALUES (${deviceId}, ${userId}, ${start}, ${end})`;
 		}
 	});
+}
+
+/** The stays in the times of some fixes: a new one after each pause longer than MERGE_GAP_MS */
+export function staysOf (times: number[]): { start: Date; end: Date }[] {
+	const stays: { start: Date; end: Date }[] = [];
+	for (const time of [...times].sort((a, b) => a - b)) {
+		const last = stays.at(-1);
+		if (last && time - last.end.getTime() <= MERGE_GAP_MS) last.end = new Date(time);
+		else stays.push({ start: new Date(time), end: new Date(time) });
+	}
+	return stays;
 }
 
 /** Overlap in ms of two intervals */

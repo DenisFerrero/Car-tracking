@@ -38,7 +38,10 @@
   mandatory second factor (passkey or TOTP) managed by Authelia and lldap; groups read at
   every login, a new login every `OIDC_REAUTH_DAYS` days, immediate block from the
   administration. The app only gets a 2-minute one-time code bound to its verifier (another
-  app intercepting `cartracking://auth` can't use it). Opaque sessions
+  app intercepting `cartracking://auth` can't use it). **Known limit**: a malicious app installed on
+  the phone can register the same `cartracking://` address and start a login itself, posing as the
+  app. Ruling it out needs a fixed domain verified by Android, while the same APK works with any
+  server: install only apps you trust and close a login request you didn't start. Opaque sessions
   (only the hash in the database): `HttpOnly`/`Secure`/`SameSite=Strict` cookies with an Origin
   check in the browser, bearer token in the app. Strict CSP, HSTS. Every API checks access to
   the single device (404 for other people's) and realtime reaches only the users of the
@@ -82,6 +85,8 @@
   session); the app is excluded from the Android backups and from the transfer to a new phone,
   queue of the positions included. A fix can name only a vehicle owned by the owner of the
   phone, others are skipped.
+- **Server without encryption**: when the address typed in the Android app starts with `http://`, the
+  app warns that login and positions would travel in clear and asks for a confirmation.
 - **Transport**: REST over HTTPS (HTTP/2 via Traefik, compression) for requests and a single
   WebSocket (`/api/live`) for realtime: positions, state, commands, notifications, shares
   granted or revoked. Less latency and overhead than polling, and no extra protocols to
@@ -116,7 +121,8 @@
   provider doesn't see the addresses of the users nor the areas they look at; the missing ones
   are downloaded only for a session or a valid public link, with a cap a minute for the whole
   server and one of 5000 a day per address, 429 above it; cached tiles always served) and the position
-  from the cells is looked up in a copy of OpenCelliD on the server; only the cells it doesn't
+  from the cells is looked up in a copy of OpenCelliD on the server. The web app asks Google for
+  nothing: its fonts are in the app; only the cells it doesn't
   know go, if configured, to an external API ([Maps](../server/install.md#maps),
   [Position from the cell](../server/opencellid.md)).
 - **Database**: the backend with a dedicated account, owner of the database of the application

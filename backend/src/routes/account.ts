@@ -141,8 +141,12 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		const userId = request.auth!.user.id;
 		const [profile] = await sql`
 			SELECT id, email, name, locale, is_admin AS "isAdmin", monthly_summary AS "monthlySummary", created_at AS "createdAt" FROM users WHERE id = ${userId}`;
+		const ownOnly = (column: string) => sql`CASE WHEN du.role = 'owner' THEN d.${sql(column)} END AS ${sql(column)}`;
 		const devices = await sql<{ id: number }[]>`
-			SELECT d.id, d.kind, d.imei, d.name, d.color, d.manufacturer, d.model, d.firmware, d.registered_at AS "registeredAt",
+			SELECT d.id, d.kind, d.name, d.color,
+				-- The hardware only of the own devices: whoever shares one doesn't show it
+				${ownOnly("imei")}, ${ownOnly("manufacturer")}, ${ownOnly("model")}, ${ownOnly("firmware")},
+				CASE WHEN du.role = 'owner' THEN d.registered_at END AS "registeredAt",
 				d.last_seen_at AS "lastSeenAt", du.role, du.expires_at AS "shareExpiresAt"
 			FROM device_users du JOIN devices d ON d.id = du.device_id WHERE du.user_id = ${userId} ORDER BY d.id`;
 		const owned = (devices as unknown as { id: number; role: string }[]).filter(device => device.role === "owner").map(device => device.id);

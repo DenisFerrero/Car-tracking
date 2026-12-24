@@ -54,20 +54,38 @@ int main() {
     Point p = point(t);
     spoolAppend(&p, 1);
   }
+  // Room taken by points already confirmed: it's given back, none of the others goes
+  const auto unread = LittleFS.files;
   spoolConsume(4);
   check(spoolCount() == 16, "spool: 16 points waiting");
-  const auto full = LittleFS.files;
-
-  // No power loss: the 8 oldest of the 16 go, the new point is added
   Point next = point(21);
-  spoolInit();
-  check(spoolAppend(&next, 1), "spool: point added to the full queue");
   uint32_t first = 0, last = 0;
   size_t count = 0;
-  check(readQueue(&first, &last, &count) && count == 9 && first == 13 && last == 21, "spool: newest half kept");
+  check(spoolAppend(&next, 1), "spool: point added after confirmed ones");
+  check(readQueue(&first, &last, &count) && count == 17 && first == 5 && last == 21, "spool: confirmed points give their room back");
+
+  // A write cut halfway: the pieces go, the points of before stay
+  LittleFS.files.clear();
+  spoolInit();
+  check(spoolAppend(&next, 1), "spool: first point");
+  LittleFS.limited = "/spool.bin";
+  LittleFS.room = (long)(sizeof(Point) * 3 / 2);
+  Point three[3] = {point(22), point(23), point(24)};
+  check(!spoolAppend(three, 3), "spool: a write cut halfway is told");
+  LittleFS.limited.clear();
+  LittleFS.room = -1;
+  check(readQueue(&first, &last, &count) && count == 1 && first == 21, "spool: no piece of a point left");
+
+  LittleFS.files = unread;
+  spoolInit();
+  const auto full = LittleFS.files;
+
+  // No power loss: the 10 oldest of the 20 go, the new point is added
+  check(spoolAppend(&next, 1), "spool: point added to the full queue");
+  check(readQueue(&first, &last, &count) && count == 11 && first == 11 && last == 21, "spool: newest half kept");
   check(LittleFS.files.count("/spool.tmp") == 0, "spool: no copy left");
 
-  // A power loss after each operation of the append: after the reboot the newest half (13..20)
+  // A power loss after each operation of the append: after the reboot the newest half (11..20)
   // is always there, the confirmed points may come back (duplicates for the server)
   int losses = 0;
   bool whole = true;
@@ -86,7 +104,7 @@ int main() {
     if (!lost) break;
     losses++;
     bool ordered = readQueue(&first, &last, &count);
-    if (!ordered || count == 0 || first > 13 || last < 20 || LittleFS.files.count("/spool.tmp") != 0) {
+    if (!ordered || count == 0 || first > 11 || last < 20 || LittleFS.files.count("/spool.tmp") != 0) {
       printf("  power loss after %ld operations: %u points, %u..%u\n", budget, (unsigned)count, (unsigned)first, (unsigned)last);
       whole = false;
     }

@@ -136,9 +136,34 @@ class PhoneTracker extends ChangeNotifier {
 
   Map<String, int> get _bluetoothVehicles => {for (final link in bluetoothLinks) link.address: link.vehicleId};
 
-  Future<void> _onSession() async {
+  static const _serverKey = 'phone.server';
+
+  /// Changes of the session one at a time: a logout during a start stops what it started
+  Future<void> _following = Future.value();
+
+  void _onSession() => _following = _following.then((_) => _follow());
+
+  int? get _sessionUser => _session.loggedIn ? _session.user?.id : null;
+
+  /// The session is still the one being followed (it can change at each await)
+  bool get _same => _sessionUser == _userId && _api.baseUrl == _server;
+
+  /// The choices are of the users of one server: another one has other users and devices with
+  /// the same numbers
+  Future<void> _forgetOtherServer(SharedPreferences prefs, String server) async {
+    final before = prefs.getString(_serverKey);
+    if (before == server) return;
+    if (before != null) {
+      for (final key in prefs.getKeys().where(RegExp(r'^phone\.\d+\.').hasMatch).toList()) {
+        await prefs.remove(key);
+      }
+    }
+    await prefs.setString(_serverKey, server);
+  }
+
+  Future<void> _follow() async {
     if (!supported || !_session.ready || _session.unreachable) return;
-    final user = _session.loggedIn ? _session.user?.id : null;
+    final user = _sessionUser;
     final server = _api.baseUrl;
     if (user == _userId && server == _server) return;
     _userId = user;
@@ -155,6 +180,7 @@ class PhoneTracker extends ChangeNotifier {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
+    await _forgetOtherServer(prefs, server);
     deviceId = prefs.getInt(_deviceKey);
     final same = config != null && config.server == server && config.userId == user && config.deviceId == deviceId;
     vehicleId = prefs.getInt(_vehicleKey);
@@ -170,11 +196,12 @@ class PhoneTracker extends ChangeNotifier {
         await _service.stop();
       }
     }
-    if (!sharing && deviceId != null && prefs.getBool(_sharingKey) == true && await _service.requestPermissions() == null) {
+    if (!sharing && deviceId != null && prefs.getBool(_sharingKey) == true && await _service.requestPermissions() == null && _same) {
       try {
         await _start(same ? config.token : null);
       } on ApiException catch (error) {
-        if (error.status == 404) await _gone();
+        // Of another session meanwhile: it says nothing about this phone
+        if (error.status == 404 && _same) await _gone();
       }
     }
     background = await _service.backgroundAllowed();
@@ -199,6 +226,8 @@ class PhoneTracker extends ChangeNotifier {
   Future<void> _start(String? token) async {
     final id = deviceId!;
     token ??= (await _api.post('/api/phones/$id/token', {}) as Map<String, dynamic>)['uploadToken'] as String;
+    // Logged out while asking: nothing to start
+    if (!_same) return;
     final l = lookupAppLocalizations(Locale(_session.language));
     final config = PhoneConfig(
         server: _api.baseUrl,
@@ -340,12 +369,13 @@ class PhoneTracker extends ChangeNotifier {
       await _start(token);
     } on ApiException catch (error) {
       // Deleted meanwhile from another device: a new phone at the next start
-      if (error.status == 404) {
+      if (error.status == 404 && _same) {
         await _gone();
         return null;
       }
       rethrow;
     }
+    if (!_same) return null;
     await prefs.setBool(_sharingKey, true);
     background = await _service.backgroundAllowed();
     notifyListeners();

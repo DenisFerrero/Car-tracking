@@ -12,6 +12,9 @@ namespace {
 // Meters of one unit (1e-5 degrees) of latitude
 const double METERS_PER_UNIT = 1.1132;
 
+// Anchor this much after a new point: not a late sample, the clock was corrected
+const uint32_t CLOCK_BACK_SEC = 10;
+
 struct Vector {
   double x, y;
 };
@@ -68,6 +71,13 @@ bool TrackFilter::deviates(const Point &end) const {
 
 bool TrackFilter::push(const Point &point, Point &out) {
   if (!hasAnchor) {
+    setAnchor(point);
+    out = point;
+    return true;
+  }
+  // The clock went back (it ran ahead): with the anchor in the future nothing would be recorded
+  // until then. The route restarts from here
+  if (anchor.timestamp > point.timestamp + CLOCK_BACK_SEC) {
     setAnchor(point);
     out = point;
     return true;

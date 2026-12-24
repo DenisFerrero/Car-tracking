@@ -276,6 +276,27 @@ describe("automatic updates, releases, fuel prices", { skip: SKIP }, () => {
 		await h.sql`DELETE FROM firmware_updates WHERE device_id = ${deviceId}`;
 	});
 
+	test("an automatic update without enough network is tried again, at most 5 times", async () => {
+		const firmware = h.server.ctx.firmware;
+		await h.sql`UPDATE devices SET firmware = '1.0.0+slow' WHERE id = ${deviceId}`;
+		await h.sql`DELETE FROM firmware_updates WHERE device_id = ${deviceId}`;
+		const id = (await firmware.upload(image(2000), "1.1.0", "slow")).id;
+		const row = async () => (await h.sql<{ status: string | null; timeouts: number }[]>`
+			SELECT status, timeouts FROM firmware_updates WHERE device_id = ${deviceId}`)[0]!;
+		for (let attempt = 1; attempt <= 5; attempt++) {
+			await firmware.autoUpdate(deviceId);
+			assert.equal((await row()).status, null, `attempt ${attempt}`);
+			await firmware.result(deviceId, FW_STATUS.TIMEOUT);
+			assert.deepEqual(await row(), { status: "timeout", timeouts: attempt });
+		}
+		await firmware.autoUpdate(deviceId);
+		assert.equal((await row()).status, "timeout");
+		// The owner can always ask for it: counted again from the start
+		await firmware.request(deviceId, "1.0.0+slow", id, owner.id);
+		assert.deepEqual(await row(), { status: null, timeouts: 0 });
+		await h.sql`DELETE FROM firmware_updates WHERE device_id = ${deviceId}`;
+	});
+
 	test("national fuel prices: downloaded when old, followed by the vehicles", async () => {
 		routes.set("/fuel.csv", {
 			type: "text/csv; charset=ISO-8859-1",

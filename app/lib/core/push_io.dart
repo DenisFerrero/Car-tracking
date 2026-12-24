@@ -40,7 +40,18 @@ PushDevice platformPushDevice() =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? AndroidPushDevice() : NoPushDevice();
 
 Future<void> _startFirebase(Map<String, dynamic> options) async {
-  if (Firebase.apps.isNotEmpty) return;
+  if (Firebase.apps.isNotEmpty) {
+    final current = Firebase.app().options;
+    if (current.appId == options['appId'] && current.projectId == options['projectId'] && current.apiKey == options['apiKey']) return;
+    // Another server, or another project of this one: the token of before is of the old project,
+    // the new server couldn't send to it
+    try {
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (_) {
+      // Offline: the old project can still send, but nothing it sends can be read (other key)
+    }
+    await Firebase.app().delete();
+  }
   await Firebase.initializeApp(
     options: FirebaseOptions(
       apiKey: options['apiKey'] as String,

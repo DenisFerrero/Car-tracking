@@ -80,6 +80,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     try {
       // The car gone (removed, share ended): null, the widget asks to choose another one
       final state = await readCarWidget(api, context.l10n, id);
+      // Logged out meanwhile: the widget was cleared
+      if (!mounted) return;
       await host.update(state);
     } on ApiException {
       // Offline: the widget keeps what it shows, with the time of its last update

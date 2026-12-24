@@ -50,6 +50,22 @@ void main() {
     expect(find.byType(ServerSetupScreen), findsOneWidget);
   });
 
+  testWidgets('mobile: an address without encryption is asked first', (tester) async {
+    final app = TestApp(AuthBackend().backend, web: false, server: '');
+    await app.start(tester);
+    await tester.enterText(find.byKey(const Key('server')), ' HTTP://tracking.test');
+    await tapAndSettle(tester, find.text(it.continueLabel));
+    expect(find.text(it.serverUnencryptedTitle), findsOneWidget);
+    await tapAndSettle(tester, find.text(it.cancel));
+    expect(app.backend.requests, isEmpty);
+    expect(find.byType(ServerSetupScreen), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('server')), 'http://tracking.test');
+    await tapAndSettle(tester, find.text(it.continueLabel));
+    await tapAndSettle(tester, find.byKey(const Key('unencrypted')));
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(app.api.baseUrl, 'http://tracking.test');
+  });
+
   testWidgets('start without network: no login asked, back in by itself or with the button', (tester) async {
     final auth = AuthBackend('full');
     auth.backend.offline = true;

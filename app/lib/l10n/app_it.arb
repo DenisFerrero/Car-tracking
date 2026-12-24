@@ -204,6 +204,8 @@
   "loginErrUnavailable": "Pagina di accesso non raggiungibile: riprova tra poco.",
   "loginErrFailed": "Accesso non riuscito: riprova.",
   "loginCancelled": "Accesso annullato.",
+  "serverUnencryptedTitle": "Connessione non cifrata",
+  "serverUnencryptedBody": "Con http:// chi è sulla stessa rete può leggere le posizioni e la tua sessione. Usalo solo per una prova sulla rete di casa.",
   "serverUnreachableTitle": "Server non raggiungibile",
   "serverUnreachableHint": "Controlla la connessione a Internet. L'app riprova da sola e rientra senza un nuovo accesso.",
   "serverChange": "Server: {host} · cambia",

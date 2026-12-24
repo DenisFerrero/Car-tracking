@@ -127,13 +127,21 @@ String formatInt(int value) => NumberFormat.decimalPattern(Intl.getCurrentLocale
 String formatEuro(num value, {int digits = 2}) =>
     NumberFormat.currency(locale: Intl.getCurrentLocale(), name: 'EUR', symbol: '€', decimalDigits: digits).format(value);
 
-/// Cost of a trip: total, fuel (or litres without the price) and wear
-String costText(AppLocalizations l, Map<String, dynamic> cost) {
+/// A whole number written by a person: with the thousands separators of its language (15.000,
+/// 15,000, 15 000). null: not a whole number, zero or more
+int? parseWhole(String text) {
+  final value = text.trim();
+  if (!RegExp(r"^\d+$|^\d{1,3}(?:([., '’\u00a0\u202f])\d{3})(?:\1\d{3})*$").hasMatch(value)) return null;
+  return int.tryParse(value.replaceAll(RegExp(r'\D'), ''));
+}
+
+/// Cost of a trip: total, fuel (or the quantity without the price, in [energy]: l or kWh) and wear
+String costText(AppLocalizations l, Map<String, dynamic> cost, {String energy = 'l'}) {
   final parts = [
     if (cost['fuelCost'] != null)
       l.costFuel(formatEuro(cost['fuelCost'] as num))
     else if (cost['fuelL'] != null)
-      '${formatDecimal((cost['fuelL'] as num).toDouble(), 2)} l',
+      '${formatDecimal((cost['fuelL'] as num).toDouble(), 2)} $energy',
     if (cost['wearCost'] != null) l.costWear(formatEuro(cost['wearCost'] as num)),
   ];
   final total = cost['cost'] as num?;

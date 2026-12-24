@@ -62,11 +62,16 @@ class FakeBackend {
     if (offline) throw http.ClientException('offline');
     final handler = routes['${request.method} ${request.url.path}'];
     final result = handler == null ? Reply.error(404, 'not_found') : handler(request);
+    if (result is Future) return _response(await result);
+    return _response(result);
+  });
+
+  static http.Response _response(Object? result) {
     if (result is RawReply) return http.Response.bytes(result.body, 200, headers: result.headers);
     final reply = result is Reply ? result : Reply(200, result);
     return http.Response(reply.body == null ? '' : jsonEncode(reply.body), reply.status,
         headers: {'content-type': 'application/json; charset=utf-8'});
-  });
+  }
 
   void on(String method, String path, Handler handler) => routes['$method $path'] = handler;
 

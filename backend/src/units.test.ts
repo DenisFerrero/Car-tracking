@@ -128,7 +128,7 @@ describe("car: battery, deadlines, trip log, summaries", () => {
 		assert.equal(italian[3], "2026-11-04;17:00;17:20;45.10000 9.20000;45.20000 9.30000;1,0;20;;");
 		assert.deepEqual(italian.slice(5, 9).map(line => line.split(";")[5]), ["12,3", "5,0", "1,0", "18,3"]);
 		const english = toLogbook(trips, [], null, "UTC").split("\r\n");
-		assert.equal(english[0], "Date,Start,End,From (lat, lon),To (lat, lon),Km,Duration (min),Purpose,Note");
+		assert.equal(english[0], 'Date,Start,End,"From (lat, lon)","To (lat, lon)",Km,Duration (min),Purpose,Note');
 		assert.equal(english[1], "2026-11-02,07:00,07:20,45.10000 9.20000,45.20000 9.30000,12.3,20,,");
 		// Without consumption and wear: no columns of the costs
 		const price = [{ validFrom: "2026-10-01", value: 1.8 }, { validFrom: "2026-11-04", value: 2 }];

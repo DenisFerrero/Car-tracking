@@ -128,10 +128,11 @@ describe("firmware updates over the air", { skip: SKIP }, () => {
 		assert.equal((await install(99999)).status, 404);
 		assert.equal((await h.api("POST", `/api/devices/${deviceId}/firmware`, { token: owner.token, body: { firmwareId: "1" } })).status, 400);
 
-		// Before the offer: a request without an update is dropped
-		tracker.raw(encodeFirmwareRequest(0, 1024));
-		await sleep(50);
-		assert.equal(tracker.chunks().length, 0);
+		// Before the offer: a request without an update gets an empty chunk, the tracker stops asking
+		tracker.raw(encodeFirmwareRequest(2048, 1024));
+		await waitFor(() => tracker.chunks().length === 1);
+		assert.deepEqual([tracker.chunks()[0]!.offset, tracker.chunks()[0]!.data.length], [2048, 0]);
+		tracker.received.length = 0;
 
 		const live = await h.live(owner.token);
 		const requested = await install(ids.newer!);
@@ -170,7 +171,8 @@ describe("firmware updates over the air", { skip: SKIP }, () => {
 		await rebooted.close();
 
 		const [traffic] = await h.sql<{ chunks: number }[]>`SELECT count(*)::int AS chunks FROM traffic WHERE device_id = ${deviceId} AND frame_type = 8`;
-		assert.equal(traffic!.chunks, 5);
+		// 5 with data and an empty one: the image deleted meanwhile is told to the tracker
+		assert.equal(traffic!.chunks, 6);
 	});
 
 	test("offered at the next connection; rolled back; failed; cancelled", async () => {

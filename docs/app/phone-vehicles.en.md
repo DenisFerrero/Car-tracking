@@ -21,7 +21,8 @@ browser can't send the position in the background).
   taken without a network stay in a queue (up to 2000, also in a file of the app: they aren't
   lost when the phone restarts, the app is updated or the system stops the service) and leave
   in batches; an upload without answer is given up after 30 seconds and the queue is tried
-  again by itself, waiting longer each time up to 5 minutes. Stopping the sharing deletes the queue not sent.
+  again by itself, waiting longer each time up to 5 minutes. Only a batch the server finds invalid
+  is dropped; with any other error it stays in the queue. Stopping the sharing deletes the queue not sent.
 - Values out of range (on a plane the GPS also reads 900 km/h and 11,000 m): the speed stops at
   400 km/h and the altitude becomes unknown; a point with impossible coordinates is dropped
   alone, the rest of the batch arrives anyway.

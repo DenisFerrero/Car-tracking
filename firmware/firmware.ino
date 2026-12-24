@@ -350,6 +350,16 @@ static void superviseModem() {
 
 // One connection attempt at a time with exponential back-off: every attempt costs data.
 // Connected means acknowledged: the HELLO authenticates the tracker at every connection.
+//
+// The search of the network stops everything else: awake for a trip or an alarm it goes by short
+// steps, with the samples between one and the next (a road without coverage must not leave holes
+// in the track). No data is spent looking for it: tried again soon, without the back-off.
+static const unsigned long NETWORK_WAIT_MS = 60000;
+static const unsigned long NETWORK_STEP_MS = 2000;
+static const unsigned long NETWORK_RETRY_MS = 8000;
+static bool networkBySteps = false;
+static bool networkSimFirst = false;
+
 static bool ensureConnected() {
   if (uplinkReady()) return true;
   if (millis() < nextConnectAttempt) return false;
@@ -359,7 +369,7 @@ static bool ensureConnected() {
   if (uplinkTakeServerSaves()) reconnectDelay = RECONNECT_MIN_DELAY_MS;
 
   bool ready = false;
-  if (serverConnect()) {
+  if (serverConnect(networkBySteps ? NETWORK_STEP_MS : NETWORK_WAIT_MS, networkSimFirst)) {
     uint32_t now = utcNow();
     uplinkOnConnected(now != 0 ? now : (rtcHasFix ? rtcLastFix.timestamp : 0));
     ready = uplinkWaitAck(REGISTRATION_TIMEOUT_MS);
@@ -367,6 +377,11 @@ static bool ensureConnected() {
       Serial.println("[UPLINK] No ACK from the server");
       serverFailed();
     }
+  }
+
+  if (!ready && networkBySteps && !networkConnected()) {
+    nextConnectAttempt = millis() + NETWORK_RETRY_MS;
+    return false;
   }
 
   nextConnectAttempt = millis() + reconnectDelay;
@@ -508,6 +523,7 @@ static bool updateInterrupted() {
 }
 
 static void sleepNow() {
+  networkBySteps = false;
   if (hardwareReady) {
     // The last points (parking position, heartbeat, alarm) confirmed before closing, within a
     // limit; the RAM is lost in deep sleep: the rest goes to the flash
@@ -551,6 +567,7 @@ static void runDriving() {
   ensureSensors();
   impactDetected();
   initHardware();
+  networkBySteps = true;
   connectAndRegister(false);
 
   TrackFilterConfig filterConfig = {
@@ -749,7 +766,9 @@ static bool runAlarm(uint8_t events) {
   Serial.printf("[MODE] Alarm! Events 0x%02x\n", (unsigned)events);
 
   initHardware();
+  networkSimFirst = true;
   connectAndRegister(true);
+  networkBySteps = true;
   // The owner paused the anti-theft (commands just received): no tracking, unless the car
   // alarm sounds (never paused)
   if (antitheftPaused()) {

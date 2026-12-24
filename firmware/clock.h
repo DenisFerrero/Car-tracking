@@ -34,6 +34,35 @@ enum UtcSource : uint8_t {
 // by more than any delay (the server refuses points more than 10 minutes in the future)
 #define CLOCK_AHEAD_TOLERANCE_SEC 30
 
+// The GNSS may give a wrong time for a moment (first fix, week rollover, jamming): a jump longer
+// than this from a known time counts only once it lasted CLOCK_JUMP_HOLD_SEC
+#define CLOCK_JUMP_SEC 300
+#define CLOCK_JUMP_HOLD_SEC 10
+
+// Offset of a jump not trusted yet, and since when (RTC seconds; 0 = none)
+struct ClockJump {
+  int64_t offset;
+  int64_t since;
+};
+
+// Whether a time of the GNSS can be believed. Plain C++, tested on the PC (firmware/test).
+inline bool gnssTimeTrusted(bool known, int64_t current, int64_t proposed, int64_t now, ClockJump &jump) {
+  int64_t distance = proposed > current ? proposed - current : current - proposed;
+  if (!known || distance <= CLOCK_JUMP_SEC) {
+    jump.since = 0;
+    return true;
+  }
+  int64_t change = proposed > jump.offset ? proposed - jump.offset : jump.offset - proposed;
+  if (jump.since == 0 || change > CLOCK_TOLERANCE_SEC) {
+    jump.offset = proposed;
+    jump.since = now;
+    return false;
+  }
+  if (now - jump.since < CLOCK_JUMP_HOLD_SEC) return false;
+  jump.since = 0;
+  return true;
+}
+
 // Whether the offset (utc - RTC) proposed by a source replaces the current one. Plain C++,
 // tested on the PC (firmware/test).
 inline bool utcCorrects(bool known, int64_t current, int64_t proposed, UtcSource source) {
@@ -45,7 +74,8 @@ inline bool utcCorrects(bool known, int64_t current, int64_t proposed, UtcSource
   return false;
 }
 
-void utcFromGnss(uint32_t utc);
+// False when the time jumps away from the known one and isn't trusted yet: the fix isn't used
+bool utcFromGnss(uint32_t utc);
 // Time of an authenticated frame of the server, see UtcSource
 void utcFromServer(uint32_t utc, UtcSource source = UTC_SERVER);
 

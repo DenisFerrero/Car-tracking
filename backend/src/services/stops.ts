@@ -1,4 +1,5 @@
 import type { Context } from "../context.ts";
+import { eachOf } from "./each.ts";
 
 // Long stop: each user (owner or viewer) chooses for each device after how many hours a
 // device standing still outside their own arrival areas is notified (car left somewhere
@@ -30,12 +31,12 @@ export async function notifyLongStops (ctx: Context): Promise<void> {
 				ELSE NOT d.offline_notified END
 			-- Inside an area of the user (home, office): a known place
 			AND NOT EXISTS (SELECT 1 FROM geofences g WHERE g.device_id = d.id AND g.user_id = du.user_id AND g.inside)`;
-	for (const stop of stops) {
+	await eachOf(stops, stop => ctx.notifier.together(async (tx, notifier) => {
 		// Conditional update: concurrent jobs don't notify twice
-		const updated = await ctx.sql`
+		const updated = await tx`
 			UPDATE device_users SET stop_alerted_at = ${stop.since}
 			WHERE device_id = ${stop.id} AND user_id = ${stop.user_id} AND stop_alerted_at IS DISTINCT FROM ${stop.since}`;
-		if (updated.count !== 1) continue;
-		await ctx.notifier.notifyUser(stop.user_id, stop.id, "long_stop", stop.since, { hours: stop.hours }, { lat: stop.lat, lon: stop.lon });
-	}
+		if (updated.count !== 1) return;
+		await notifier.notifyUser(stop.user_id, stop.id, "long_stop", stop.since, { hours: stop.hours }, { lat: stop.lat, lon: stop.lon });
+	}));
 }

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
+import { lockCount } from "../db.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
 import { requireDevice, requireVehicle } from "../services/access.ts";
 import { searchAci } from "../services/aci.ts";
@@ -216,12 +217,16 @@ export function registerVehicleRoutes (app: FastifyInstance, ctx: Context): void
 		const { id } = parse(idParams, request.params);
 		const body = parse(rateBody, request.body);
 		await requireDevice(sql, request.auth!.user, id, "owner");
-		const [count] = await sql<{ count: number }[]>`
-			SELECT count(*)::int AS count FROM vehicle_rates WHERE device_id = ${id} AND kind = ${body.kind}`;
-		if (count!.count >= MAX_RATES) throw badRequest(`At most ${MAX_RATES} values`, "too_many_rates");
-		await sql`
-			INSERT INTO vehicle_rates (device_id, kind, valid_from, value) VALUES (${id}, ${body.kind}, ${body.validFrom ?? await today(sql, tz)}, ${body.value})
-			ON CONFLICT (device_id, kind, valid_from) DO UPDATE SET value = excluded.value, source = 'manual'`;
+		const validFrom = body.validFrom ?? await today(sql, tz);
+		await sql.begin(async tx => {
+			await lockCount(tx, id);
+			const [count] = await tx<{ count: number }[]>`
+				SELECT count(*)::int AS count FROM vehicle_rates WHERE device_id = ${id} AND kind = ${body.kind}`;
+			if (count!.count >= MAX_RATES) throw badRequest(`At most ${MAX_RATES} values`, "too_many_rates");
+			await tx`
+				INSERT INTO vehicle_rates (device_id, kind, valid_from, value) VALUES (${id}, ${body.kind}, ${validFrom}, ${body.value})
+				ON CONFLICT (device_id, kind, valid_from) DO UPDATE SET value = excluded.value, source = 'manual'`;
+		});
 		return profileOf(id);
 	});
 
@@ -278,13 +283,16 @@ export function registerVehicleRoutes (app: FastifyInstance, ctx: Context): void
 		const { id } = parse(idParams, request.params);
 		const body = parse(newDeadline, request.body);
 		await requireVehicle(sql, request.auth!.user, id);
-		const [count] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM maintenance WHERE device_id = ${id}`;
-		if (count!.count >= MAX_DEADLINES) throw badRequest(`At most ${MAX_DEADLINES} deadlines`, "too_many_deadlines");
-		const [row] = await sql<Row[]>`
+		const [row] = await sql.begin(async tx => {
+			await lockCount(tx, id);
+			const [count] = await tx<{ count: number }[]>`SELECT count(*)::int AS count FROM maintenance WHERE device_id = ${id}`;
+			if (count!.count >= MAX_DEADLINES) throw badRequest(`At most ${MAX_DEADLINES} deadlines`, "too_many_deadlines");
+			return tx<Row[]>`
 			INSERT INTO maintenance (device_id, kind, title, due_date, due_km, every_months, every_km, remind_days, remind_km, note)
 			VALUES (${id}, ${body.kind}, ${body.title}, ${body.dueDate}, ${body.dueKm}, ${body.everyMonths}, ${body.everyKm},
 				${body.remindDays}, ${body.remindKm}, ${body.note})
 			RETURNING ${sql.unsafe(COLUMNS)}`;
+		});
 		const current = await today(sql, tz);
 		return present(row!, await odometer(sql, tz, { id, kind: "tracker" }), current, await kmPerDay(sql, id, current));
 	});
@@ -304,7 +312,9 @@ export function registerVehicleRoutes (app: FastifyInstance, ctx: Context): void
 				every_months = ${body.everyMonths === undefined ? sql`every_months` : body.everyMonths},
 				every_km = ${body.everyKm === undefined ? sql`every_km` : body.everyKm},
 				remind_days = COALESCE(${body.remindDays ?? null}, remind_days), remind_km = COALESCE(${body.remindKm ?? null}, remind_km),
-				note = COALESCE(${body.note ?? null}, note)
+				note = COALESCE(${body.note ?? null}, note),
+				notified_stage = CASE WHEN due_date IS DISTINCT FROM ${next.dueDate}::date OR due_km IS DISTINCT FROM ${next.dueKm}::int THEN 0
+					ELSE notified_stage END
 			WHERE id = ${row.id} RETURNING ${sql.unsafe(COLUMNS)}`;
 		const current = await today(sql, tz);
 		return present(updated!, await odometer(sql, tz, device), current, await kmPerDay(sql, device.id, current));

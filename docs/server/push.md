@@ -74,6 +74,9 @@ install -m 644 ~/Scaricati/<progetto>-firebase-adminsdk-*.json secrets/fcm_servi
 Con i due file vuoti (la configurazione iniziale di [Installazione](install.md#segreti))
 l'app Android mostra le notifiche solo quando è aperta, e il browser usa comunque Web Push.
 
+Un file rovinato o del progetto sbagliato non ferma il server: il motivo è nel
+[log della piattaforma](logs.md) e le notifiche Android restano spente finché non lo correggi.
+
 Per cambiare la chiave dell'account di servizio: generane una nuova, sostituisci il file,
 riavvia il backend ed elimina la vecchia in *Google Cloud → IAM → Account di servizio*.
 

@@ -116,6 +116,13 @@ class _PhoneTaskHandler extends TaskHandler {
       } on Exception {
         return null;
       }
+    }, located: () async {
+      try {
+        return await Geolocator.isLocationServiceEnabled() &&
+            const {LocationPermission.always, LocationPermission.whileInUse}.contains(await Geolocator.checkPermission());
+      } on Exception {
+        return false;
+      }
     }, onStatus: (status) {
       FlutterForegroundTask.sendDataToMain(status.toJson());
       _gpsWhenNeeded(status.waiting);
@@ -208,7 +215,9 @@ class _PhoneTaskHandler extends TaskHandler {
     await _car?.cancel();
     await _bluetooth?.cancel();
     await _gps?.cancel();
-    _uploader?.stop();
+    // Without its configuration the sharing was turned off: nothing more is sent nor kept. A
+    // reboot or an update of the app keep it: the last fixes are sent, or wait on file
+    _uploader?.stop(discard: await _readConfig() == null);
     await _uploader?.flush();
     await _uploader?.saved();
   }

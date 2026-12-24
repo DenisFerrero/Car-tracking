@@ -5,6 +5,7 @@ import type { DeviceKind } from "./access.ts";
 import { energyUnit, hasCosts, reimbursement, sumCosts, tripCost, vehicleProfile } from "./costs.ts";
 import type { TripCost } from "./costs.ts";
 import { daysOf, today } from "./daily.ts";
+import { eachOf } from "./each.ts";
 import { deviceName } from "./notifier.ts";
 import { loadRefuels, measure, summary as refuelSummary } from "./refuels.ts";
 import { deadlineState, kmPerDay, odometer } from "./vehicle.ts";
@@ -167,13 +168,15 @@ export async function sendMonthlySummaries (ctx: Context, now = new Date()): Pro
 					EXISTS (SELECT 1 FROM daily_stats s WHERE s.device_id = d.id AND s.day BETWEEN ${from}::date AND ${to}::date AND s.distance_km > 0)
 					OR EXISTS (SELECT 1 FROM refuels r WHERE r.device_id = d.id AND r.day BETWEEN ${from}::date AND ${to}::date)))`;
 	let sent = 0;
-	for (const user of users) {
-		// Conditional insert: concurrent jobs don't notify twice
-		const inserted = await sql`INSERT INTO monthly_summaries (user_id, month) VALUES (${user.id}, ${from}) ON CONFLICT DO NOTHING`;
-		if (inserted.count !== 1) continue;
+	await eachOf(users, async user => {
 		const { totals } = await monthSummary(sql, config.TIMEZONE, user.id, month);
-		await ctx.notifier.notifySummary(user.id, month, totals);
-		sent++;
-	}
+		await ctx.notifier.together(async (tx, notifier) => {
+			// Conditional insert: concurrent jobs don't notify twice
+			const inserted = await tx`INSERT INTO monthly_summaries (user_id, month) VALUES (${user.id}, ${from}) ON CONFLICT DO NOTHING`;
+			if (inserted.count !== 1) return;
+			await notifier.notifySummary(user.id, month, totals);
+			sent++;
+		});
+	});
 	return sent;
 }

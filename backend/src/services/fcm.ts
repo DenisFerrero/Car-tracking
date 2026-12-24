@@ -95,6 +95,7 @@ export class Fcm {
 			method: "POST",
 			headers: { "content-type": "application/x-www-form-urlencoded" },
 			body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${signature}` }),
+			redirect: "error",
 			signal: AbortSignal.timeout(10e3)
 		});
 		if (!response.ok) throw new Error(`FCM authentication failed: HTTP ${response.status}`);
@@ -109,6 +110,7 @@ export class Fcm {
 			method: "POST",
 			headers: { authorization: `Bearer ${await this.#accessToken()}`, "content-type": "application/json" },
 			body: JSON.stringify({ message: { token, data, android: { priority: urgent ? "high" : "normal", ttl: "86400s" } } }),
+			redirect: "error",
 			signal: AbortSignal.timeout(10e3)
 		});
 		if (response.ok) return "ok";

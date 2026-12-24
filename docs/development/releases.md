@@ -6,7 +6,7 @@
 con soglia di copertura, `npm audit` delle dipendenze di produzione), app (testi allineati a
 `tool/strings.py`, analisi, test con copertura ≥ 98%) e firmware (compilazione della variante
 predefinita e completa, test unitari e test incrociato del protocollo con g++) e la numerazione
-delle release (`.github/scripts/release-version.test.sh`). Le action sono fissate per commit.
+delle release (`.github/scripts/release-version.test.sh`, `image-tags.test.sh`). Le action sono fissate per commit.
 
 Il controllo delle dipendenze (`node scripts/audit.ts` in `backend/`) fallisce per ogni
 vulnerabilità nota, anche di gravità bassa. Unica eccezione, in `EXCEPTIONS` dello script con
@@ -39,6 +39,9 @@ Advanced Security → *Dependabot alerts* e *Dependabot security updates*.
       dal tag) e lo allega alla release;
     - costruisce l'immagine del backend per amd64 e arm64 e la pubblica su
       `ghcr.io/<proprietario>/<repository>` con i tag `X.Y.Z`, `X.Y`, `X` e `latest`.
+      Gli ultimi tre si spostano solo se la versione è la più alta della loro linea: una
+      correzione `1.2.4` uscita dopo la `1.3.0` prende solo `1.2.4` e `1.2`, e i server che
+      seguono `1` restano sulla `1.3.0` (`.github/scripts/image-tags.sh`).
 
     I passi che pubblicano girano nell'ambiente `release`: partono solo dopo l'approvazione
     (**Review deployments → Approve and deploy** nella pagina dell'esecuzione); l'ultimo, i tag

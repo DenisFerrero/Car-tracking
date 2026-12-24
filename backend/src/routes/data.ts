@@ -4,10 +4,10 @@ import type { Context } from "../context.ts";
 import { badRequest, parse } from "../http/errors.ts";
 import { requireDevice, viewerPosition } from "../services/access.ts";
 import type { PositionRow } from "../services/access.ts";
-import { CONNECTION_COST, CsvWriter, FRAME_OVERHEAD, GpxWriter, averageScore, bucketFor, toLogbook, tripsOfKind } from "../services/analytics.ts";
-import { hasCosts, sumCosts, tripCost, vehicleProfile } from "../services/costs.ts";
+import { CONNECTION_COST, CsvWriter, FRAME_OVERHEAD, GpxWriter, averageScore, bucketFor, toLogbook } from "../services/analytics.ts";
+import { energyUnit, hasCosts, sumCosts, tripCost, vehicleProfile } from "../services/costs.ts";
 import { refreshDay } from "../services/daily.ts";
-import { TRIP_EDGE, tagsOf, tripAt, tripsIn } from "../services/trips.ts";
+import { TRIP_EDGE, tagsOf, tripAt, tripsIn, tripsOf } from "../services/trips.ts";
 import { driverChoices, driverTotals, tripDrivers } from "../services/drivers.ts";
 import { limiter } from "../db.ts";
 import { positionPages, textStream } from "../services/export.ts";
@@ -58,8 +58,6 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 		const access = await requireDevice(sql, request.auth!.user, value.id, "owner");
 		return { ...value, kind: access.kind };
 	};
-
-	const tripsOf = tripsOfKind;
 
 	/** Addresses of the start and the end of some trips, by their start (null: not known) */
 	const tripAddresses = async (trips: Trip[], locale: string | null, budgetMs: number) => {
@@ -178,7 +176,9 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 				harshTurns: trips.reduce((sum, trip) => sum + trip.harshTurns, 0),
 				crashes: trips.reduce((sum, trip) => sum + trip.crashes, 0)
 			},
-			drivers: driverTotals(trips)
+			drivers: driverTotals(trips),
+			/** Of the quantities of the costs: litres, or kWh for an electric vehicle */
+			energyUnit: energyUnit(profile.fuelType)
 		};
 	});
 
@@ -196,7 +196,7 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 		const { id, from, to, kind } = await load({ params: request.params, query, auth: request.auth });
 		// The trips from the few columns they need, then every point a page at a time: the file
 		// goes out while it's written, never whole in memory
-		const trips = tripsOf(kind, await sql<TrackPoint[]>`
+		const trips = await tripsOf(sql, { id, kind }, await sql<TrackPoint[]>`
 			SELECT time, lat, lon, speed, status, stale FROM positions
 			WHERE device_id = ${id} AND time BETWEEN ${from} AND ${to} ORDER BY time`);
 		const [device] = await sql<{ name: string; imei: string | null }[]>`SELECT name, imei FROM devices WHERE id = ${id}`;

@@ -274,25 +274,47 @@ void printVariables() {
 #endif
 }
 
-bool startNetwork() {
 #if CONNECTION_MODE == 1 || CONNECTION_MODE == 3
-  if (WiFi.status() != WL_CONNECTED) {
+static bool joinWifi(unsigned long waitMs) {
+  if (WiFi.status() == WL_CONNECTED) return true;
+
+  // Started once every full wait: with short waits it goes on by itself between one and the next,
+  // starting it again would interrupt it
+  static const unsigned long FULL_WAIT_MS = (unsigned long)WIFI_CONNECTION_RETRY * WIFI_CONNECTION_DELAY;
+  static unsigned long begunAt = 0;
+  if (begunAt == 0 || millis() - begunAt >= FULL_WAIT_MS) {
     const NetworkSettings &net = networkSettings();
     Serial.printf("Connecting to WiFi %s", net.wifiSsid.c_str());
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(net.wifiSsid.c_str(), net.wifiPassword.c_str());
-    for (int attempt = 0; attempt < WIFI_CONNECTION_RETRY && WiFi.status() != WL_CONNECTED; attempt++) {
-      delay(WIFI_CONNECTION_DELAY);
-      Serial.print(".");
-    }
-    Serial.println(WiFi.status() == WL_CONNECTED ? " OK" : " FAILED");
+    begunAt = millis() ? millis() : 1;
   }
-  if (WiFi.status() == WL_CONNECTED) return true;
+  if (waitMs > FULL_WAIT_MS) waitMs = FULL_WAIT_MS;
+  unsigned long start = millis();
+  // Not in range (known after the scan): no need to wait for the rest
+  while (WiFi.status() != WL_CONNECTED && WiFi.status() != WL_NO_SSID_AVAIL && millis() - start < waitMs) {
+    delay(250);
+  }
+  Serial.println(WiFi.status() == WL_CONNECTED ? " OK" : " not yet");
+  return WiFi.status() == WL_CONNECTED;
+}
 #endif
 
-#if CONNECTION_MODE == 2 || CONNECTION_MODE == 3
-  return modemAttach();
+bool startNetwork(unsigned long waitMs, bool simFirst) {
+#if CONNECTION_MODE == 3
+  if (simFirst && modemAttach(waitMs)) return true;
+#else
+  (void)simFirst;
+#endif
+#if CONNECTION_MODE == 1 || CONNECTION_MODE == 3
+  if (joinWifi(waitMs)) return true;
+#endif
+
+#if CONNECTION_MODE == 2
+  return modemAttach(waitMs);
+#elif CONNECTION_MODE == 3
+  return !simFirst && modemAttach(waitMs);
 #else
   return false;
 #endif
@@ -329,9 +351,9 @@ static bool openLink(WebSocketLink &link) {
   return connected;
 }
 
-bool serverConnect() {
+bool serverConnect(unsigned long networkWaitMs, bool simFirst) {
   if (serverConnected()) return true;
-  if (!networkConnected() && !startNetwork()) return false;
+  if (!networkConnected() && !startNetwork(networkWaitMs, simFirst)) return false;
 
 #if CONNECTION_MODE == 1
   return openLink(wsWifi);
@@ -343,7 +365,7 @@ bool serverConnect() {
     serverFailed();
   }
   // Without WiFi, or with one that doesn't reach the server: an alarm can't wait for the home line
-  return (modemAttached() || modemAttach()) && openLink(wsGsm);
+  return (modemAttached() || modemAttach(networkWaitMs)) && openLink(wsGsm);
 #endif
 }
 

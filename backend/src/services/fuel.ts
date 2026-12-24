@@ -48,16 +48,19 @@ function fields (line: string): string[] {
 }
 
 /** Weeks of the CSV, newest first, prices per litre; rows without a date are skipped */
-export function parseWeeklyPrices (csv: string): FuelAverage[] {
+export function parseWeeklyPrices (csv: string, now = Date.now()): FuelAverage[] {
 	const lines = csv.split(/\r?\n/).filter(line => line.trim() !== "");
 	const header = fields(lines[0] ?? "").map(name => name.trim().toUpperCase());
 	const dateColumn = header.indexOf("DATA_RILEVAZIONE");
 	if (dateColumn < 0) throw new Error("Unknown format of the fuel prices");
-	const weeks: FuelAverage[] = [];
+	const weeks = new Map<string, FuelAverage>();
 	for (const line of lines.slice(1)) {
 		const values = fields(line);
 		const week = values[dateColumn]?.trim() ?? "";
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) continue;
+		const time = Date.parse(`${week}T00:00:00Z`);
+		// A day that doesn't exist, or in the future: a mistake of the file, it would stay the latest price
+		if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== week || time > now + 86400e3) continue;
 		const prices: Partial<Record<AverageFuel, number>> = {};
 		for (const [fuel, column] of Object.entries(COLUMNS) as [AverageFuel, string][]) {
 			const index = header.indexOf(column);
@@ -65,9 +68,10 @@ export function parseWeeklyPrices (csv: string): FuelAverage[] {
 			// Per 1000 litres; outside 0.1-10 €/l it's not a price
 			if (value !== null && value >= 100 && value <= 10_000) prices[fuel] = Math.round(value) / 1000;
 		}
-		weeks.push({ week, prices });
+		// A week told twice: the last row
+		weeks.set(week, { week, prices });
 	}
-	return weeks.sort((a, b) => b.week.localeCompare(a.week));
+	return [...weeks.values()].sort((a, b) => b.week.localeCompare(a.week));
 }
 
 export class FuelPrices {
@@ -92,7 +96,7 @@ export class FuelPrices {
 	/** Downloads the survey when the newest week is old (at most every 6 hours); returns the weeks stored */
 	async refreshIfStale (now = Date.now()): Promise<number> {
 		if (!this.#url || now - this.#lastAttempt < RETRY_MS) return 0;
-		const [newest] = await this.#sql<{ week: Date }[]>`SELECT max(week) AS week FROM fuel_averages`;
+		const [newest] = await this.#sql<{ week: Date }[]>`SELECT max(week) AS week FROM fuel_averages WHERE week <= now()::date + 1`;
 		if (newest?.week && now - newest.week.getTime() < STALE_DAYS * 86400e3) return 0;
 		this.#lastAttempt = now;
 		try {
@@ -112,7 +116,10 @@ export class FuelPrices {
 		await this.#sql`
 			INSERT INTO fuel_averages ${this.#sql(rows)}
 			ON CONFLICT (fuel, week) DO UPDATE SET price = excluded.price`;
-		await this.#sql`DELETE FROM fuel_averages WHERE week < ${weeks.at(-1)!.week}`;
+		// The old weeks by their age, not by the file: a short one doesn't delete the history. The
+		// ones in the future, stored before they were refused, with the prices they gave
+		await this.#sql`DELETE FROM fuel_averages WHERE week < now()::date - ${KEEP_WEEKS * 7}::int OR week > now()::date + 1`;
+		await this.#sql`DELETE FROM vehicle_rates WHERE source = 'auto' AND valid_from > now()::date + 1`;
 		const applied = await this.applyAuto();
 		this.#log.info({ weeks: weeks.length, latest: weeks[0]?.week, applied }, "Fuel prices updated");
 		return weeks.length;

@@ -28,8 +28,12 @@ static void utcSet(uint32_t utc, UtcSource source) {
   rtcUtcKnown = true;
 }
 
-void utcFromGnss(uint32_t utc) {
+bool utcFromGnss(uint32_t utc) {
+  static ClockJump jump = {0, 0};
+  int64_t now = clockNow();
+  if (!gnssTimeTrusted(rtcUtcKnown, rtcUtcOffset, (int64_t)utc - now, now, jump)) return false;
   utcSet(utc, UTC_GNSS);
+  return true;
 }
 
 void utcFromServer(uint32_t utc, UtcSource source) {

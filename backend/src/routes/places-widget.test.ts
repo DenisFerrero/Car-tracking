@@ -186,7 +186,7 @@ describe("addresses and widget", { skip: SKIP }, () => {
 		languages = new Set(["it", "en"]);
 
 		await h.sql`UPDATE places SET resolved_at = now() - interval '200 days' WHERE lat_e4 = 441000`;
-		await places.purge();
+		await places.purge(30);
 		assert.equal((await h.sql`SELECT 1 FROM places WHERE lat_e4 = 441000`).length, 0);
 	});
 
@@ -277,5 +277,24 @@ describe("addresses and widget", { skip: SKIP }, () => {
 		await sleep(200);
 		assert.deepEqual(fcm.slice(before).map(message => message.token), [phone.token], JSON.stringify(fcm.slice(before).map(m => open(m.data.c))));
 		assert.equal((await set(anna.token, null)).status, 200);
+	});
+
+	test("a crowd of addresses waits up to a limit; an alarm goes ahead of them", async () => {
+		const places = h.server.ctx.places;
+		asked.length = 0;
+		photonStatus = 200;
+		photonDelay = 200;
+		// 4 asked, 1000 waiting, the others without an address for now
+		const crowd = Array.from({ length: 1010 }, (_, i) => ({ lat: 40 + i / 1000, lon: 9 }));
+		assert.ok((await places.addresses(crowd, "it", 0)).every(label => label === null));
+		// Even a point already waiting at the end of the queue
+		const last = crowd[1003]!;
+		assert.equal(await places.quickAddress(last.lat, last.lon, "it", 3000), "Via 41.0030 1, Torino");
+		assert.ok(asked.length < 50, `${asked.length} asked before the alarm`);
+		photonDelay = 0;
+		const stored = async () => (await h.sql<{ count: number }[]>`SELECT count(*)::int AS count FROM places WHERE lon_e4 = 90000 AND lat_e4 BETWEEN 400000 AND 410090`)[0]!.count;
+		await waitFor(async () => await stored() === 1004, 20_000);
+		await sleep(100);
+		assert.equal(await stored(), 1004);
 	});
 });

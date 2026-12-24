@@ -188,7 +188,8 @@ jobs:
         with:
           flutter-version: 3.44.0
           channel: stable
-          cache: true
+          # Nothing from the cache next to the keystore: another workflow could have written it
+          cache: false
       - name: Release keystore
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -265,6 +266,7 @@ jobs:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tags for both architectures
         env:
           GH_TOKEN: ${{ github.token }}
@@ -273,11 +275,15 @@ jobs:
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          MAJOR="${VERSION%%.*}"
-          MINOR="${VERSION%.*}"
           TAGS="-t $IMAGE:$VERSION"
-          # A pre-release only under its own version: X.Y, X and latest stay on the last release
-          # (Watchtower installs X at night, the migrations can't be undone)
-          [ "$PRERELEASE" = "true" ] || TAGS="$TAGS -t $IMAGE:$MINOR -t $IMAGE:$MAJOR -t $IMAGE:latest"
+          # A pre-release only under its own version, a fix of an older line without moving the
+          # others back: Watchtower installs X at night, the migrations can't be undone
+          if [ "$PRERELEASE" != "true" ]; then
+            RELEASED=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq '.[] | select(.draft or .prerelease | not) | .tag_name')
+            for TAG in $(echo "$RELEASED" | bash .github/scripts/image-tags.sh "$VERSION"); do
+              TAGS="$TAGS -t $IMAGE:$TAG"
+            done
+          fi
           # shellcheck disable=SC2086
           docker buildx imagetools create $TAGS "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"

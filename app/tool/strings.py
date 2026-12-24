@@ -124,6 +124,8 @@ S = {
   "loginErrUnavailable": ("Pagina di accesso non raggiungibile: riprova tra poco.", "Login page unreachable: try again shortly."),
   "loginErrFailed": ("Accesso non riuscito: riprova.", "Login failed: try again."),
   "loginCancelled": ("Accesso annullato.", "Login cancelled."),
+  "serverUnencryptedTitle": ("Connessione non cifrata", "Connection not encrypted"),
+  "serverUnencryptedBody": ("Con http:// chi è sulla stessa rete può leggere le posizioni e la tua sessione. Usalo solo per una prova sulla rete di casa.", "With http:// anyone on the same network can read the positions and your session. Use it only for a test on your home network."),
   "serverUnreachableTitle": ("Server non raggiungibile", "Server unreachable"),
   "serverUnreachableHint": ("Controlla la connessione a Internet. L'app riprova da sola e rientra senza un nuovo accesso.", "Check the Internet connection. The app tries again by itself and gets back in without a new login."),
   "serverChange": ("Server: {host} · cambia", "Server: {host} · change"),

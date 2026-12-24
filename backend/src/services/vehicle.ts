@@ -1,7 +1,8 @@
 import type { Context } from "../context.ts";
 import type { DeviceKind } from "./access.ts";
 import type { Sql } from "../db.ts";
-import { computeDay, today } from "./daily.ts";
+import { computeDay, missingDays, today } from "./daily.ts";
+import { eachOf } from "./each.ts";
 
 // The car behind a tracker: health of its battery from the resting voltage of the days,
 // odometer from the km of the trips, deadlines by date and by km. A deadline by km gets an
@@ -60,7 +61,9 @@ export async function odometer (sql: Sql, timeZone: string, device: { id: number
 	if (!row || row.base === null) return null;
 	const current = await today(sql, timeZone);
 	const live = row.day! <= current ? (await computeDay(sql, timeZone, device, current)).distanceKm : 0;
-	return Math.round(row.base + row.km + live);
+	// Just after midnight yesterday isn't stored yet
+	const missing = (await missingDays(sql, timeZone, device, row.day!, current)).reduce((sum, day) => sum + day.distanceKm, 0);
+	return Math.round(row.base + row.km + missing + live);
 }
 
 /** New reading: the km already driven today are subtracted, they are counted again */
@@ -68,6 +71,15 @@ export async function setOdometer (sql: Sql, timeZone: string, device: { id: num
 	const current = await today(sql, timeZone);
 	const driven = (await computeDay(sql, timeZone, device, current)).distanceKm;
 	await sql`UPDATE devices SET odometer_base = ${km - driven}, odometer_day = ${current} WHERE id = ${device.id}`;
+	// A corrected reading can move a deadline away: it's notified again when it gets close
+	const pace = await kmPerDay(sql, device.id, current);
+	const items = await sql<DeadlineRow[]>`
+		SELECT id, to_char(due_date, 'YYYY-MM-DD') AS due_date, due_km, remind_days, remind_km, notified_stage FROM maintenance
+		WHERE device_id = ${device.id} AND due_km IS NOT NULL AND notified_stage > 0`;
+	for (const item of items) {
+		const stage = STAGE[deadlineState(item, km, current, pace).state];
+		if (stage < item.notified_stage) await sql`UPDATE maintenance SET notified_stage = ${stage} WHERE id = ${item.id}`;
+	}
 }
 
 // --- Deadlines
@@ -127,35 +139,43 @@ export async function checkVehicles (ctx: Context): Promise<void> {
 		FROM maintenance m JOIN devices d ON d.id = m.device_id`;
 	const odometers = new Map<number, number | null>();
 	const paces = new Map<number, number | null>();
-	for (const item of items) {
+	const errors: unknown[] = [];
+	await eachOf(items, async item => {
 		if (!odometers.has(item.device_id)) {
 			odometers.set(item.device_id, await odometer(sql, config.TIMEZONE, { id: item.device_id, kind: item.device_kind }));
 			paces.set(item.device_id, await kmPerDay(sql, item.device_id, current));
 		}
 		const { remainingDays, remainingKm, expectedDate, state } = deadlineState(item, odometers.get(item.device_id)!, current, paces.get(item.device_id)!);
 		const stage = STAGE[state];
-		if (stage === item.notified_stage) continue;
-		// Conditional update: concurrent jobs don't notify twice
-		const updated = await sql`UPDATE maintenance SET notified_stage = ${stage} WHERE id = ${item.id} AND notified_stage = ${item.notified_stage}`;
-		if (updated.count !== 1 || stage < item.notified_stage) continue;
-		await ctx.notifier.notifyDevice(item.device_id, "maintenance", new Date(), undefined, {
-			title: item.title, maintenance: item.kind, due: state as "soon" | "due",
-			...(remainingDays === null ? {} : { days: remainingDays }), ...(remainingKm === null ? {} : { km: remainingKm }),
-			...(expectedDate === null ? {} : { expected: expectedDate })
+		// Never back by itself: with the car still, the expected date moves away and then comes
+		// closer again. A change of the deadline or of the odometer starts it again
+		if (stage <= item.notified_stage) return;
+		await ctx.notifier.together(async (tx, notifier) => {
+			// Conditional update: concurrent jobs don't notify twice
+			const updated = await tx`UPDATE maintenance SET notified_stage = ${stage} WHERE id = ${item.id} AND notified_stage = ${item.notified_stage}`;
+			if (updated.count !== 1) return;
+			await notifier.notifyDevice(item.device_id, "maintenance", new Date(), undefined, {
+				title: item.title, maintenance: item.kind, due: state as "soon" | "due",
+				...(remainingDays === null ? {} : { days: remainingDays }), ...(remainingKm === null ? {} : { km: remainingKm }),
+				...(expectedDate === null ? {} : { expected: expectedDate })
+			});
 		});
-	}
+	}).catch(error => errors.push(error));
 
 	const trackers = await sql<{ id: number }[]>`
 		SELECT id FROM devices WHERE kind = 'tracker' AND registered_at IS NOT NULL
 			AND (battery_health_alerted_at IS NULL OR battery_health_alerted_at < now() - ${BATTERY_ALERT_EVERY}::interval)
 			AND EXISTS (SELECT 1 FROM device_users WHERE device_id = devices.id)`;
-	for (const tracker of trackers) {
+	await eachOf(trackers, async tracker => {
 		const days = await sql<{ day: string; restVoltage: number | null }[]>`
 			SELECT to_char(day, 'YYYY-MM-DD') AS day, rest_voltage AS "restVoltage" FROM daily_stats
 			WHERE device_id = ${tracker.id} AND day > now()::date - 30 ORDER BY day`;
 		const health = batteryHealth(days);
-		if (health.state !== "low") continue;
-		await sql`UPDATE devices SET battery_health_alerted_at = now() WHERE id = ${tracker.id}`;
-		await ctx.notifier.notifyDevice(tracker.id, "battery_health", new Date(), undefined, { voltage: health.average! });
-	}
+		if (health.state !== "low") return;
+		await ctx.notifier.together(async (tx, notifier) => {
+			await tx`UPDATE devices SET battery_health_alerted_at = now() WHERE id = ${tracker.id}`;
+			await notifier.notifyDevice(tracker.id, "battery_health", new Date(), undefined, { voltage: health.average! });
+		});
+	}).catch(error => errors.push(error));
+	if (errors.length > 0) throw errors[0];
 }

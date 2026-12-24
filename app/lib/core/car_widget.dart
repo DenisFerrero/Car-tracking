@@ -99,10 +99,22 @@ Future<CarWidgetState?> readCarWidget(ApiClient api, AppLocalizations l, int id,
   }
 }
 
+/// At the end of the session: the widget shows nothing more of the account, the next one chooses its car
+Future<void> clearCarWidget(Future<void> Function(CarWidgetState? state) update) async {
+  await (await SharedPreferences.getInstance()).remove(carWidgetDeviceKey);
+  await update(null);
+}
+
 /// The widget drawn again from the server with the app closed, at a silent push for [deviceId]
 /// (push_io.dart); nothing when the widget shows another car
 Future<void> refreshCarWidget(ApiClient api, AppLocalizations l, int deviceId, Future<void> Function(CarWidgetState? state) update) async {
   final id = (await SharedPreferences.getInstance()).getInt(carWidgetDeviceKey);
   if (id != deviceId || !api.hasServer) return;
-  await update(await readCarWidget(api, l, id!));
+  try {
+    await update(await readCarWidget(api, l, id!));
+  } on ApiException catch (error) {
+    // The session ended with the app closed: the position isn't shown any more
+    if (error.status != 401) rethrow;
+    await update(null);
+  }
 }

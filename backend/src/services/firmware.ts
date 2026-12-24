@@ -24,6 +24,8 @@ export const VERSION_PATTERN = /^\d{1,4}(\.\d{1,4}){0,3}$/;
 export const VARIANT_PATTERN = /^[a-z0-9_-]{1,30}$/;
 /** Images kept per variant by the hourly cleanup, the newest versions */
 export const IMAGES_KEPT = 3;
+/** Downloads of an image out of time (weak network) before the automatic updates give up on it */
+export const MAX_TIMEOUTS = 5;
 
 const STATUS_NAMES: Record<number, string> = {
 	[FW_STATUS.INSTALLED]: "installed",
@@ -259,7 +261,8 @@ export class Firmware {
 	/**
 	 * Daily UPDATE_CHECK of a tracker: the newest image of its variant, if the owner allows
 	 * the automatic updates. An image that already failed on this tracker isn't tried again
-	 * (a rollback every day would cost more than a MB of SIM each time).
+	 * (a rollback every day would cost more than a MB of SIM each time); one that ran out of time
+	 * is, up to MAX_TIMEOUTS times: another day the network may be better.
 	 */
 	async autoUpdate (deviceId: number): Promise<number | null> {
 		const [device] = await this.#sql<{ firmware: string; auto_update: boolean; features: number }[]>`
@@ -273,7 +276,8 @@ export class Firmware {
 		if (waiting && (!newest || !waiting.automatic || waiting.firmware_id === newest.id)) return this.offer(deviceId);
 		if (!newest) return null;
 		const [failed] = await this.#sql`
-			SELECT 1 FROM firmware_updates WHERE device_id = ${deviceId} AND firmware_id = ${newest.id} AND status IS DISTINCT FROM 'done'`;
+			SELECT 1 FROM firmware_updates WHERE device_id = ${deviceId} AND firmware_id = ${newest.id} AND status IS DISTINCT FROM 'done'
+				AND NOT (status IS NOT DISTINCT FROM 'timeout' AND timeouts < ${MAX_TIMEOUTS})`;
 		if (failed) return null;
 		this.#log.info({ deviceId, version: newest.version }, "Automatic firmware update");
 		await this.#start(deviceId, newest.id, null);
@@ -284,7 +288,8 @@ export class Firmware {
 		await this.#sql`
 			INSERT INTO firmware_updates (device_id, firmware_id, requested_by, automatic) VALUES (${deviceId}, ${firmwareId}, ${userId}, ${userId === null})
 			ON CONFLICT (device_id) DO UPDATE SET firmware_id = excluded.firmware_id, requested_by = excluded.requested_by, automatic = excluded.automatic,
-				requested_at = now(), sent = 0, status = NULL, finished_at = NULL`;
+				requested_at = now(), sent = 0, status = NULL, finished_at = NULL,
+				timeouts = CASE WHEN firmware_updates.firmware_id = excluded.firmware_id AND excluded.automatic THEN firmware_updates.timeouts ELSE 0 END`;
 		await this.offer(deviceId);
 		const update = (await this.#update(deviceId))!;
 		this.#event(deviceId, update);
@@ -367,7 +372,8 @@ export class Firmware {
 		const status = STATUS_NAMES[code] ?? "failed";
 		const finished = code !== FW_STATUS.INSTALLED;
 		await this.#sql`
-			UPDATE firmware_updates SET status = ${status}, finished_at = ${finished ? new Date() : null}
+			UPDATE firmware_updates SET status = ${status}, finished_at = ${finished ? new Date() : null},
+				timeouts = timeouts + ${code === FW_STATUS.TIMEOUT ? 1 : 0}
 			WHERE device_id = ${deviceId} AND finished_at IS NULL`;
 		this.#log.info({ deviceId, status }, "Firmware result");
 		this.#event(deviceId, await this.#update(deviceId));

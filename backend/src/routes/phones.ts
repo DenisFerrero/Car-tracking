@@ -5,7 +5,7 @@ import { hashToken, randomToken } from "../auth/secrets.ts";
 import { badRequest, parse, unauthorized } from "../http/errors.ts";
 import { requireDevice, viewerPosition } from "../services/access.ts";
 import { alertDriving } from "../services/driving.ts";
-import { recordPresence } from "../services/drivers.ts";
+import { recordPresence, staysOf } from "../services/drivers.ts";
 import { promptLeftVehicle } from "../services/parking.ts";
 import { idParams } from "./devices.ts";
 import { createVehicle, vehicleBody } from "../services/trackers.ts";
@@ -172,8 +172,8 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		// records them as its driver, without the fixes (a tracker has its own, a viewer can't
 		// write). The others are skipped
 		const named = [...new Set([...body.positions.flatMap(point => point.vehicleId === undefined ? [] : [point.vehicleId]), ...body.parked ? [body.parked.vehicleId] : []])];
-		const cars = named.length === 0 ? [] : await sql<{ id: number; kind: string; role: string; user_id: number }[]>`
-			SELECT v.device_id AS id, d.kind, v.role, v.user_id FROM device_users v JOIN devices d ON d.id = v.device_id
+		const cars = named.length === 0 ? [] : await sql<{ id: number; kind: string; role: string; user_id: number; since: Date }[]>`
+			SELECT v.device_id AS id, d.kind, v.role, v.user_id, v.created_at AS since FROM device_users v JOIN devices d ON d.id = v.device_id
 			JOIN device_users p ON p.user_id = v.user_id AND p.device_id = ${id} AND p.role = 'owner'
 			WHERE v.device_id = ANY (${named}) AND d.kind IN ('vehicle', 'tracker') AND (v.expires_at IS NULL OR v.expires_at > now())`;
 		const vehicles = new Set(cars.filter(car => car.kind === "vehicle" && car.role === "owner").map(car => car.id));
@@ -187,12 +187,12 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		const invalid = body.positions.length - usable.length;
 		const result = (accepted: number) => invalid > 0 ? { accepted, invalid } : { accepted };
 
-		// The owner of the phone at the wheel of each car, from its first to its last fix of the batch
+		// The owner of the phone at the wheel of each car: the stays of the batch (someone else may have
+		// driven between two of them), for a shared car only since it was shared
 		for (const car of cars) {
 			const times = usable.filter(point => point.vehicleId === car.id && point.time.getTime() > oldest(true)
-				&& point.time.getTime() < now + FUTURE_TOLERANCE_MS).map(point => point.time.getTime());
-			if (times.length === 0) continue;
-			await recordPresence(sql, car.id, car.user_id, new Date(Math.min(...times)), new Date(Math.max(...times)));
+				&& point.time.getTime() < now + FUTURE_TOLERANCE_MS && (car.role === "owner" || point.time >= car.since)).map(point => point.time.getTime());
+			for (const stay of staysOf(times)) await recordPresence(sql, car.id, car.user_id, stay.start, stay.end);
 		}
 		const rows = usable
 			.filter(point => point.vehicleId === undefined || vehicles.has(point.vehicleId))

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { DeviceKind } from "../services/access.ts";
 import { z } from "zod";
 import type { Context } from "../context.ts";
+import { lockCount } from "../db.ts";
 import { IMEI_PATTERN } from "../crypto/device.ts";
 import { badRequest, conflict, notFound, parse } from "../http/errors.ts";
 import { requireRecentLogin } from "../http/session.ts";
@@ -342,12 +343,15 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			SELECT u.id FROM users u JOIN friendships f ON f.friend_id = u.id
 			WHERE f.user_id = ${request.auth!.user.id} AND u.id = ${body.userId} AND NOT u.disabled`;
 		if (!user) throw notFound("No friend with this id");
-		const [count] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM device_users WHERE device_id = ${id} AND role = 'viewer'`;
-		if (count!.count >= MAX_SHARES) throw badRequest(`At most ${MAX_SHARES} shares`, "too_many_shares");
-		await sql`
-			INSERT INTO device_users (device_id, user_id, role, expires_at, created_by)
-			VALUES (${id}, ${user.id}, 'viewer', ${body.expiresAt}, ${request.auth!.user.id})
-			ON CONFLICT (device_id, user_id) DO UPDATE SET expires_at = excluded.expires_at`;
+		await sql.begin(async tx => {
+			await lockCount(tx, id);
+			const [count] = await tx<{ count: number }[]>`SELECT count(*)::int AS count FROM device_users WHERE device_id = ${id} AND role = 'viewer'`;
+			if (count!.count >= MAX_SHARES) throw badRequest(`At most ${MAX_SHARES} shares`, "too_many_shares");
+			await tx`
+				INSERT INTO device_users (device_id, user_id, role, expires_at, created_by)
+				VALUES (${id}, ${user.id}, 'viewer', ${body.expiresAt}, ${request.auth!.user.id})
+				ON CONFLICT (device_id, user_id) DO UPDATE SET expires_at = excluded.expires_at`;
+		});
 		await ctx.hub.refreshUser(user.id);
 		return { ok: true, userId: user.id };
 	});
