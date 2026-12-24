@@ -145,7 +145,8 @@ per argomento in `e2e/tests/`:
 - **riavvii** (`restart.spec.ts`, per ultimi): il database e poi il backend riavviati con una
   pagina aperta e un tracker collegato; la sessione resta valida, pagina e tracker si
   ricollegano da soli, i dati ci sono. `run.sh` riavvia i container su richiesta dei test (un
-  file in `e2e/control/`).
+  file in `e2e/control/`) e, allo stesso modo, fa risultare i loro tracker installati da due ore:
+  i punti precedenti all'associazione si scartano.
 
 Le mappe usano tasselli del backend stesso (nessuna richiesta ai server OSM).
 

@@ -452,6 +452,12 @@ abstract class AppLocalizations {
   /// **'{device} è partito'**
   String kindGeofenceExit(String device);
 
+  /// No description provided for @timeOnDay.
+  ///
+  /// In it, this message translates to:
+  /// **'{time} del {day}'**
+  String timeOnDay(String time, String day);
+
   /// No description provided for @notificationBodyAt.
   ///
   /// In it, this message translates to:
@@ -487,6 +493,12 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Nessuna notifica'**
   String get noNotifications;
+
+  /// No description provided for @errTripNotFound.
+  ///
+  /// In it, this message translates to:
+  /// **'Il viaggio è cambiato: aggiorna l\'elenco e riprova'**
+  String get errTripNotFound;
 
   /// No description provided for @errNetwork.
   ///
@@ -715,6 +727,30 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Accesso annullato.'**
   String get loginCancelled;
+
+  /// No description provided for @serverUnencryptedTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Connessione non cifrata'**
+  String get serverUnencryptedTitle;
+
+  /// No description provided for @serverUnencryptedBody.
+  ///
+  /// In it, this message translates to:
+  /// **'Con http:// chi è sulla stessa rete può leggere le posizioni e la tua sessione. Usalo solo per una prova sulla rete di casa.'**
+  String get serverUnencryptedBody;
+
+  /// No description provided for @serverUnreachableTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Server non raggiungibile'**
+  String get serverUnreachableTitle;
+
+  /// No description provided for @serverUnreachableHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Controlla la connessione a Internet. L\'app riprova da sola e rientra senza un nuovo accesso.'**
+  String get serverUnreachableHint;
 
   /// No description provided for @serverChange.
   ///
@@ -2719,6 +2755,18 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Il tracker ha rifiutato il firmware {version}: firma non valida per questo tracker o versione non più nuova'**
   String firmwareRefused(String version);
+
+  /// No description provided for @firmwareCustom.
+  ///
+  /// In it, this message translates to:
+  /// **'Firmware {version}, personale'**
+  String firmwareCustom(String version);
+
+  /// No description provided for @firmwareCustomSub.
+  ///
+  /// In it, this message translates to:
+  /// **'Le sue opzioni hardware (sirena, alimentazione, quadro attivo basso…) non sono salvate nel tracker e un\'immagine ufficiale le perderebbe: installa una volta via USB la versione nuova compilata con le tue opzioni. Con un GNSS esterno serve sempre una tua build'**
+  String get firmwareCustomSub;
 
   /// No description provided for @firmwareUpToDate.
   ///

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { api, fill, open, press, response, reveal, shown, signedIn, t, tap, textStart, watching } from "./support.ts";
+import { api, fill, open, outside, press, response, reveal, shown, signedIn, t, tap, textStart, watching } from "./support.ts";
 import { EVENT, FEATURE, STATUS, Tracker, point } from "./tracker.ts";
 
 // A tracker from its label to the notifications: the owner adds it with IMEI and pairing
@@ -50,6 +50,8 @@ test("tracker added with its label, connected, followed in real time", async () 
 	await watched;
 	await expect(shown(page, t("noPositionReceived"))).toBeVisible();
 
+	// The drive began before the pairing: only a tracker already of the owner can tell it
+	await outside("installed");
 	// A drive: the position comes without reloading the page, with the values of the tracker
 	tracker.send(Array.from({ length: 6 }, (_, i) => point(ago(600 - i * 10), START.lat - 0.01 + i * 0.0005, START.lon, { speed: 62 })));
 	await expect(shown(page, "62 km/h")).toBeVisible();

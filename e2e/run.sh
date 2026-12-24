@@ -28,8 +28,9 @@ SECRET=e2e-client-secret-0123456789abcdef0123
 # Also given to the tests: their trackers encrypt with the keys of their IMEI
 MASTER_KEY=e2e-master-key-0123456789abcdef0123456789
 IMAGE=${E2E_IMAGE:-ct-e2e:local}
-# Restarts asked by the tests (tests/restart.spec.ts): a file <db|app>.restart here, answered
-# with <db|app>.done once the container is ready again
+# Asked by the tests (outside() of tests/support.ts): a file <db|app|installed>.restart here,
+# answered with <name>.done once the container is ready again, or the trackers result installed
+# two hours ago (the points before the pairing are discarded: the tests send a drive already over)
 CONTROL=$ROOT/e2e/control
 # Files of homelab-edge with the state of the backups, read by the administration page
 BACKUPS=$ROOT/e2e/backups
@@ -67,6 +68,8 @@ restarts () {
 			case $name in
 				db) docker restart "$DB" > /dev/null; db_ready ;;
 				app) docker restart "$APP" > /dev/null; app_ready ;;
+				installed) docker exec "$DB" psql -q -h 127.0.0.1 -U postgres -d car_tracking -c \
+					"UPDATE tracker_installations SET installed_at = now() - interval '2 hours' WHERE installed_at > now() - interval '2 hours'" ;;
 			esac
 			mv "$request" "$CONTROL/$name.done"
 		done

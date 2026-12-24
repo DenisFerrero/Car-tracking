@@ -200,6 +200,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String timeOnDay(String time, String day) {
+    return '$time on $day';
+  }
+
+  @override
   String notificationBodyAt(String device, String time) {
     return '$device, at $time';
   }
@@ -222,6 +227,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noNotifications => 'No notifications';
+
+  @override
+  String get errTripNotFound =>
+      'The trip has changed: refresh the list and try again';
 
   @override
   String get errNetwork => 'Server unreachable';
@@ -343,6 +352,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loginCancelled => 'Login cancelled.';
+
+  @override
+  String get serverUnencryptedTitle => 'Connection not encrypted';
+
+  @override
+  String get serverUnencryptedBody =>
+      'With http:// anyone on the same network can read the positions and your session. Use it only for a test on your home network.';
+
+  @override
+  String get serverUnreachableTitle => 'Server unreachable';
+
+  @override
+  String get serverUnreachableHint =>
+      'Check the Internet connection. The app tries again by itself and gets back in without a new login.';
 
   @override
   String serverChange(String host) {
@@ -1569,6 +1592,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String firmwareRefused(String version) {
     return 'The tracker refused firmware $version: signature not valid for this tracker or version not newer';
   }
+
+  @override
+  String firmwareCustom(String version) {
+    return 'Firmware $version, custom build';
+  }
+
+  @override
+  String get firmwareCustomSub =>
+      'Its hardware options (siren, power supply, ignition active low…) aren\'t saved in the tracker and an official image would drop them: install once over USB the new version built with your options. An external GNSS always needs a build of yours';
 
   @override
   String firmwareUpToDate(String version) {

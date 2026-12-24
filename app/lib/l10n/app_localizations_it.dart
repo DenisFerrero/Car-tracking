@@ -200,6 +200,11 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String timeOnDay(String time, String day) {
+    return '$time del $day';
+  }
+
+  @override
   String notificationBodyAt(String device, String time) {
     return '$device, ore $time';
   }
@@ -222,6 +227,10 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get noNotifications => 'Nessuna notifica';
+
+  @override
+  String get errTripNotFound =>
+      'Il viaggio è cambiato: aggiorna l\'elenco e riprova';
 
   @override
   String get errNetwork => 'Server non raggiungibile';
@@ -344,6 +353,20 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get loginCancelled => 'Accesso annullato.';
+
+  @override
+  String get serverUnencryptedTitle => 'Connessione non cifrata';
+
+  @override
+  String get serverUnencryptedBody =>
+      'Con http:// chi è sulla stessa rete può leggere le posizioni e la tua sessione. Usalo solo per una prova sulla rete di casa.';
+
+  @override
+  String get serverUnreachableTitle => 'Server non raggiungibile';
+
+  @override
+  String get serverUnreachableHint =>
+      'Controlla la connessione a Internet. L\'app riprova da sola e rientra senza un nuovo accesso.';
 
   @override
   String serverChange(String host) {
@@ -1575,6 +1598,15 @@ class AppLocalizationsIt extends AppLocalizations {
   String firmwareRefused(String version) {
     return 'Il tracker ha rifiutato il firmware $version: firma non valida per questo tracker o versione non più nuova';
   }
+
+  @override
+  String firmwareCustom(String version) {
+    return 'Firmware $version, personale';
+  }
+
+  @override
+  String get firmwareCustomSub =>
+      'Le sue opzioni hardware (sirena, alimentazione, quadro attivo basso…) non sono salvate nel tracker e un\'immagine ufficiale le perderebbe: installa una volta via USB la versione nuova compilata con le tue opzioni. Con un GNSS esterno serve sempre una tua build';
 
   @override
   String firmwareUpToDate(String version) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { api, fill, open, press, response, reveal, shown, signedIn, t, tap, watching } from "./support.ts";
+import { api, fill, open, outside, press, response, reveal, shown, signedIn, t, tap, watching } from "./support.ts";
 import { Tracker, point } from "./tracker.ts";
 
 // Two people, each in a browser of their own: the administrator and Bea become friends with
@@ -22,6 +22,7 @@ test.beforeAll(async ({ browser }) => {
 	bea = await signedIn(browser, "bea");
 	// A tracker of the administrator, already on the road (its pairing is in tracker.spec.ts)
 	({ id: device } = await api<{ id: number }>(owner, "POST", "/api/devices/claim", { imei: tracker.imei, code: tracker.code, name: NAME }));
+	await outside("installed");
 	await tracker.connect();
 	tracker.send([point(ago(120), 45.07, 7.68, { speed: 40 })]);
 });
@@ -67,8 +68,12 @@ test("shared view only: followed in real time, nothing else", async () => {
 	await bea.getByRole("button", { name: new RegExp(NAME) }).first().click();
 	await watched;
 	await expect(shown(bea, t("viewerNotice", { owner: "Amministratore", until: "" }))).toBeVisible();
-	tracker.send([point(ago(30), 45.071, 7.681, { speed: 48 })]);
+	// Of before the share: the owner's only
+	tracker.send([point(ago(60), 45.0705, 7.6805, { speed: 44 })]);
+	tracker.send([point(ago(0), 45.071, 7.681, { speed: 48 })]);
 	await expect(shown(bea, "48 km/h")).toBeVisible();
+	const { positions } = await api<{ positions: { speed: number }[] }>(bea, "GET", `/api/devices/${device}/positions?from=${ago(3600).toISOString()}&to=${ago(-60).toISOString()}`);
+	expect(positions.map(position => position.speed)).toEqual([48]);
 	// Only the live page and the areas: no history, analysis, settings
 	await expect(bea.getByRole("tab")).toHaveCount(2);
 	for (const tab of ["tabLive", "tabAreas"]) await expect(bea.getByRole("tab", { name: t(tab) })).toBeVisible();

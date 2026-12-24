@@ -152,7 +152,8 @@ official image) on the same Docker network. The scenarios, one file per topic in
 - **restarts** (`restart.spec.ts`, last): the database and then the backend restarted with a
   page open and a tracker connected; the session stays valid, page and tracker connect again
   by themselves, the data are there. `run.sh` restarts the containers when the tests ask (a
-  file in `e2e/control/`).
+  file in `e2e/control/`) and, the same way, makes their trackers result installed two hours ago:
+  the points of before the pairing are discarded.
 
 The maps use tiles of the backend itself (no requests to the OSM servers).
 

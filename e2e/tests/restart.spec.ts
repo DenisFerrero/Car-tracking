@@ -1,6 +1,5 @@
-import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { api, open, response, semantics, shown, signedIn, t, textStart, watching } from "./support.ts";
+import { api, open, outside, response, semantics, shown, signedIn, t, textStart, watching } from "./support.ts";
 import { Tracker, point } from "./tracker.ts";
 
 // Restarts with a page open and a tracker connected (run last: project "restart" of
@@ -11,25 +10,16 @@ import { Tracker, point } from "./tracker.ts";
 
 test.describe.configure({ mode: "serial" });
 
-const control = new URL("../control/", import.meta.url);
 const tracker = new Tracker("352099001761481");
 let page: Page;
 let device = 0;
 
 const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
 
-/** A container restarted by run.sh, ready again */
-async function restart (name: "db" | "app"): Promise<void> {
-	const done = new URL(`${name}.done`, control);
-	fs.rmSync(done, { force: true });
-	fs.writeFileSync(new URL(`${name}.restart`, control), "");
-	await expect.poll(() => fs.existsSync(done), { timeout: 150_000, intervals: [1000] }).toBe(true);
-	fs.rmSync(done);
-}
-
 test.beforeAll(async ({ browser }) => {
 	page = await signedIn(browser, "amministratore");
 	({ id: device } = await api<{ id: number }>(page, "POST", "/api/devices/claim", { imei: tracker.imei, code: tracker.code, name: "Riavvii e2e" }));
+	await outside("installed");
 	await tracker.connect();
 });
 test.afterAll(async () => {
@@ -45,7 +35,7 @@ test("database restarted: the backend goes on", async () => {
 	tracker.send([point(ago(300), 45.46, 9.19, { speed: 41 })]);
 	await expect(shown(page, "41 km/h")).toBeVisible();
 
-	await restart("db");
+	await outside("db");
 	// The API answers again, with new connections to the database
 	await expect.poll(async () => (await page.request.get("/api/devices")).status(), { timeout: 60_000 }).toBe(200);
 	tracker.send([point(ago(240), 45.461, 9.19, { speed: 52 })]);
@@ -55,7 +45,7 @@ test("database restarted: the backend goes on", async () => {
 test("backend restarted: session kept, page and tracker back by themselves, data there", async () => {
 	test.setTimeout(240_000);
 	const back = watching(page, device);
-	await restart("app");
+	await outside("app");
 	// The tracker was asked to come back later (shutdown): it connects again and drives, maybe
 	// before the page is back
 	await tracker.connect();
