@@ -141,6 +141,7 @@ describe("crashes, driving style and drivers", { skip: SKIP }, () => {
 		await h.befriend(anna, carla);
 		car = await h.claim(anna, IMEI, "Panda");
 		await h.api("POST", `/api/devices/${car}/shares`, { token: anna.token, body: { userId: bruno.id, expiresAt: null } });
+		await h.sharedSince(car);
 		tracker = await Tracker.connect(h, IMEI);
 		await tracker.hello("3.2.0");
 		annaLive = await h.live(anna.token);

@@ -119,8 +119,15 @@ export const EVENT = {
 /** Events of the alarms (the points counted as alarms of the day): not the driving style */
 export const ALARM_EVENTS = 0xff & ~EVENT.HARSH;
 
-/** Optional hardware of the tracker, in the HELLO */
-export const FEATURE = { CAR_ALARM: 0x01 } as const;
+/**
+ * Hardware of the tracker, in the HELLO. OPTIONS_SAVED: the options before it are in its memory, where
+ * the official images find them (they are built with none). GNSS_EXTERNAL: no official image reads it
+ */
+export const FEATURE = { CAR_ALARM: 0x01, POWER_GOOD: 0x02, VOLTAGE: 0x04, IGNITION_LOW: 0x08, OPTIONS_SAVED: 0x10, GNSS_EXTERNAL: 0x20 } as const;
+
+/** An official image would leave out some of its hardware: the siren, or every trip with an ignition active low */
+export const losesHardware = (features: number): boolean =>
+	(features & FEATURE.GNSS_EXTERNAL) !== 0 || (features !== 0 && (features & FEATURE.OPTIONS_SAVED) === 0);
 
 const FLAG_STATUS_MASK = 0x03;
 const FLAG_ALTITUDE = 0x04;

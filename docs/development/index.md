@@ -48,7 +48,8 @@ codice legge più, con la nota `-- additive:` e il loro nome in `DROPPED` di
   additiva (es. un `CHECK` allargato con drop e add) si segna con un commento
   `-- additive: <motivo>` sulla riga prima; le tabelle create nello stesso file sono libere;
 - **verifica dell'aggiornamento**: `npm run check-upgrade [ref]` crea lo schema della versione
-  precedente (ultimo tag `v*`, o il ref indicato) con i suoi dati di prova, applica le
+  precedente (l'ultima release prima del commit e, se è una pre-release, anche l'ultima stabile; o il ref
+  indicato) con i suoi dati di prova, applica le
   migrazioni nuove (due volte: la seconda non deve fare nulla) e confronta ogni riga e
   colonna di prima. Usa `UPGRADE_DATABASE_URL` (nome che finisce per `_upgrade`) o avvia da
   solo un container TimescaleDB sulla porta 55434, usato con l'account del backend (non

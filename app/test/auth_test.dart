@@ -50,6 +50,45 @@ void main() {
     expect(find.byType(ServerSetupScreen), findsOneWidget);
   });
 
+  testWidgets('start without network: no login asked, back in by itself or with the button', (tester) async {
+    final auth = AuthBackend('full');
+    auth.backend.offline = true;
+    final app = TestApp(auth.backend, web: false, token: 'saved');
+    await app.start(tester);
+    expect(find.byType(OfflineScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsNothing);
+
+    // Still offline: the button leaves the page there
+    await tapAndSettle(tester, find.byKey(const Key('retryServer')));
+    expect(find.byType(OfflineScreen), findsOneWidget);
+
+    auth.backend.offline = false;
+    await tester.pump(const Duration(minutes: 1));
+    await settle(tester);
+    expect(app.store.value, 'saved');
+    expect(app.session.loggedIn, isTrue);
+    expect(find.byType(MapOverviewScreen), findsOneWidget);
+  });
+
+  testWidgets('page of a Wi-Fi network instead of the server: unreachable, the server can be changed', (tester) async {
+    final auth = AuthBackend('full');
+    auth.backend.on('GET', '/api/config', (_) => RawReply('<html>portal</html>'.codeUnits, {'content-type': 'text/html'}));
+    final app = TestApp(auth.backend, web: false, token: 'saved');
+    await app.start(tester);
+    expect(find.byType(OfflineScreen), findsOneWidget);
+    await tapAndSettle(tester, find.text(it.serverChange('tracking.test')));
+    expect(find.byType(ServerSetupScreen), findsOneWidget);
+    expect(app.session.unreachable, isFalse);
+  });
+
+  testWidgets('session refused at the start: the login, not the offline page', (tester) async {
+    final auth = AuthBackend();
+    auth.backend.on('GET', '/api/auth/session', (_) => Reply.error(401, 'unauthorized'));
+    final app = TestApp(auth.backend, web: false, token: 'old');
+    await app.start(tester);
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
   testWidgets('mobile: closed tab, refused user, then login with the token', (tester) async {
     final auth = AuthBackend();
     final app = TestApp(auth.backend, web: false);

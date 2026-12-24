@@ -46,16 +46,20 @@
   it) and rate limits are decided on the route found by the router, never on the raw address
   of the request: the router decodes the path, so `/%61pi/admin/...` reaches the route of
   `/api/admin/...` with all its checks.
-- **Sensitive actions**: pausing the antitheft, turning alarms off, removing a vehicle or its
-  tracker, shares (new or changed), public links, closing other sessions and deleting the
-  account (also another user or a firmware from the administration) need an authentication at
+- **Sensitive actions**: pausing the antitheft, turning alarms and alerts off or making them less
+  strict, areas with notifications deleted, moved or silenced, removing a vehicle or its tracker,
+  shares (new, changed, removed or left, also by removing a friend), public links, closing other sessions, moving the
+  tracker, installing a firmware, turning push notifications off and deleting the account (from
+  the administration also blocking or deleting a user and deleting a firmware) need an authentication at
   Authelia of the last 15 minutes (`step_up_required`): the app has the user log in again, with
   the second factor. What counts is the time of the real authentication (`auth_time` of the
   id_token), not of the session: a silent login, with Authelia still remembering the user,
   isn't recent. A stolen session (a phone left unlocked, a copied token) can't turn off the
   protection of the car, close the session of the owner (and with it the alarms on their phone)
   or give its position to others. On the phone the app can also ask for the fingerprint or the
-  PIN when it opens.
+  PIN when it opens. The exception is the **renewal** of the push subscription, which the app
+  does by itself when Google changes the address of the phone: it stays free, but with a login
+  that isn't recent the old address gets the notice *Notifications moved to another device*.
 - **End of a session**: logout, closing it from **Account → Sessions**, closing the other
   sessions and blocking also close its realtime channel at once; expiry and no login for
   `OIDC_REAUTH_DAYS` days (user removed from the group in lldap) close it within 30 seconds.
@@ -71,9 +75,10 @@
 - **Temporary links to the position**: tokens of 32 random bytes, only their hash in the
   database; 1-24 hours long, at most 5 active per device, revocable. The public page reads
   only name, color, kind and latest position (no history, IMEI or account) with a rate limit
-  of its own; expired, revoked or unknown links all answer 404.
+  of its own; links expired, revoked, unknown or of a blocked user all answer 404.
 - **Phones**: positions are uploaded with an upload token valid only for that phone, renewed
-  at every start of the sharing and kept in the encrypted storage of the system (as the
+  at every start of the sharing, cancelled when the session that asked for it is closed or the
+  user is blocked, and kept in the encrypted storage of the system (as the
   session); the app is excluded from the Android backups and from the transfer to a new phone,
   queue of the positions included. A fix can name only a vehicle owned by the owner of the
   phone, others are skipped.

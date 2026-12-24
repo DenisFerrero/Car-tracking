@@ -48,7 +48,8 @@ the CI too:
   additive (e.g. a `CHECK` widened with drop and add) is marked with a comment
   `-- additive: <reason>` on the line before; tables created in the same file are free;
 - **upgrade check**: `npm run check-upgrade [ref]` creates the schema of the previous version
-  (latest `v*` tag, or the ref given) with its test data, applies the new migrations (twice:
+  (the latest release before the commit and, when that is a pre-release, the latest stable one
+  too; or the ref given) with its test data, applies the new migrations (twice:
   the second must do nothing) and compares every row and column from before. It uses
   `UPGRADE_DATABASE_URL` (a name ending in `_upgrade`) or starts a TimescaleDB container on
   port 55434 by itself, used with the account of the backend (not a superuser) as in

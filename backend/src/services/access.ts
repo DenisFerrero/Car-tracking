@@ -20,6 +20,17 @@ export interface Access {
 	since: Date;
 }
 
+/** Viewers see the last day at most, and nothing before the start of their share */
+const VIEWER_MAX_AGE_MS = 24 * 3600e3;
+
+/** What happened at `time` can be shown: a point kept by the tracker or by the phone can arrive days later */
+export function canSee (access: Pick<Access, "role" | "since">, time: Date, now = Date.now()): boolean {
+	if (access.role === "owner") return true;
+	// The points of the trackers have the resolution of a second
+	const since = Math.floor(access.since.getTime() / 1000) * 1000;
+	return time.getTime() >= Math.max(since, now - VIEWER_MAX_AGE_MS);
+}
+
 const ACTIVE = "(du.expires_at IS NULL OR du.expires_at > now())";
 
 interface AccessRow {

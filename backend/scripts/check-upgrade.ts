@@ -10,7 +10,8 @@ import { resetSchema } from "../src/test/reset.ts";
 // schema of a previous version with its data (the load test seed of that version, when it
 // has one), then the migrations of this checkout. Every row of every table and column that
 // was there must still be there, unchanged (except DROPPED); a second start applies nothing.
-//   npm run check-upgrade                 previous version: the latest release (tag v*), else the parent commit
+//   npm run check-upgrade                 previous versions: the latest release before this
+//                                         commit and the latest stable one (tags v*), else the parent commit
 //   npm run check-upgrade -- v2.4.0       a given version
 // The database: a TimescaleDB container started for the check, used as in production with the
 // account of the backend (owner of the database, not a superuser: scripts/owner-database.sql),
@@ -35,7 +36,17 @@ const tryGit = (...args: string[]) => {
 	}
 };
 
-const ref = process.argv[2] ?? tryGit("describe", "--tags", "--abbrev=0", "--match", "v*") ?? "HEAD~1";
+// Without a version: the latest release before this commit (in a release this commit has a tag
+// too, comparing it with itself would always pass) and, when that is a pre-release, also the
+// latest stable one: who runs it upgrades from there
+const latest = (...exclude: string[]) => tryGit("describe", "--tags", "--abbrev=0", "--match", "v*", ...exclude, "HEAD^");
+const versions = [...new Set([latest(), latest("--exclude", "*-*")])].filter(tag => tag !== null);
+if (process.argv[2] === undefined && versions.length > 1) {
+	for (const version of versions) execFileSync(process.execPath, [import.meta.filename, version], { stdio: "inherit" });
+	process.exit(0);
+}
+
+const ref = process.argv[2] ?? versions[0] ?? "HEAD~1";
 if (tryGit("rev-parse", "--verify", "--quiet", `${ref}^{commit}`) === null) {
 	console.error(`${ref} is not a commit of this repository (in the CI: checkout with fetch-depth 0)`);
 	process.exit(1);

@@ -45,6 +45,7 @@ services:
       OIDC_ACCESS_GROUP: ${OIDC_ACCESS_GROUP:-car-tracking}
       OIDC_ADMIN_GROUP: ${OIDC_ADMIN_GROUP:-car-tracking-admin}
       OIDC_REAUTH_DAYS: ${OIDC_REAUTH_DAYS:-30}
+      OIDC_RELINK_UNTIL: ${OIDC_RELINK_UNTIL:-}
       USERS_ADMIN_URL: https://${USERS_HOST:-utenti.${BASE_DOMAIN}}
       # Traefik on the docker network
       TRUST_PROXY: uniquelocal

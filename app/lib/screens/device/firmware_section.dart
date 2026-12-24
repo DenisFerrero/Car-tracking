@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
+import '../../core/recent_login.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Firmware of a tracker: version, newer images of its variant, state of the update
@@ -41,9 +42,14 @@ class FirmwareSection extends ConsumerWidget {
       if (event?['type'] == 'firmware' && event?['deviceId'] == deviceId) ref.invalidate(firmwareProvider(deviceId));
     });
 
-    Future<void> guard(Future<void> Function() action) async {
+    /// [sensitive]: a recent login first when the server asks for it (withRecentLogin)
+    Future<void> guard(Future<void> Function() action, {bool sensitive = false}) async {
       try {
-        await action();
+        if (sensitive) {
+          if (!await withRecentLogin(context, ref, action)) return;
+        } else {
+          await action();
+        }
         ref.invalidate(firmwareProvider(deviceId));
       } on ApiException catch (error) {
         if (context.mounted) showError(context, error);
@@ -65,7 +71,9 @@ class FirmwareSection extends ConsumerWidget {
           ],
         ),
       );
-      if (ok == true) await guard(() => ref.read(apiProvider).post('/api/devices/$deviceId/firmware', {'firmwareId': image['id']}));
+      if (ok == true) {
+        await guard(() => ref.read(apiProvider).post('/api/devices/$deviceId/firmware', {'firmwareId': image['id']}), sensitive: true);
+      }
     }
 
     return ref.watch(firmwareProvider(deviceId)).when(
@@ -100,7 +108,13 @@ class FirmwareSection extends ConsumerWidget {
                   subtitle: (available.first['notes'] as String).isEmpty ? null : Text(available.first['notes'] as String),
                   trailing: FilledButton(onPressed: () => install(available.first), child: Text(l.firmwareInstall)),
                 ),
-              if (!pending && available.isEmpty && update == null)
+              if (!pending && available.isEmpty && data['customBuild'] == true)
+                ListTile(
+                  leading: const Icon(Icons.build),
+                  title: Text(l.firmwareCustom(data['version'] as String)),
+                  subtitle: Text(l.firmwareCustomSub),
+                )
+              else if (!pending && available.isEmpty && update == null)
                 ListTile(leading: const Icon(Icons.verified), title: Text(l.firmwareUpToDate(data['version'] as String))),
               SwitchListTile(
                 key: const Key('autoUpdate'),

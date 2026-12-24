@@ -27,6 +27,8 @@ Requirements and notes:
 - **Login**: *Log in* opens the [Authelia](../server/access.md) page in a Custom Tab of the
   phone browser (saved passwords and passkeys work there), which goes back to the app with
   `cartracking://auth`. A browser with Custom Tabs is needed (Chrome, Firefox, Edge...).
+- **Without network at the start**: the app shows *Server unreachable*, tries again by itself
+  (from 5 seconds to a minute) and gets back in with the session it has, without a new login.
 - **Notifications**: they arrive in the open app (on the realtime channel) and stay in the
   list of notifications. With [push notifications](../server/push.md) they also arrive with
   the app closed (Firebase Cloud Messaging, content encrypted for the phone): they are turned

@@ -2,6 +2,7 @@
 #include "connections.h"
 #include "uplink.h"
 #include <Arduino.h>
+#include <Preferences.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
@@ -95,13 +96,13 @@ bool otaPending() {
   return offered;
 }
 
-void otaRun(unsigned long budgetMs, ConnectFunction connect) {
-  if (!offered) return;
+bool otaRun(unsigned long budgetMs, ConnectFunction connect, bool (*interrupted)()) {
+  if (!offered) return false;
   if (!started) {
     if (!Update.begin(current.size, U_FLASH)) {
       sendResult(FW_TOO_BIG);
       reset();
-      return;
+      return false;
     }
     mbedtls_sha256_init(&sha);
     mbedtls_sha256_starts(&sha, 0);
@@ -111,6 +112,11 @@ void otaRun(unsigned long budgetMs, ConnectFunction connect) {
   unsigned long start = millis();
   windowEnd = received;
   while (!failed && received < current.size && millis() - start < budgetMs) {
+    if (interrupted()) {
+      Serial.println("[OTA] Interrupted, again after it");
+      reset();
+      return false;
+    }
     if (!uplinkReady()) {
       // The offer of the new connection sets windowEnd = received: the download resumes
       if (!connect()) delay(1000);
@@ -124,7 +130,7 @@ void otaRun(unsigned long budgetMs, ConnectFunction connect) {
   if (failed || received < current.size) {
     sendResult(failed ? failure : FW_TIMEOUT);
     reset();
-    return;
+    return false;
   }
 
   uint8_t digest[32];
@@ -132,20 +138,45 @@ void otaRun(unsigned long budgetMs, ConnectFunction connect) {
   if (memcmp(digest, current.sha256, 32) != 0) {
     sendResult(FW_BAD_HASH);
     reset();
-    return;
+    return false;
   }
   mbedtls_sha256_free(&sha);
   started = false;
   if (!Update.end(true)) {
     sendResult(FW_WRITE_FAILED);
     reset();
-    return;
+    return false;
   }
   sendResult(FW_INSTALLED);
   Serial.printf("[OTA] Firmware %s installed, rebooting\n", current.version);
+  return true;
+}
+
+void otaRestart(uint32_t pauseSec) {
+  Preferences prefs;
+  prefs.begin("ota", false);
+  prefs.putUChar("wait", OTA_ROLLBACK_ATTEMPTS);
+  prefs.putUInt("pause", pauseSec);
+  prefs.end();
   uplinkPoll(1000);
   serverDisconnect();
   ESP.restart();
+}
+
+// Connections a firmware just installed can still fail, 0 = confirmed (NVS: it survives the reboot)
+static uint8_t attemptsLeft() {
+  Preferences prefs;
+  prefs.begin("ota", false);
+  uint8_t left = prefs.getUChar("wait", 0);
+  prefs.end();
+  return left;
+}
+
+static void setAttemptsLeft(uint8_t left) {
+  Preferences prefs;
+  prefs.begin("ota", false);
+  prefs.putUChar("wait", left);
+  prefs.end();
 }
 
 void otaConfirm() {
@@ -153,4 +184,30 @@ void otaConfirm() {
   if (confirmed) return;
   confirmed = true;
   esp_ota_mark_app_valid_cancel_rollback();
+  if (attemptsLeft() > 0) setAttemptsLeft(0);
+}
+
+uint32_t otaTakePause() {
+  Preferences prefs;
+  prefs.begin("ota", false);
+  uint32_t seconds = prefs.getUInt("pause", 0);
+  if (seconds != 0) prefs.putUInt("pause", 0);
+  prefs.end();
+  return seconds;
+}
+
+bool otaUnconfirmed() {
+  return attemptsLeft() > 0;
+}
+
+void otaAttemptFailed() {
+  uint8_t left = attemptsLeft();
+  if (left == 0) return;
+  setAttemptsLeft(left - 1);
+  Serial.printf("[OTA] New firmware without the server, %u attempts left\n", (unsigned)(left - 1));
+  if (left > 1 || !Update.canRollBack()) return;
+  if (Update.rollBack()) {
+    Serial.println("[OTA] Back to the previous firmware");
+    ESP.restart();
+  }
 }

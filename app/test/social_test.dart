@@ -702,6 +702,42 @@ void main() {
       expect(app.phoneService.stored!.token, 'upload-2');
     });
 
+    testWidgets('session over or server changed: the sharing of before stops, not without network', (tester) async {
+      const running = PhoneConfig(server: 'https://tracking.test', userId: 1, deviceId: 3, token: 'upload-1');
+      const prefs = {'phone.1.device': 3};
+      Future<TestApp> open(FakeBackend backend) async {
+        final app = TestApp(backend, web: false, token: 't');
+        await app.phoneService.start(running, labels: {'title': ''});
+        await app.start(tester, prefs: prefs);
+        return app;
+      }
+
+      // Ended while the app was closed
+      final ended = await open(fullBackend()..on('GET', '/api/auth/session', (_) => {'stage': null}));
+      expect(await ended.phoneService.running(), isFalse);
+      expect(ended.phoneService.stored, isNull);
+
+      // Not known without network: it goes on, until the server is changed
+      final backend = fullBackend()..offline = true;
+      final offline = await open(backend);
+      expect(await offline.phoneService.running(), isTrue);
+      await offline.session.changeServer();
+      await settle(tester);
+      // The server is told of the logout as soon as it answers
+      backend.offline = false;
+      await tester.pump(const Duration(seconds: 6));
+      expect(backend.calls('/api/auth/logout', 'POST').last.headers['authorization'], 'Bearer t');
+      expect(await offline.phoneService.running(), isFalse);
+
+      // Service closed by the system before the logout: its token goes as well
+      final closed = TestApp(fullBackend(), web: false, token: 't');
+      await closed.start(tester, prefs: prefs);
+      closed.phoneService.stored = running;
+      await closed.session.logout();
+      await settle(tester);
+      expect(closed.phoneService.stored, isNull);
+    });
+
     testWidgets('service of another user stopped, deleted phone forgotten at the login', (tester) async {
       final backend = fullBackend()..on('POST', '/api/phones/3/token', (_) => Reply.error(404, 'not_found'));
       final app = TestApp(backend, web: false);

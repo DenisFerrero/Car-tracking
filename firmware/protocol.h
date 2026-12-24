@@ -66,8 +66,15 @@ const uint8_t EVENT_CAR_ALARM_END = 0x20;
 const uint8_t EVENT_CRASH = 0x40;
 const uint8_t EVENT_HARSH = 0x80;
 
-// Optional hardware of the tracker, told to the server in the HELLO
-const uint32_t FEATURE_CAR_ALARM = 0x01;
+// Hardware of the tracker, told to the server in the HELLO. The official images are compiled with
+// none and take the options saved in the NVS (options.h): the server offers them to a tracker with
+// options only with FEATURE_OPTIONS_SAVED, never with a hardware they can't handle
+const uint32_t FEATURE_CAR_ALARM = 0x01;      // ALARM_INPUT_SENSE
+const uint32_t FEATURE_POWER_GOOD = 0x02;     // POWER_GOOD_SENSE
+const uint32_t FEATURE_VOLTAGE = 0x04;        // VEHICLE_VOLTAGE_SENSE
+const uint32_t FEATURE_IGNITION_LOW = 0x08;   // IGNITION_ACTIVE_LEVEL LOW
+const uint32_t FEATURE_OPTIONS_SAVED = 0x10;  // The options above are in the NVS
+const uint32_t FEATURE_GNSS_EXTERNAL = 0x20;  // GNSS_SOURCE_EXTERNAL: not in the official images
 
 const size_t KEY_SIZE = 32;
 const size_t TAG_SIZE = 8;

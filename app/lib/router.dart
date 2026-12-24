@@ -27,7 +27,7 @@ import 'screens/summary_screen.dart';
 /// Routes. The session decides where the user can go: server address (mobile), login,
 /// then the platform.
 GoRouter buildRouter(Session session) {
-  const public = ['/splash', '/server', '/login'];
+  const public = ['/splash', '/server', '/offline', '/login'];
   // Page asked before the login (deep link, notification): opened once inside. On the web
   // the login leaves the page: the backend brings the browser back to it.
   String? wanted;
@@ -55,7 +55,7 @@ GoRouter buildRouter(Session session) {
         return page;
       }
       if (!session.api.web && !session.api.hasServer) return hold(state, '/server');
-
+      if (session.unreachable) return hold(state, '/offline');
       if (session.stage != Stage.full) return hold(state, '/login');
       if (!public.contains(location)) return null;
       final target = wanted ?? '/';
@@ -66,6 +66,7 @@ GoRouter buildRouter(Session session) {
     routes: [
       GoRoute(path: '/splash', builder: (context, state) => const Scaffold(body: Center(child: CircularProgressIndicator()))),
       GoRoute(path: '/server', builder: (context, state) => const ServerSetupScreen()),
+      GoRoute(path: '/offline', builder: (context, state) => const OfflineScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(path: '/l/:token', builder: (context, state) => PublicLinkScreen(token: state.pathParameters['token']!)),
       StatefulShellRoute.indexedStack(

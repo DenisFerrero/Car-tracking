@@ -287,8 +287,9 @@ class PhoneUploader {
   int _pauseVersion = 0;
   int _pauseSent = 0;
   int? _batterySent;
-  // The queue read back from the file: the first upload waits for it
+  // The queue and the pause read back from the file: the first fix and upload wait for them
   Future<void>? _restored;
+  bool _ready = false;
   // Writes of the file one at a time, the last state wins
   Future<void>? _saving;
   bool _saveAgain = false;
@@ -326,7 +327,7 @@ class PhoneUploader {
   bool get waiting => onlyInCar && autoVehicleId == null;
 
   void start() {
-    _restored = _restore();
+    _restored = _restore().whenComplete(() => _ready = true);
     _subscription = _fixes.listen(_onFix);
     // Waiting for the car from the start: the app and the notification show it
     if (waiting) onStatus?.call(status);
@@ -350,6 +351,8 @@ class PhoneUploader {
     pausedUntil = duration == null ? null : DateTime.now().add(duration);
     if (duration != null) _resume = Timer(duration, () => pause(null));
     _pauseVersion++;
+    // Kept on file: a restart of the service must not end the pause
+    _save();
     onStatus?.call(status);
     flush();
   }
@@ -404,6 +407,7 @@ class PhoneUploader {
       _leaving?.cancel();
       _leaving = Timer(leaveAfter, () {
         _parked = (vehicle: before, time: time);
+        _save();
         flush();
       });
     }
@@ -414,8 +418,10 @@ class PhoneUploader {
     }
   }
 
-  void _onFix(Fix fix) {
-    if (paused || waiting) return;
+  Future<void> _onFix(Fix fix) async {
+    // The pause of before a restart, if any, comes first
+    if (!_ready) await _restored;
+    if (paused || waiting || _stopped) return;
     final valid = sanitizeFix(fix);
     if (valid == null) return;
     lastFix = valid;
@@ -485,13 +491,13 @@ class PhoneUploader {
         // sent go by identity: the oldest ones may have left the queue meanwhile (full)
         final done = batch.toSet();
         _queue.removeWhere(done.contains);
-        _save();
         lastSent = DateTime.now();
         sent = true;
         _batterySent = level ?? _batterySent;
         // Changed again while sending: the new state goes with the next request
         _pauseSent = pauseVersion;
         if (identical(_parked, parked)) _parked = null;
+        _save();
       }
     } on Exception {
       // Offline or no answer in time: tried again below
@@ -532,6 +538,8 @@ class PhoneUploader {
             'server': config.server,
             'userId': config.userId,
             'deviceId': config.deviceId,
+            'pausedUntil': ?pausedUntil?.millisecondsSinceEpoch,
+            if (_parked case final parked?) 'parked': [parked.vehicle, parked.time.millisecondsSinceEpoch],
             'fixes': [
               for (final item in _queue)
                 [item.fix.time.millisecondsSinceEpoch, item.fix.lat, item.fix.lon, item.fix.accuracy, item.fix.speed, item.fix.altitude, item.vehicle],
@@ -552,13 +560,27 @@ class PhoneUploader {
     }
   }
 
-  /// Fixes of the queue saved before a restart, ahead of the new ones
+  /// Fixes of the queue saved before a restart, ahead of the new ones, with the pause and the
+  /// car left still to be told to the server
   Future<void> _restore() async {
     final text = await store?.read().catchError((Object _) => null);
     if (text == null) return;
     try {
       final json = jsonDecode(text);
       if (json is! Map || json['server'] != config.server || json['userId'] != config.userId || json['deviceId'] != config.deviceId) return;
+      if (json['pausedUntil'] case final int time when _pauseVersion == 0) {
+        final left = DateTime.fromMillisecondsSinceEpoch(time).difference(DateTime.now());
+        if (left > Duration.zero) {
+          pausedUntil = DateTime.fromMillisecondsSinceEpoch(time);
+          _resume = Timer(left, () => pause(null));
+          onStatus?.call(status);
+        }
+        // The server hears it again: it may not have known, or the pause ended meanwhile
+        _pauseVersion++;
+      }
+      if (json['parked'] case [final int vehicle, final int time]) {
+        _parked ??= (vehicle: vehicle, time: DateTime.fromMillisecondsSinceEpoch(time));
+      }
       final restored = <_Queued>[
         for (final item in json['fixes'] as List)
           if (item case [final int time, final num lat, final num lon, final num accuracy, final num? speed, final num? altitude, final int? vehicle])
@@ -576,7 +598,7 @@ class PhoneUploader {
       _queue.insertAll(0, restored);
       if (_queue.length > maxQueue) _queue.removeRange(0, _queue.length - maxQueue);
       lastFix ??= restored.lastOrNull?.fix;
-      if (restored.isEmpty) return;
+      if (restored.isEmpty && _pauseVersion == _pauseSent && _parked == null) return;
     } on Object {
       // Not a queue (a file cut by a crash): nothing to restore
       return;

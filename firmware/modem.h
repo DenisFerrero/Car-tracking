@@ -20,6 +20,8 @@ struct ModemInfo {
 // connection mode: the modem hosts the GNSS and gives the IMEI.
 bool modemPowerOn();
 void modemPowerOff();
+// It answers: false when it's off, stuck or restarting
+bool modemAlive();
 ModemInfo modemReadInfo();
 
 // Cellular data connection
@@ -30,6 +32,10 @@ void modemDetach();
 // TCP client of the cellular connection, with TLS when SERVER_TLS is enabled
 Client &modemClient();
 
+// The root certificates are in the modem, loaded again when they aren't. Without them the connection
+// is refused, never opened without checking the server
+bool modemLoadCertificates();
+
 // Signal strength in dBm, 0 when unknown
 int modemSignalDbm();
 // Serving cell, false without service
@@ -37,6 +43,8 @@ bool modemCellInfo(CellInfo &cell);
 
 // Integrated GNSS (BOARD_MODEM_HAS_GNSS)
 bool modemGnssEnable();
+// Still on: a modem that restarted by itself has it off
+bool modemGnssOn();
 bool modemGnssRead(GnssReading &reading);
 
 #endif

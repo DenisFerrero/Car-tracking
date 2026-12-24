@@ -27,6 +27,12 @@ class TokenStore {
 
   Future<String?> read() => _storage.read(key: _key);
   Future<void> write(String? token) => token == null ? _storage.delete(key: _key) : _storage.write(key: _key, value: token);
+
+  static const _endedKey = 'sessions_ended';
+
+  /// Sessions closed by the user while the server couldn't be told, as JSON
+  Future<String?> readEnded() => _storage.read(key: _endedKey);
+  Future<void> writeEnded(String? json) => json == null ? _storage.delete(key: _endedKey) : _storage.write(key: _endedKey, value: json);
 }
 
 /// HTTP client of the platform API.
@@ -50,8 +56,9 @@ class ApiClient {
   final bool web;
 
   /// The session is gone on the server (blocked, closed from another device, expired): any
-  /// call answered 401 `unauthorized` (the login and the step-up have codes of their own)
-  VoidCallback? onUnauthorized;
+  /// call answered 401 `unauthorized` (the login and the step-up have codes of their own), with
+  /// the token of that call: a late answer to the session of before says nothing of the current one
+  void Function(String? token)? onUnauthorized;
 
   /// Client type for the backend: different session lifetimes and transport
   String get clientType => web ? 'web' : 'app';
@@ -83,6 +90,21 @@ class ApiClient {
     await store.write(token);
   }
 
+  /// Ends on its server a session closed here before; false: not reached, to try again
+  Future<bool> endSession(String server, String token) async {
+    try {
+      final response = await _http
+          .post(Uri.parse('$server/api/auth/logout'),
+              headers: {'authorization': 'Bearer $token', 'content-type': 'application/json'}, body: '{}')
+          .timeout(const Duration(seconds: 30));
+      // 401: already over. The page of a Wi-Fi network isn't JSON and says nothing
+      jsonDecode(response.body);
+      return response.statusCode < 300 || response.statusCode == 401;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Map<String, String> get authHeaders => {if (_token != null) 'authorization': 'Bearer $_token'};
 
   Uri uri(String path, [Map<String, String>? query]) =>
@@ -110,6 +132,7 @@ class ApiClient {
   Future<http.Response> _request(String method, String path, {Map<String, String>? query, Object? body}) async {
     final request = http.Request(method, uri(path, query));
     request.headers.addAll(authHeaders);
+    final token = _token;
     if (body != null) {
       request.headers['content-type'] = 'application/json';
       request.body = jsonEncode(body);
@@ -128,7 +151,7 @@ class ApiClient {
         map['error']?.toString() ?? 'http_${response.statusCode}',
         map['message']?.toString() ?? 'HTTP ${response.statusCode}',
       );
-      if (error.status == 401 && error.code == 'unauthorized') onUnauthorized?.call();
+      if (error.status == 401 && error.code == 'unauthorized') onUnauthorized?.call(token);
       throw error;
     }
     return response;

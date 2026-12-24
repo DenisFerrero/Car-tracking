@@ -1,32 +1,25 @@
 #include "power.h"
 #include "configurations.h"
+#include "options.h"
 
 void powerInit() {
-#if VEHICLE_VOLTAGE_SENSE
+  const HardwareOptions &options = hardwareOptions();
   // 11 dB attenuation: about 0.15-3.1 V on the pin, calibrated by analogReadMilliVolts
-  analogSetPinAttenuation(PIN_VEHICLE_VOLTAGE, ADC_11db);
-#endif
-#if POWER_GOOD_SENSE
+  if (options.voltageSense) analogSetPinAttenuation(options.pinVoltage, ADC_11db);
   // Open drain output of the charger, external pull-up (GPIO 34-39 have no pull-ups)
-  pinMode(PIN_POWER_GOOD, INPUT);
-#endif
+  if (options.powerGood) pinMode(options.pinPowerGood, INPUT);
 }
 
 uint32_t vehicleMillivolts() {
-#if VEHICLE_VOLTAGE_SENSE
+  const HardwareOptions &options = hardwareOptions();
+  if (!options.voltageSense) return 0;
   // Average of several readings, the ESP32 ADC is noisy
   uint32_t total = 0;
-  for (int i = 0; i < 16; i++) total += analogReadMilliVolts(PIN_VEHICLE_VOLTAGE);
-  return (uint32_t)((total / 16.0f) * VEHICLE_VOLTAGE_DIVIDER * VEHICLE_VOLTAGE_CALIBRATION);
-#else
-  return 0;
-#endif
+  for (int i = 0; i < 16; i++) total += analogReadMilliVolts(options.pinVoltage);
+  return (uint32_t)((total / 16.0f) * options.voltageDivider * options.voltageCalibration);
 }
 
 bool externalPowerPresent() {
-#if POWER_GOOD_SENSE
-  return digitalRead(PIN_POWER_GOOD) == POWER_GOOD_ACTIVE_LEVEL;
-#else
-  return true;
-#endif
+  const HardwareOptions &options = hardwareOptions();
+  return !options.powerGood || digitalRead(options.pinPowerGood) == POWER_GOOD_ACTIVE_LEVEL;
 }

@@ -104,6 +104,16 @@ bool impactDetected() {
 #endif
 }
 
+bool impactBeforeInit() {
+#if CRASH_THRESHOLD_MG > 0
+  Wire.begin(BOARD_I2C_SDA, BOARD_I2C_SCL);
+  // A sensor that isn't there answers 0
+  return ((readRegisterI2C(0x18, 0x35) | readRegisterI2C(0x19, 0x35)) & 0x40) != 0;
+#else
+  return false;
+#endif
+}
+
 bool readAcceleration(int16_t sample[3]) {
   if (!lisReady) return false;
   sensors_event_t event;

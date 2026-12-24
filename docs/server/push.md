@@ -28,7 +28,25 @@ accetta iscrizioni web solo verso i servizi push dei browser (`fcm.googleapis.co
 piattaforma non registra mai gli indirizzi dei dispositivi.
 
 Ogni iscrizione è legata alla sessione: uscendo dall'account, o chiudendo la sessione da
-*Account → Sessioni*, il dispositivo non riceve più nulla.
+*Account → Sessioni*, il dispositivo non riceve più nulla. Uscendo senza rete l'app Android butta
+subito la chiave dei messaggi: quelli già partiti non si possono più leggere. Spegnere le notifiche di un
+dispositivo chiede un [accesso recente](../app/features.md#accesso-recente-e-nuovi-accessi).
+
+## Consegna
+
+Ogni notifica entra in una **coda nel database** insieme alla sua voce nell'elenco, con una riga
+per dispositivo, e ne esce quando il servizio push la prende in carico:
+
+- se Google o il servizio del browser rispondono con un errore, o non rispondono, il server
+  riprova dopo 3 secondi e poi con attese crescenti, fino a 15 minuti, per 24 ore;
+- i dispositivi sono indipendenti: un browser che non risponde non ritarda i telefoni. Verso lo
+  stesso dispositivo i messaggi partono in ordine;
+- la fine di un allarme dell'auto toglie dalla coda l'inizio che non è ancora riuscito a partire;
+- un riavvio del server non perde nulla: anche gli eventi ricevuti dal tracker sono salvati
+  insieme al loro punto finché non sono diventati notifiche.
+
+Un evento di un altro giorno (tracker o telefono rimasti senza rete) porta la **data** oltre
+all'ora: *ore 16:50 del 23 dicembre*. Gli allarmi vecchi arrivano sempre, mai scartati.
 
 ## Configurare Firebase (app Android)
 
@@ -92,10 +110,13 @@ l'app rilegge lo stato dal server e ridisegna il widget. Solo finché l'utente v
   *Silenzia*. La schermata non mostra la posizione, che resta dietro lo sblocco. Con il
   telefono in uso Android mostra invece la notifica in alto; con l'app aperta la schermata
   d'allarme compare subito.
+- **Allarme vecchio o già finito**: se sono passati più di 10 minuti, o la fine è già arrivata,
+  è una notifica normale del canale *Allarmi antifurto* con la sua ora, senza sirena né chiamata.
 - **Chi riceve la condivisione**: solo la notifica con la sirena; la può disattivare dal menu
   del veicolo.
 - **Fine**: la notifica di fine allarme sostituisce quella d'allarme e ferma la sirena su tutti
-  i telefoni; la schermata d'allarme si chiude anche da sola dopo 2 minuti.
+  i telefoni; la schermata d'allarme si chiude anche da sola dopo 2 minuti. Riaprendo l'app dalle
+  app recenti non torna sopra il blocco.
 - **Schermo intero**: da Android 14 il sistema può togliere il permesso; in quel caso l'allarme
   arriva solo come notifica. *Impostazioni del veicolo → Antifurto dell'auto → Allarme a tutto
   schermo* porta all'impostazione.

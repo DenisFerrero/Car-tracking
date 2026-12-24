@@ -61,6 +61,12 @@ tentativo fallito.
   punti successivi. Le aree ripartono dall'ultimo punto che hanno controllato, quindi anche un
   frame mandato di nuovo (già salvato) viene valutato.
 
+**Un punto al secondo**: il tracker non manda due punti con lo stesso secondo, il secondo passa a
+quello dopo. Se arrivano comunque (firmware più vecchi) il server tiene il primo e gli aggiunge
+gli eventi e il motore spento dell'altro: una sirena nello stesso secondo di una scossa avvisa lo
+stesso, una volta sola. Gli eventi da notificare si salvano **insieme al punto**, prima della
+conferma: un arresto del server fra il salvataggio e la notifica non li perde.
+
 ## Campi facoltativi
 
 I dati nuovi dei tracker vanno nei **campi facoltativi** del punto (bit `EXT_FIELDS` = `0x20`
@@ -127,8 +133,11 @@ punti finiscano oltre i 10 minuti nel futuro e il server li scarti.
 
 1. **Registrazione**: a ogni accensione il tracker invia un HELLO cifrato con la propria chiave
    (produttore, modello e revisione del modem, versione del firmware e, in un varint finale,
-   l'hardware opzionale: bit `0x01` = antifurto dell'auto collegato; i firmware più vecchi non
-   lo mandano);
+   le opzioni hardware: bit `0x01` = antifurto dell'auto collegato, `0x02` = alimentazione
+   staccata, `0x04` = tensione della batteria, `0x08` = quadro attivo basso, `0x10` =
+   opzioni salvate nel tracker, `0x20` = GNSS esterno; i firmware più vecchi non lo mandano o
+   mandano solo il primo). A chi ha un'opzione non salvata, o il GNSS esterno, il server non offre
+   le immagini ufficiali, che le perderebbero;
    il server deriva la chiave dall'IMEI, verifica il tag e risponde con un ACK con l'id e il
    contatore dell'HELLO (un ACK di un'altra connessione è ignorato).
    L'id è quello del veicolo in cui il tracker è installato: quando viene spostato o rimosso

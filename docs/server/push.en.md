@@ -30,7 +30,25 @@ web subscriptions only towards the push services of the browsers (`fcm.googleapi
 log never records the addresses of the devices.
 
 Every subscription is bound to the session: after a logout, or closing the session from
-*Account → Sessions*, the device receives nothing more.
+*Account → Sessions*, the device receives nothing more. After a logout without network the Android
+app drops the key of the messages at once: the ones already sent can't be read any more. Turning the notifications of a device off
+needs a [recent login](../app/features.md#recent-login-and-new-logins).
+
+## Delivery
+
+Every notification enters a **queue in the database** together with its entry in the list, one
+row per device, and leaves it when the push service takes it:
+
+- if Google or the service of the browser answer with an error, or don't answer, the server
+  tries again after 3 seconds and then with growing waits, up to 15 minutes, for 24 hours;
+- the devices are independent: a browser that doesn't answer doesn't delay the phones. To the
+  same device the messages leave in order;
+- the end of a car alarm removes from the queue a start that couldn't leave yet;
+- a restart of the server loses nothing: the events received from the tracker, too, are saved
+  with their point until they have become notifications.
+
+An event of another day (tracker or phone left without a network) carries its **date** as well as
+the time: *at 16:50 on 23 December*. Old alarms always arrive, they are never dropped.
 
 ## Setting up Firebase (Android app)
 
@@ -93,10 +111,14 @@ reads the state again from the server and redraws the widget. Only while the use
   live on for 30 minutes; the app asks its unlock) and *Silence*. The alarm screen doesn't show
   the position, which stays behind the unlock. With the phone in use Android shows the
   notification at the top instead; with the app open the alarm screen shows up right away.
+- **Alarm that is old or already over**: after more than 10 minutes, or once the end has arrived,
+  it is a normal notification of the *Anti-theft alarms* channel with its time, without siren or
+  call.
 - **People it's shared with**: only the notification with the siren; they can turn it off from
   the menu of the vehicle.
 - **End**: the notification of the end replaces the alarm and stops the siren on every phone;
-  the alarm screen also closes by itself after 2 minutes.
+  the alarm screen also closes by itself after 2 minutes. Opened again from the recent apps, the
+  app doesn't come back over the lock.
 - **Full screen**: from Android 14 the system can take the permission away; then the alarm
   arrives only as a notification. *Settings of the vehicle → Car's own anti-theft → Full screen
   alarm* leads to the setting.

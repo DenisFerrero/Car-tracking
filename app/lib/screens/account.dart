@@ -129,7 +129,7 @@ class AccountScreen extends ConsumerWidget {
                 value: data['push'] == true,
                 onChanged: (value) => guard(() async {
                   if (await push.setEnabled(value, session.config!, session.language) != value && context.mounted) showMessage(context, l.pushRefused);
-                }),
+                }, null, true),
               ),
             _header(context, l.security),
             if (ref.watch(appLockProvider) case final lock?) _AppLockSwitch(lock: lock),

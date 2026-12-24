@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { Sql } from "../db.ts";
 import type { Locale } from "../i18n.ts";
+import { readJson } from "./download.ts";
 
 // Addresses of the positions: reverse geocoding of Photon (OpenStreetMap), the optional one of
 // homelab-edge shared by the services (docs/server/install.md) or another instance at GEOCODING_URL.
@@ -14,6 +15,8 @@ import type { Locale } from "../i18n.ts";
 const TIMEOUT_MS = 5000;
 const CONCURRENCY = 4;
 const RETRY_EMPTY_MS = 86400e3;
+/** After an answer that came too late, the alarms take only the known addresses for this long */
+const SLOW_MS = 60e3;
 const KEEP_DAYS = 180;
 
 /** Properties of a feature of Photon (GeoJSON) */
@@ -47,6 +50,7 @@ export class Places {
 	/** Languages the instance doesn't have (asked without the language) */
 	readonly #withoutLanguage = new Set<Locale>();
 	#running = 0;
+	#slowUntil = 0;
 	readonly #queue: (() => void)[] = [];
 
 	constructor (sql: Sql, log: FastifyBaseLogger, url: string) {
@@ -62,6 +66,18 @@ export class Places {
 	/** The address of a point, null when unknown (or disabled); waits at most budgetMs */
 	async address (lat: number, lon: number, locale: Locale, budgetMs = TIMEOUT_MS): Promise<string | null> {
 		return (await this.addresses([{ lat, lon }], locale, budgetMs))[0] ?? null;
+	}
+
+	/**
+	 * The address for an alarm: an instance that doesn't answer holds up one of them for budgetMs,
+	 * then for a while only the known addresses are used
+	 */
+	async quickAddress (lat: number, lon: number, locale: Locale, budgetMs: number): Promise<string | null> {
+		if (Date.now() < this.#slowUntil) return this.address(lat, lon, locale, 0);
+		const start = Date.now();
+		const label = await this.address(lat, lon, locale, budgetMs);
+		if (label === null && Date.now() - start >= budgetMs) this.#slowUntil = Date.now() + SLOW_MS;
+		return label;
 	}
 
 	/** Addresses of several points, in order; the ones not ready within budgetMs are null */
@@ -115,7 +131,7 @@ export class Places {
 					response = await ask(false);
 				}
 				if (!response.ok) throw new Error(`HTTP ${response.status}`);
-				const body = await response.json() as { features?: { properties?: PhotonPlace }[] };
+				const body = await readJson(response, 1024 * 1024) as { features?: { properties?: PhotonPlace }[] };
 				const label = placeLabel(body.features?.[0]?.properties ?? {});
 				await this.#sql`
 					INSERT INTO places (lat_e4, lon_e4, locale, label) VALUES (${latE4}, ${lonE4}, ${locale}, ${label})

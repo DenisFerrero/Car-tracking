@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { hashToken } from "../auth/secrets.ts";
 import { runJobs } from "../server.ts";
 import { Harness, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
@@ -144,6 +146,7 @@ describe("friends and phones", { skip: !process.env.TEST_DATABASE_URL && "TEST_D
 		// Shared with Bruno, who creates an arrival area around home
 		assert.equal((await h.api("POST", `/api/devices/${phoneId}/shares`, { token: anna.token, body: { userId: carla.id, expiresAt: null } })).body.error, "not_found");
 		assert.equal((await h.api("POST", `/api/devices/${phoneId}/shares`, { token: anna.token, body: { userId: bruno.id, expiresAt: null } })).status, 200);
+		await h.sharedSince(phoneId);
 		const area = await h.api("POST", `/api/devices/${phoneId}/geofences`, { token: bruno.token, body: { name: "Casa", lat: HOME.lat, lon: HOME.lon, radius: 300 } });
 		assert.equal(area.status, 200);
 
@@ -267,6 +270,11 @@ describe("friends and phones", { skip: !process.env.TEST_DATABASE_URL && "TEST_D
 		const live = await h.live(bruno.token);
 		assert.equal((await h.api("DELETE", `/api/friends/${carla.id}`, { token: anna.token })).status, 404);
 		assert.equal((await h.api("DELETE", "/api/friends/abc", { token: anna.token })).status, 400);
+		// Shares end with it: a recent login, nothing removed without
+		const old = await h.session(anna.id, "app", 16 * 60e3);
+		assert.equal((await h.api("DELETE", `/api/friends/${bruno.id}`, { token: old })).body.error, "step_up_required");
+		assert.equal((await h.api("DELETE", `/api/devices/${brunoPhone}/access`, { token: old })).body.error, "step_up_required");
+		assert.equal((await h.api("GET", `/api/devices/${phoneId}`, { token: bruno.token })).status, 200);
 		const removed = await h.api("DELETE", `/api/friends/${bruno.id}`, { token: anna.token });
 		assert.deepEqual(removed.body, { ok: true, sharesEnded: 2 });
 		await waitFor(() => live.of("access").some(message => message.deviceId === phoneId && message.revoked === true));
@@ -289,6 +297,23 @@ describe("friends and phones", { skip: !process.env.TEST_DATABASE_URL && "TEST_D
 		assert.equal((await h.sql`SELECT 1 FROM devices WHERE id = ${phoneId}`).length, 0);
 		assert.equal((await h.sql`SELECT 1 FROM positions WHERE device_id = ${phoneId}`).length, 0);
 		assert.equal((await h.api("GET", `/api/devices/${phoneId}`, { token: anna.token })).status, 404);
+	});
+
+	test("the upload token ends with the session that asked for it, and with a blocked user", async () => {
+		const session = await h.session(anna.id, "app");
+		const created = (await h.api("POST", "/api/phones", { token: session, body: { name: "Pixel" } })).body;
+		const upload = async (token: string) => (await h.api("POST", "/api/phones/positions", { token, body: { positions: [fix(0, HOME)] } })).status;
+		assert.equal(await upload(created.uploadToken), 200);
+		// Login repeated to confirm an action: the new session takes the place of the old one
+		const next = await h.server.ctx.sessions.create({ headers: {}, ip: "127.0.0.1" } as FastifyRequest, {} as FastifyReply, anna.id, "app", new Date(), hashToken(session));
+		assert.equal(await upload(created.uploadToken), 200);
+		await h.sql`UPDATE users SET disabled = true WHERE id = ${anna.id}`;
+		assert.equal(await upload(created.uploadToken), 401);
+		await h.sql`UPDATE users SET disabled = false WHERE id = ${anna.id}`;
+		assert.equal(await upload(created.uploadToken), 200);
+		assert.equal((await h.api("POST", "/api/auth/logout", { token: next, body: {} })).status, 200);
+		assert.equal(await upload(created.uploadToken), 401);
+		assert.equal((await h.api("DELETE", `/api/devices/${created.id}`, { token: anna.token })).status, 200);
 	});
 
 	test("trips of a phone, export of the period", async () => {

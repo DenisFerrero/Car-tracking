@@ -47,6 +47,10 @@ const schema = z.object({
 	// The sessions end when the last login at the provider is older: groups checked again,
 	// users removed in lldap out
 	OIDC_REAUTH_DAYS: z.coerce.number().int().min(1).max(180).default(30),
+	// After the database of Authelia was created again every user has a new identifier: until the end
+	// of this day (YYYY-MM-DD) the accounts are found again by email. Empty = never: an address
+	// given to another person in lldap must not open the account of the previous one
+	OIDC_RELINK_UNTIL: z.union([z.literal(""), z.iso.date()]).default(""),
 	// Development only: certificate (PEM) of the self-signed Authelia to trust
 	OIDC_CA_FILE: z.string().default(""),
 	// Page of the users and groups (lldap), linked from the administration page

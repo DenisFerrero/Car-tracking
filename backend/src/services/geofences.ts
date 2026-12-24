@@ -1,4 +1,6 @@
 import type { Sql } from "../db.ts";
+import { canSee } from "./access.ts";
+import type { Role } from "./access.ts";
 import { distanceMeters } from "./analytics.ts";
 import type { Notifier } from "./notifier.ts";
 import { inSchedule } from "./schedule.ts";
@@ -46,6 +48,8 @@ interface AreaRow {
 	inside: boolean | null;
 	checked_at: Date | null;
 	schedule: Schedule | null;
+	role: Role;
+	since: Date;
 }
 
 export function exitMargin (radius: number): number {
@@ -155,7 +159,8 @@ export class Geofences {
 
 		// Only the areas of users who still see the device (shares can expire)
 		const areas = await this.#sql<AreaRow[]>`
-			SELECT g.id, g.user_id, g.name, g.lat, g.lon, g.radius, g.polygon, g.notify_enter, g.notify_exit, g.inside, g.checked_at, g.schedule
+			SELECT g.id, g.user_id, g.name, g.lat, g.lon, g.radius, g.polygon, g.notify_enter, g.notify_exit, g.inside, g.checked_at, g.schedule,
+				du.role, du.created_at AS since
 			FROM geofences g
 			JOIN device_users du ON du.device_id = g.device_id AND du.user_id = g.user_id
 				AND (du.expires_at IS NULL OR du.expires_at > now())
@@ -192,6 +197,8 @@ export class Geofences {
 		if (updated.count !== 1) return;
 		for (const { kind, point } of crossings) {
 			if (kind === "geofence_enter" ? !area.notify_enter : !area.notify_exit) continue;
+			// Crossed before the share, told by a late point: the side is followed, nothing is said
+			if (!canSee(area, point.time)) continue;
 			if (!inSchedule(area.schedule, point.time, this.#timeZone)) continue;
 			await this.#notifier.notifyArea(area.user_id, deviceId, kind, area.name, point.time, { lat: point.lat, lon: point.lon });
 		}

@@ -23,6 +23,7 @@ class PushMessage {
     this.kind = '',
     this.deviceId,
     this.call = false,
+    this.at,
   });
 
   factory PushMessage.fromJson(Map<String, dynamic> json) => PushMessage(
@@ -34,6 +35,7 @@ class PushMessage {
         kind: json['kind'] as String? ?? '',
         deviceId: json['deviceId'] as int?,
         call: json['call'] == true,
+        at: DateTime.tryParse(json['at'] as String? ?? ''),
       );
 
   final int id;
@@ -48,6 +50,23 @@ class PushMessage {
   final int? deviceId;
   final bool call;
 
+  /// When it happened: a phone turned off gets its messages hours later. Null: an older server
+  final DateTime? at;
+
+  /// A car alarm older than this doesn't ring any more, as on the server
+  static const ringsFor = Duration(minutes: 10);
+
+  /// As it must sound now: the start of a car alarm that is old, or whose end already arrived
+  /// (ended: when the last one did), stays as a normal notification, without siren and call
+  PushMessage heard({DateTime? ended, DateTime? now}) {
+    final at = this.at;
+    if (kind != 'car_alarm' || channel != 'car_alarm' || at == null) return this;
+    final old = (now ?? DateTime.now()).difference(at) >= ringsFor;
+    final over = ended != null && !ended.isBefore(at);
+    if (!old && !over) return this;
+    return PushMessage(id: id, channel: 'alarm', title: title, body: body, route: route, kind: kind, deviceId: deviceId, at: at);
+  }
+
   /// The call of a car alarm, null for every other notification
   CarAlarmCall? get carAlarmCall =>
       call && kind == 'car_alarm' && deviceId != null ? CarAlarmCall(deviceId: deviceId!, title: title, body: body, route: route) : null;
@@ -58,13 +77,13 @@ class PushMessage {
 class CarAlarmCall {
   const CarAlarmCall({required this.deviceId, required this.title, required this.body, required this.route});
 
-  static const _prefix = 'call:';
+  static const prefix = 'call:';
 
   /// From the payload of its notification, null for the other notifications
   static CarAlarmCall? fromPayload(String payload) {
-    if (!payload.startsWith(_prefix)) return null;
+    if (!payload.startsWith(prefix)) return null;
     try {
-      final json = jsonDecode(payload.substring(_prefix.length)) as Map<String, dynamic>;
+      final json = jsonDecode(payload.substring(prefix.length)) as Map<String, dynamic>;
       return CarAlarmCall(
         deviceId: json['deviceId'] as int,
         title: json['title'] as String,
@@ -81,7 +100,7 @@ class CarAlarmCall {
   final String body;
   final String route;
 
-  String get payload => '$_prefix${jsonEncode({'deviceId': deviceId, 'title': title, 'body': body, 'route': route})}';
+  String get payload => '$prefix${jsonEncode({'deviceId': deviceId, 'title': title, 'body': body, 'route': route})}';
 }
 
 /// Android: the content travels through Google encrypted with the key of this phone
@@ -142,17 +161,36 @@ class PushNotifications {
   final ApiClient api;
   final PushDevice device;
   String? _registered;
+  bool _released = false;
   StreamSubscription<void>? _changes;
+  Future<void> _last = Future.value();
+
+  /// One change at a time, in order: a registration on its way must not turn on again what the
+  /// user is turning off
+  Future<T> _inOrder<T>(Future<T> Function() work) {
+    final result = _last.then((_) => work());
+    _last = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
 
   /// On for this device: the choice of the user, or the default of the platform
   Future<bool> wanted() async => (await SharedPreferences.getInstance()).getBool(_choiceKey) ?? device.onByDefault;
 
-  /// Follows the session: registers after the login and when the language changes
+  /// Follows the session: registers after every login (the registration on the server belongs to
+  /// the session, a new one replaces it to confirm an action) and when the language changes
   void attach(Session session) {
     void update() {
       final config = session.config;
-      final key = session.loggedIn && config != null ? '${session.user?.id}/${session.language}' : null;
+      final key = session.loggedIn && config != null ? '${session.user?.id}/${session.language}/${api.token}' : null;
       if (key == null) _registered = null;
+      // Logged out (known from the server or chosen here, not just without network): nothing of
+      // that user arrives here any more, even if the server couldn't be told
+      if (session.loggedIn) {
+        _released = false;
+      } else if (session.ready && !session.unreachable && !_released) {
+        _released = true;
+        _inOrder(device.unsubscribe).ignore();
+      }
       if (key == null || key == _registered) return;
       _registered = key;
       sync(config!, session.language).ignore();
@@ -169,7 +207,9 @@ class PushNotifications {
   void detach() => _changes?.cancel();
 
   /// Registers this device if wanted; false when not supported, not wanted or refused
-  Future<bool> sync(ServerConfig config, String language) async {
+  Future<bool> sync(ServerConfig config, String language) => _inOrder(() => _sync(config, language));
+
+  Future<bool> _sync(ServerConfig config, String language) async {
     if (!device.supported(config) || !await wanted()) return false;
     try {
       final body = await device.subscribe(config, language);
@@ -183,14 +223,15 @@ class PushNotifications {
     }
   }
 
-  /// Switch in Account: true when on (false: refused by the user or by the system)
-  Future<bool> setEnabled(bool on, ServerConfig config, String language) async {
-    await (await SharedPreferences.getInstance()).setBool(_choiceKey, on);
-    if (on) return sync(config, language);
-    await api.delete('/api/account/push');
-    await device.unsubscribe();
-    return false;
-  }
+  /// Switch in Account: true when on (false: refused by the user or by the system). Off: the
+  /// server first, it may want a recent login; until then the notifications stay on
+  Future<bool> setEnabled(bool on, ServerConfig config, String language) => _inOrder(() async {
+        if (!on) await api.delete('/api/account/push');
+        await (await SharedPreferences.getInstance()).setBool(_choiceKey, on);
+        if (on) return _sync(config, language);
+        await device.unsubscribe();
+        return false;
+      });
 }
 
 /// No push notifications on this platform

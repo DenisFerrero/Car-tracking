@@ -32,6 +32,7 @@ const _storage = FlutterSecureStorage();
 const _optionsKey = 'push.firebase';
 const _keyKey = 'push.key';
 const _languageKey = 'push.language';
+const _endedKey = 'push.ended.';
 const _icon = 'ic_notification';
 const _alarmChannel = MethodChannel('car_tracking/alarm');
 
@@ -96,9 +97,22 @@ Future<void> _show(FlutterLocalNotificationsPlugin plugin, PushMessage message, 
         category: call != null ? AndroidNotificationCategory.call : (message.kind == 'car_alarm' ? AndroidNotificationCategory.alarm : null),
         fullScreenIntent: call != null,
         silent: silent,
+        // The time of the event, not of its arrival
+        when: message.at?.millisecondsSinceEpoch,
       ),
     ),
   );
+}
+
+/// The message as it must sound now: the end of a car alarm is remembered, Google can bring it
+/// before the start
+Future<PushMessage> _heard(PushMessage message) async {
+  if (message.deviceId == null || message.at == null || !message.kind.startsWith('car_alarm')) return message;
+  final key = '$_endedKey${message.deviceId}';
+  final ended = DateTime.tryParse(await _storage.read(key: key) ?? '');
+  if (message.kind == 'car_alarm') return message.heard(ended: ended);
+  if (ended == null || message.at!.isAfter(ended)) await _storage.write(key: key, value: message.at!.toIso8601String());
+  return message;
 }
 
 /// The message of the server, decrypted with the key of this phone (null: not for this key)
@@ -127,7 +141,7 @@ Future<void> pushBackgroundMessage(RemoteMessage remote) async {
   if (message.kind == 'widget') return _redrawWidget(message);
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings(_icon)));
-  await _show(plugin, message, await _storage.read(key: _languageKey) ?? 'en');
+  await _show(plugin, await _heard(message), await _storage.read(key: _languageKey) ?? 'en');
 }
 
 /// The widget of the home screen from the server, in the language of the account; failures
@@ -194,6 +208,11 @@ class AndroidPushDevice implements PushDevice {
   void _selected(String? payload) {
     if (payload == null) return;
     final call = CarAlarmCall.fromPayload(payload);
+    // An alarm that can't be read: nothing to show over the lock screen, nor a page to open
+    if (call == null && payload.startsWith(CarAlarmCall.prefix)) {
+      overLockScreen(false);
+      return;
+    }
     call != null ? _calls.add(call) : _opened.add(payload);
   }
 
@@ -215,9 +234,10 @@ class AndroidPushDevice implements PushDevice {
     // A car alarm with the app in use: the alarm screen right away (the system shows only a
     // heads-up notification instead of the full screen)
     FirebaseMessaging.onMessage.listen((remote) async {
-      final message = await _open(remote);
+      final opened = await _open(remote);
       // The widget follows the open app by itself (realtime channel)
-      if (message == null || message.kind == 'widget') return;
+      if (opened == null || opened.kind == 'widget') return;
+      final message = await _heard(opened);
       await _show(_plugin, message, await _storage.read(key: _languageKey) ?? 'en');
       if (message.carAlarmCall case final call?) _calls.add(call);
     });
@@ -251,6 +271,9 @@ class AndroidPushDevice implements PushDevice {
 
   @override
   Future<void> unsubscribe() async {
+    // First what works without network: the messages can't be read any more without the key
+    await _storage.delete(key: _keyKey);
+    await _storage.delete(key: _optionsKey);
     if (Firebase.apps.isNotEmpty) await FirebaseMessaging.instance.deleteToken();
   }
 }

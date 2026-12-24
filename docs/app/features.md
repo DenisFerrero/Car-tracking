@@ -64,7 +64,8 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
 - Il proprietario condivide un dispositivo in sola visione con un amico, per sempre o fino a
   una data e ora (scelte rapide da 1 ora a 7 giorni). Chi riceve vede nome, posizione, stato,
   velocità, ultimo contatto e scadenza: niente IMEI, segnale, batteria, allarmi, storico
-  precedente o comandi.
+  precedente o comandi. Posizioni e avvisi arrivati in ritardo si vedono solo se successivi
+  all'inizio della condivisione e delle ultime 24 ore.
 - **Link temporanei alla posizione** (*Impostazioni → Link temporanei alla posizione*): per
   chi non ha un account ("sto arrivando"). Il proprietario crea un link valido da 1 a 24 ore,
   con un'etichetta facoltativa; l'indirizzo si vede solo alla creazione (il server ne conserva
@@ -102,7 +103,9 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
   *Registro viaggi del mese* scarica un CSV (italiano con `;` e virgola decimale, per Excel)
   con data, orari, partenza, arrivo, km, durata, tipo, note, conducente e costi, e i totali. Un viaggio a
   cavallo della mezzanotte conta per intero nel giorno in cui parte, anche nelle statistiche, nel
-  riepilogo del mese e nel rimborso (fino a 24 ore dopo la mezzanotte).
+  riepilogo del mese e nel rimborso (fino a 24 ore dopo la mezzanotte). Vale per ogni
+  periodo: l'elenco mostra per intero i viaggi che *iniziano* nel periodo scelto. Tipo, nota e
+  conducente seguono il viaggio anche se punti arrivati in ritardo ne anticipano l'inizio.
 - **Costi dei viaggi** (tracker, veicoli e telefoni): modello e **carburante** del veicolo
   (benzina, gasolio, GPL, ibrida, elettrica), unità del consumo (*l/100 km* o *km/l*; per le
   elettriche *kWh/100 km* o *km/kWh*) e gli **storici**: prezzo del carburante (o dell'energia
@@ -271,9 +274,13 @@ gestione utenti, che può anche toglierlo dal gruppo.
 ## Accesso recente e nuovi accessi
 
 Le operazioni delicate chiedono un accesso degli ultimi 15 minuti: pausa dell'antifurto,
-allarmi spenti, rimozione di un tracker, telefono o veicolo, condivisione nuova o con una
-scadenza cambiata, nuovo link temporaneo, chiusura di altre sessioni, eliminazione dell'account
-(e, per gli amministratori, di un utente o di un firmware). Conta l'ultima volta che hai
+allarmi e avvisi spenti o resi meno severi (velocità più alta, sosta più lunga, altri orari),
+aree con notifica eliminate, spostate o silenziate, rimozione di un tracker, telefono o veicolo,
+condivisione nuova, tolta o con una scadenza cambiata, rinuncia a una condivisione, amico rimosso
+con le sue condivisioni, nuovo link temporaneo, chiusura di altre sessioni, eliminazione dell'account,
+spostamento del tracker su un altro veicolo, installazione di un firmware, notifiche spente su
+un dispositivo (e, per gli amministratori, blocco o eliminazione di un utente, eliminazione di
+un firmware). Conta l'ultima volta che hai
 inserito password e secondo fattore in Authelia: un accesso in cui Authelia ti ha riconosciuto
 senza chiedere nulla non basta. Con un accesso più vecchio l'app chiede di accedere di nuovo ad
 Authelia: sull'app Android, al ritorno, l'operazione riprende da sola; sul web la pagina

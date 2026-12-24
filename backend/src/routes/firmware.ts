@@ -35,6 +35,8 @@ export function registerFirmwareRoutes (app: FastifyInstance, ctx: Context): voi
 		const { id } = parse(idParams, request.params);
 		const body = parse(z.strictObject({ firmwareId: z.number().int().positive().max(2 ** 31 - 1) }), request.body);
 		await requireTracker(sql, request.auth!.user, id);
+		// Another firmware can leave out the siren input or the anti-theft settings of a personal build
+		requireRecentLogin(request);
 		return firmware.request(id, await trackerFirmware(id), body.firmwareId, request.auth!.user.id).catch(apiError);
 	});
 

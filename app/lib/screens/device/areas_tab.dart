@@ -8,6 +8,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../core/recent_login.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/base_map.dart';
 
@@ -53,9 +54,9 @@ class AreasTab extends ConsumerWidget {
           ],
         ),
       );
-      if (ok != true) return;
+      if (ok != true || !context.mounted) return;
       try {
-        await ref.read(apiProvider).delete('/api/geofences/${area.id}');
+        if (!await withRecentLogin(context, ref, () => ref.read(apiProvider).delete('/api/geofences/${area.id}'))) return;
         ref.invalidate(geofencesProvider(device.id));
       } on ApiException catch (error) {
         if (context.mounted) showError(context, error);
@@ -208,7 +209,8 @@ class _AreaEditorState extends ConsumerState<AreaEditor> {
       if (widget.area == null) {
         await api.post('/api/devices/${widget.device.id}/geofences', body);
       } else {
-        await api.patch('/api/geofences/${widget.area!.id}', body);
+        // Asked by the server only when the area would notify less than now
+        if (!await withRecentLogin(context, ref, () => api.patch('/api/geofences/${widget.area!.id}', body))) return;
       }
       if (!mounted) return;
       showMessage(context, l.areaSaved);

@@ -5,6 +5,7 @@ import { allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import type { Sql } from "../db.ts";
 import { CONNECTION_COST, FRAME_OVERHEAD, averageScore, tripsOfKind } from "./analytics.ts";
 import type { TrackPoint } from "./analytics.ts";
+import { TRIP_EDGE, tagsOf } from "./trips.ts";
 
 // Summary of a device per local day (TIMEZONE): km, driving time, trips with the business /
 // personal km of the trip log (each trip whole in the day it starts in, as in the trip log),
@@ -20,13 +21,6 @@ const RECOMPUTE_DAYS = 3;
 const BACKFILL_DAYS = 400;
 /** Kept for years (small rows); phones (people) for a bit more than a year */
 const KEEP_DAYS = { tracker: 3 * 366, vehicle: 3 * 366, phone: 400 };
-/**
- * A trip belongs to the day it starts in, whole, as in the trip log: the points are read this
- * far around the day, so a trip across midnight keeps its start (and its tag in the trip log)
- * and its km after midnight, even a night and a day at the wheel. Longer trips across midnight
- * are cut at the edge. Three days of points for a day: still few rows for a vehicle.
- */
-const TRIP_EDGE = "24 hours";
 /** Voltage of a battery at rest: parked for at least this long */
 const REST_AFTER_MS = 2 * 3600e3;
 
@@ -96,7 +90,8 @@ export async function computeDay (sql: Sql, timeZone: string, device: Device, da
 			AND time < ${end}::timestamptz + ${TRIP_EDGE}::interval
 		ORDER BY time`;
 	const tags = await sql<{ start: Date; purpose: string | null }[]>`
-		SELECT start, purpose FROM trip_tags WHERE device_id = ${device.id} AND start >= ${start} AND start < ${end}`;
+		SELECT start, purpose FROM trip_tags WHERE device_id = ${device.id} AND start >= ${start}
+			AND start < ${end}::timestamptz + ${TRIP_EDGE}::interval`;
 	const [traffic] = await sql<{ frames: number; bytes: number; connections: number }[]>`
 		SELECT (count(*) FILTER (WHERE frame_type <> 0))::int AS frames, COALESCE(sum(bytes), 0)::int AS bytes,
 			(count(*) FILTER (WHERE frame_type = 0))::int AS connections
@@ -107,8 +102,8 @@ export async function computeDay (sql: Sql, timeZone: string, device: Device, da
 	const inDay = (time: Date) => time >= start && time < end;
 	const points = around.filter(point => inDay(point.time));
 	const trips = tripsOfKind(device.kind, around).filter(trip => inDay(trip.start));
-	const purposes = new Map(tags.map(tag => [tag.start.getTime(), tag.purpose]));
-	const km = (purpose: string) => round(trips.filter(trip => purposes.get(trip.start.getTime()) === purpose).reduce((sum, trip) => sum + trip.distanceKm, 0), 3);
+	const tagged = tagsOf(trips, tags);
+	const km = (purpose: string) => round(trips.filter((_, i) => tagged[i]?.purpose === purpose).reduce((sum, trip) => sum + trip.distanceKm, 0), 3);
 	const voltages = points.map(point => point.voltage).filter((value): value is number => value !== null);
 	return {
 		day,

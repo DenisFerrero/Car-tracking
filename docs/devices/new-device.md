@@ -19,7 +19,7 @@ Sul server, con l'IMEI:
 
 ```sh
 docker compose exec backend node scripts/provision.ts 863820040182648 --label /tmp/label.svg
-docker compose cp backend:/tmp/label.svg .
+docker compose exec -T backend cat /tmp/label.svg > label.svg
 ```
 
 Stampa la chiave del tracker (`DEVICE_KEY`), il codice di abbinamento e l'etichetta SVG con
@@ -40,7 +40,7 @@ QR code, IMEI e codice. Il server non memorizza nulla: chiave e codice derivano 
     arduino-cli upload --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs -p COM5 firmware
     ```
 
-Al primo avvio il firmware salva chiave e impostazioni di rete in NVS: i successivi
+Al primo avvio il firmware salva chiave, impostazioni di rete e opzioni hardware in NVS: i successivi
 aggiornamenti a distanza usano le immagini ufficiali senza credenziali
 ([OTA](../firmware/index.md#aggiornamento-a-distanza-ota)).
 
@@ -64,6 +64,11 @@ chi conosce solo l'IMEI non può aggiungerlo.
 Il tracker può anche essere acceso prima dell'abbinamento: si collega, ma le posizioni inviate
 prima non vengono mostrate a nessuno.
 
+Un tracker **usato**, tolto dall'account di prima, riparte da zero: chi lo abbina non vede né
+posizioni né comandi precedenti, e una pausa dell'antifurto rimasta attiva termina. Le posizioni
+ancora nella memoria del tracker vanno al veicolo su cui era montato in quel momento; quelle
+registrate mentre non era di nessuno vengono scartate.
+
 ## 5. Installazione nell'auto e verifica
 
 - Collega l'alimentazione e, se presente, il filo sotto chiave
@@ -78,10 +83,11 @@ prima non vengono mostrate a nessuno.
 
 | Problema | Controllo |
 | :--- | :--- |
-| L'app resta su «In attesa del primo collegamento» | Seriale: registrazione alla rete, APN, PIN; il server raggiungibile su `https://DOMAIN` |
+| L'app resta su «In attesa del primo collegamento» | Seriale: registrazione alla rete, APN, PIN (`SIM_PIN refused by the SIM`: [correggilo](../firmware/index.md#provisioning)); il server raggiungibile su `https://DOMAIN` |
 | `invalid_pairing` | IMEI e codice dell'etichetta, `CRYPTO_MASTER_KEY` invariata dal provisioning |
 | Collegato ma senza posizione | Antenna GNSS, cielo visibile; senza fix arriva la posizione della cella |
 | Nessuna sezione *Antifurto dell'auto* | Firmware con `ALARM_INPUT_SENSE 1`, poi una nuova connessione del tracker (la comunica nell'HELLO) |
+| L'app mostra *Firmware personale* | [Opzioni hardware](../firmware/index.md#opzioni-hardware) non salvate: installa via USB una build personale aggiornata. Con un GNSS esterno è normale |
 | L'allarme dell'auto non arriva | Seriale: `[CAR ALARM] Sounding`; con l'allarme attivo circa 3,1V su GPIO 36 |
 | «Il tracker appartiene a un altro account» | Il tracker è ancora di qualcuno: va rimosso da quell'account |
 
@@ -92,7 +98,9 @@ I dati appartengono al **veicolo**, non al tracker. Da *Impostazioni → Tracker
 - **Sposta su un altro veicolo**: scegli un tuo veicolo senza tracker o creane uno nuovo.
   Il veicolo di prima resta con il suo storico, km, scadenze, costi e condivisioni, senza
   tracker; con *Archivia questo veicolo* sparisce dalla mappa e dalla scelta del telefono
-  ma resta nell'elenco dei dispositivi (in fondo). I comandi in attesa vengono annullati.
+  ma resta nell'elenco dei dispositivi (in fondo). I comandi in attesa vengono annullati e una pausa
+  dell'antifurto termina al collegamento successivo. Le posizioni ancora nella memoria del
+  tracker vanno al veicolo su cui era montato in quel momento.
 - **Rimuovi il tracker dal veicolo** (auto venduta, tracker da riusare): il veicolo resta
   senza tracker e il tracker torna libero; chiunque abbia l'etichetta può abbinarlo di
   nuovo.

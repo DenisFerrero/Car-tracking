@@ -8,6 +8,7 @@ import type { Sql } from "./db.ts";
 import { oidcSettings, OidcClient } from "./auth/oidc.ts";
 import { DeviceSecrets } from "./crypto/device.ts";
 import { Sessions, validSessions } from "./http/session.ts";
+import { Alarms } from "./services/alarms.ts";
 import { Cells } from "./services/cells.ts";
 import { Commands } from "./services/commands.ts";
 import { Firmware } from "./services/firmware.ts";
@@ -70,6 +71,12 @@ export async function expireShares (ctx: Context): Promise<void> {
 		await ctx.sql`DELETE FROM notification_settings WHERE device_id = ${deviceId} AND user_id = ${userId}`;
 		await ctx.hub.refreshUser(userId);
 	}
+}
+
+/** Alarms saved and not told yet, then the push messages not sent yet */
+export async function resumeDelivery (ctx: Context): Promise<void> {
+	await ctx.alarms.resume();
+	await ctx.push.resume();
 }
 
 /** Time of the last hourly part of the jobs */
@@ -220,6 +227,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		commands,
 		firmware,
 		notifier,
+		alarms: new Alarms(sql, of("tracker"), hub, notifier),
 		push,
 		geofences: new Geofences(sql, notifier, config.TIMEZONE),
 		fuel: new FuelPrices(sql, of("fuel"), config.FUEL_PRICES_URL),
@@ -252,8 +260,11 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		every(() => runJobs(ctx), JOB_INTERVAL, "Jobs failed"),
 		every(() => expireShares(ctx), SHARE_JOB_INTERVAL, "Share expiry failed"),
 		// Parking reminders: the minute matters
-		every(() => runParkings(ctx), SHARE_JOB_INTERVAL, "Parking job failed")
+		every(() => runParkings(ctx), SHARE_JOB_INTERVAL, "Parking job failed"),
+		every(() => resumeDelivery(ctx), SHARE_JOB_INTERVAL, "Alarms waiting not told")
 	];
+	// Alarms and push messages that a stop of the server left behind
+	void resumeDelivery(ctx).catch(error => jobsLog.error({ err: error }, "Alarms waiting not told"));
 
 	return {
 		app,
@@ -266,6 +277,8 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 			// The trackers first: the frames already received are saved while the database and
 			// the realtime channel are still there
 			await gateway.close();
+			await ctx.alarms.close();
+			await push.close();
 			hub.close();
 			await app.close();
 			await platformLog.stop();

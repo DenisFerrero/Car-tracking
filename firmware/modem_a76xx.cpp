@@ -17,6 +17,7 @@
 #include <TinyGsmClient.h>
 #include "modem.h"
 #include "nmea.h"
+#include "sim_pin.h"
 #if SERVER_TLS && SERVER_TLS_VERIFY
   #include "certificates.h"
 #endif
@@ -62,15 +63,48 @@ static void configureNetworkMode() {
   if (modem.waitResponse(5000L) != 1) Serial.println("[MODEM] Network mode not set");
 }
 
-static void configureTls() {
+static bool certificatesLoaded = false;
+
+bool modemLoadCertificates() {
 #if SERVER_TLS && SERVER_TLS_VERIFY && !defined(COMPILING_WITH_STANDARD_TINYGSM)
+  if (certificatesLoaded) return true;
+  // Named also when the transfer fails: the library checks the server only with a file, then the
+  // modem uses the one of the last boot, or refuses the connection
+  client.setCertificate(CA_FILE);
   // Written at every boot: a local transfer on the UART, no data on the SIM
-  if (modem.downloadCertificate(CA_FILE, SERVER_CA_BUNDLE) && client.setCertificate(CA_FILE)) {
-    Serial.println("[MODEM] TLS root certificates loaded");
-  } else {
-    Serial.println("[MODEM] TLS root certificates NOT loaded, connections will fail");
-  }
+  certificatesLoaded = modem.downloadCertificate(CA_FILE, SERVER_CA_BUNDLE);
+  Serial.println(certificatesLoaded ? "[MODEM] TLS root certificates loaded"
+                                    : "[MODEM] TLS root certificates NOT loaded, tried again at the next connection");
+  return certificatesLoaded;
+#else
+  return true;
 #endif
+}
+
+// Attempts left for the PIN of the SIM, -1 when the modem doesn't tell
+static int simPinAttemptsLeft() {
+  String answer = atQuery("+SPIC", "+SPIC:");
+  return answer.length() > 0 && answer[0] >= '0' && answer[0] <= '9' ? atoi(answer.c_str()) : -1;
+}
+
+// Opens a SIM with a PIN; false: refused, the network would never come
+static bool unlockSim(const String &pin) {
+  if (pin.length() == 0 || modem.getSimStatus() != SIM_LOCKED) return true;
+  int left = simPinAttemptsLeft();
+  if (!simPinMaySend(simPinWasRefused(), left)) {
+    Serial.println("[MODEM] SIM_PIN refused by the SIM, not sent again: correct it and flash");
+    return false;
+  }
+  modem.sendAT("+CPIN=\"", pin.c_str(), "\"");
+  if (modem.waitResponse(10000L) == 1 || modem.getSimStatus() == SIM_READY) {
+    simPinRemember(false);
+    return true;
+  }
+  if (simPinRefused(left, simPinAttemptsLeft())) {
+    simPinRemember(true);
+    Serial.println("[MODEM] SIM_PIN refused by the SIM");
+  }
+  return false;
 }
 
 bool modemPowerOn() {
@@ -97,7 +131,8 @@ bool modemPowerOn() {
     if (modem.testAT(1000)) {
       Serial.println(" OK");
       configureNetworkMode();
-      configureTls();
+      certificatesLoaded = false;
+      modemLoadCertificates();
       return true;
     }
     Serial.print(".");
@@ -107,6 +142,10 @@ bool modemPowerOn() {
 
   Serial.println(" FAILED");
   return false;
+}
+
+bool modemAlive() {
+  return modem.testAT(2000);
 }
 
 void modemPowerOff() {
@@ -132,9 +171,7 @@ bool modemAttach() {
   if (modem.isGprsConnected()) return true;
 
   const NetworkSettings &net = networkSettings();
-  if (net.simPin.length() > 0 && modem.getSimStatus() != 3) {
-    modem.simUnlock(net.simPin.c_str());
-  }
+  if (!unlockSim(net.simPin)) return false;
 
   Serial.print("Waiting for the cellular network...");
   if (!modem.waitForNetwork(60000L)) {
@@ -203,6 +240,14 @@ bool modemGnssEnable() {
   Serial.println(" FAILED");
 #endif
   return false;
+}
+
+bool modemGnssOn() {
+#if BOARD_MODEM_HAS_GNSS && !defined(COMPILING_WITH_STANDARD_TINYGSM)
+  return modem.isEnableGPS();
+#else
+  return true;
+#endif
 }
 
 bool modemGnssRead(GnssReading &reading) {

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { EVENT, STATUS } from "../protocol/protocol.ts";
 import { runJobs } from "../server.ts";
 import { alertDriving, tripAlerts } from "../services/driving.ts";
+import { kindsOfEvents } from "../services/notifier.ts";
 import { localTime } from "../services/schedule.ts";
-import { Harness, sleep, waitFor } from "../test/harness.ts";
+import { Harness, Tracker, point, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
 
 // Areas with a schedule, low battery of a phone, long stop, speed and hours of the trips
@@ -35,6 +37,7 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		phoneId = phone.body.id;
 		upload = phone.body.uploadToken;
 		await h.api("POST", `/api/devices/${phoneId}/shares`, { token: anna.token, body: { userId: bruno.id, expiresAt: null } });
+		await h.sharedSince(phoneId);
 	});
 	after(async () => {
 		await h?.close();
@@ -166,6 +169,10 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		assert.deepEqual((await h.api("PATCH", alerts, { token: bruno.token, body: { batteryAlert: 40 } })).body, { stopAlertHours: null, speedAlert: null, usageSchedule: null, batteryAlert: 40 });
 		await battery(18);
 		await waitFor(() => received().length === 3);
+		const old = await h.session(bruno.id, "app", 16 * 60e3);
+		for (const batteryAlert of [null, 30]) {
+			assert.equal((await h.api("PATCH", alerts, { token: old, body: { batteryAlert } })).body.error, "step_up_required");
+		}
 		assert.equal((await h.api("PATCH", alerts, { token: bruno.token, body: { batteryAlert: null } })).body.batteryAlert, null);
 		await battery(60);
 		await battery(10);
@@ -361,5 +368,37 @@ describe("alerts", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_URL 
 		}
 		assert.equal(calls, 2);
 		await h.sql`UPDATE device_users SET speed_alert = NULL WHERE device_id = ${phoneId}`;
+	});
+
+	test("a kind of alert turned off never hides another one that is on", async () => {
+		const car = await h.claim(anna, "860000000000911", "Punto");
+		const tracker = await Tracker.connect(h, "860000000000911");
+		await tracker.hello();
+		const told = async (kinds: string[], events: number, seconds: number) => {
+			await h.sql`
+				INSERT INTO notification_settings (user_id, device_id, kinds) VALUES (${anna.id}, ${car}, ${kinds})
+				ON CONFLICT (user_id, device_id) DO UPDATE SET kinds = excluded.kinds`;
+			await h.sql`DELETE FROM notifications WHERE device_id = ${car}`;
+			const counter = tracker.send([point(new Date(Math.floor(Date.now() / 1000 - seconds) * 1000), 45.07, 7.68, { status: STATUS.ALARM, events })]);
+			await waitFor(() => tracker.confirmed() === counter);
+			return (await h.sql<{ kind: string }[]>`SELECT kind FROM notifications WHERE device_id = ${car} ORDER BY id`).map(row => row.kind);
+		};
+		const { MOTION, TILT, POWER_LOST } = EVENT;
+		// A car lifted: tilt when it's on, else the motion
+		assert.deepEqual(await told(["motion", "tilt", "power_lost"], MOTION | TILT, 60), ["tilt"]);
+		assert.deepEqual(await told(["motion", "power_lost"], MOTION | TILT, 50), ["motion"]);
+		assert.deepEqual(await told(["motion", "tilt"], MOTION | POWER_LOST, 40), ["motion"]);
+		assert.deepEqual(await told(["tilt"], MOTION, 30), []);
+		// Every combination: something is told when at least one of the events is on
+		const names = { motion: MOTION, tilt: TILT, power_lost: POWER_LOST };
+		for (let events = 1; events < 8; events++) {
+			for (let on = 0; on < 8; on++) {
+				const all = Object.entries(names);
+				const mask = all.reduce((sum, [, bit], i) => events & (1 << i) ? sum | bit : sum, 0);
+				const enabled = all.filter((_, i) => on & (1 << i)).map(([kind]) => kind);
+				assert.equal(kindsOfEvents(mask, enabled).length > 0, (events & on) !== 0, `${mask} ${enabled}`);
+			}
+		}
+		await tracker.close();
 	});
 });

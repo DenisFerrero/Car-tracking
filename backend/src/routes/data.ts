@@ -7,6 +7,7 @@ import type { PositionRow } from "../services/access.ts";
 import { CONNECTION_COST, CsvWriter, FRAME_OVERHEAD, GpxWriter, averageScore, bucketFor, toLogbook, tripsOfKind } from "../services/analytics.ts";
 import { hasCosts, sumCosts, tripCost, vehicleProfile } from "../services/costs.ts";
 import { refreshDay } from "../services/daily.ts";
+import { TRIP_EDGE, tagsOf, tripAt, tripsIn } from "../services/trips.ts";
 import { driverChoices, driverTotals, tripDrivers } from "../services/drivers.ts";
 import { limiter } from "../db.ts";
 import { positionPages, textStream } from "../services/export.ts";
@@ -129,22 +130,21 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 
 	app.get("/api/devices/:id/trips", async (request) => {
 		const { id, from, to, kind } = await load(request);
-		const points = await sql<TrackPoint[]>`
-			SELECT time, lat, lon, speed, status, stale, events FROM positions
-			WHERE device_id = ${id} AND time BETWEEN ${from} AND ${to} ORDER BY time`;
-		const tags = await sql<{ start: Date; purpose: string | null; note: string }[]>`
-			SELECT start, purpose, note FROM trip_tags WHERE device_id = ${id} AND start BETWEEN ${from} AND ${to}`;
-		const byStart = new Map(tags.map(tag => [tag.start.getTime(), tag]));
+		// The trips that start in the period, whole: the same ones, with the same km, as in the
+		// trip log and in the statistics
+		const split = await tripsIn(sql, { id, kind }, from, to);
+		const tags = tagsOf(split, await sql<{ start: Date; purpose: string | null; note: string }[]>`
+			SELECT start, purpose, note FROM trip_tags
+			WHERE device_id = ${id} AND start BETWEEN ${from} AND ${to}::timestamptz + ${TRIP_EDGE}::interval`);
 		// Trip log: purpose, note and driver of each trip; cost when the owner entered consumption
 		// or wear, with the values valid on the day of the trip
 		const profile = await vehicleProfile(sql, id);
 		const costs = hasCosts(profile) ? profile : null;
 		const localDay = (time: Date) => time.toLocaleDateString("sv-SE", { timeZone: ctx.config.TIMEZONE });
-		const split = tripsOf(kind, points);
 		const drivers = await tripDrivers(sql, id, split);
 		const places = await tripAddresses(split.slice(-TRIPS_WITH_ADDRESS), request.auth!.user.locale, TRIPS_ADDRESS_BUDGET_MS);
 		const trips = split.map((trip, i) => {
-			const tag = byStart.get(trip.start.getTime());
+			const tag = tags[i];
 			const [startAddress, endAddress] = places.get(trip.start.getTime()) ?? [null, null];
 			return {
 				...trip, purpose: tag?.purpose ?? null, note: tag?.note ?? "", driver: drivers[i] ?? null, startAddress, endAddress,
@@ -266,18 +266,21 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 		if (body.driverId != null && !(await driverChoices(sql, id)).some(user => user.id === body.driverId)) {
 			throw badRequest("Not a possible driver of this device", "invalid_driver");
 		}
-		const [current] = await sql<{ driver_id: number | null }[]>`
-			SELECT driver_id FROM trip_tags WHERE device_id = ${id} AND start = ${body.start}`;
-		const driverId = body.driverId === undefined ? current?.driver_id ?? null : body.driverId;
-		if (body.purpose === null && body.note === "" && driverId === null) {
-			await sql`DELETE FROM trip_tags WHERE device_id = ${id} AND start = ${body.start}`;
-		} else {
-			await sql`
-				INSERT INTO trip_tags (device_id, start, purpose, note, driver_id) VALUES (${id}, ${body.start}, ${body.purpose}, ${body.note}, ${driverId})
+		// The trip under way then, with its real start: points arrived since the list was shown may
+		// have moved it
+		const trip = await tripAt(sql, { id, kind: access.kind }, body.start);
+		if (!trip) throw badRequest("No trip at that time", "trip_not_found");
+		await sql.begin(async tx => {
+			const old = await tx<{ driver_id: number | null }[]>`
+				DELETE FROM trip_tags WHERE device_id = ${id} AND start BETWEEN ${trip.start} AND ${trip.end} RETURNING driver_id`;
+			const driverId = body.driverId === undefined ? old.find(tag => tag.driver_id !== null)?.driver_id ?? null : body.driverId;
+			if (body.purpose === null && body.note === "" && driverId === null) return;
+			await tx`
+				INSERT INTO trip_tags (device_id, start, purpose, note, driver_id) VALUES (${id}, ${trip.start}, ${body.purpose}, ${body.note}, ${driverId})
 				ON CONFLICT (device_id, start) DO UPDATE SET purpose = excluded.purpose, note = excluded.note, driver_id = excluded.driver_id`;
-		}
+		});
 		// Business / personal km of that day in the statistics
-		const day = body.start.toLocaleDateString("sv-SE", { timeZone: ctx.config.TIMEZONE });
+		const day = trip.start.toLocaleDateString("sv-SE", { timeZone: ctx.config.TIMEZONE });
 		await refreshDay(sql, ctx.config.TIMEZONE, { id, kind: access.kind }, day);
 		return { ok: true };
 	});
@@ -290,13 +293,13 @@ export function registerDataRoutes (app: FastifyInstance, ctx: Context): void {
 		const [bounds] = await sql<{ start: Date; end: Date }[]>`
 			SELECT (${month + "-01"}::date::timestamp AT TIME ZONE ${ctx.config.TIMEZONE}) AS start,
 				((${month + "-01"}::date + interval '1 month')::timestamp AT TIME ZONE ${ctx.config.TIMEZONE}) AS end`;
-		const points = await sql<TrackPoint[]>`
-			SELECT time, lat, lon, speed, status, stale FROM positions
-			WHERE device_id = ${id} AND time >= ${bounds!.start} AND time < ${bounds!.end} ORDER BY time`;
-		const tags = await sql<{ start: Date; purpose: "business" | "personal" | null; note: string }[]>`
-			SELECT start, purpose, note FROM trip_tags WHERE device_id = ${id} AND start >= ${bounds!.start} AND start < ${bounds!.end}`;
+		// A trip across the end of the month is whole in the month it starts in, as in the summary
+		const trips = await tripsIn(sql, { id, kind: access.kind }, bounds!.start, new Date(bounds!.end.getTime() - 1));
+		const saved = tagsOf(trips, await sql<{ start: Date; purpose: "business" | "personal" | null; note: string }[]>`
+			SELECT start, purpose, note FROM trip_tags
+			WHERE device_id = ${id} AND start >= ${bounds!.start} AND start < ${bounds!.end}::timestamptz + ${TRIP_EDGE}::interval`);
+		const tags = trips.flatMap((trip, i) => saved[i] ? [{ ...saved[i], start: trip.start }] : []);
 		const [device] = await sql<{ name: string; imei: string | null }[]>`SELECT name, imei FROM devices WHERE id = ${id}`;
-		const trips = tripsOf(access.kind, points);
 		const drivers = await tripDrivers(sql, id, trips);
 		const names = new Map(trips.flatMap((trip, i) => drivers[i] ? [[trip.start.getTime(), drivers[i].name] as const] : []));
 		const addresses = ctx.places.enabled ? await tripAddresses(trips, request.auth!.user.locale, LOGBOOK_ADDRESS_BUDGET_MS) : new Map();

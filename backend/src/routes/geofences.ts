@@ -2,10 +2,12 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Context } from "../context.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
+import { requireRecentLogin } from "../http/session.ts";
 import { requireDevice } from "../services/access.ts";
 import { MAX_AREAS_PER_DEVICE, MAX_VERTICES, polygonShape } from "../services/geofences.ts";
 import type { Vertex } from "../services/geofences.ts";
-import { scheduleSchema } from "../services/schedule.ts";
+import { sameSchedule, scheduleSchema } from "../services/schedule.ts";
+import type { Schedule } from "../services/schedule.ts";
 import { idParams } from "./devices.ts";
 
 // Arrival areas of the logged user on a device they see (owned or shared): one or more
@@ -80,8 +82,9 @@ export function registerGeofenceRoutes (app: FastifyInstance, ctx: Context): voi
 		const { id } = parse(idParams, request.params);
 		const body = parse(areaChanges, request.body);
 		const userId = request.auth!.user.id;
-		const [current] = await sql<{ device_id: number; lat: number; lon: number; radius: number; polygon: Vertex[] | null }[]>`
-			SELECT device_id, lat, lon, radius, polygon FROM geofences WHERE id = ${id} AND user_id = ${userId}`;
+		const [current] = await sql<{ device_id: number; lat: number; lon: number; radius: number; polygon: Vertex[] | null;
+			notify_enter: boolean; notify_exit: boolean; schedule: Schedule | null }[]>`
+			SELECT device_id, lat, lon, radius, polygon, notify_enter, notify_exit, schedule FROM geofences WHERE id = ${id} AND user_id = ${userId}`;
 		if (!current) throw notFound("Area not found");
 		await requireDevice(sql, request.auth!.user, current.device_id);
 
@@ -93,6 +96,11 @@ export function registerGeofenceRoutes (app: FastifyInstance, ctx: Context): voi
 			: { lat: body.lat ?? current.lat, lon: body.lon ?? current.lon, radius: body.radius ?? current.radius, polygon: null };
 		const moved = next.lat !== current.lat || next.lon !== current.lon || next.radius !== current.radius ||
 			JSON.stringify(next.polygon) !== JSON.stringify(current.polygon);
+		// Less protection than now (moved, a notification off, other hours): a recent login, as for
+		// an alert turned off. A new name, a notification more, any hour: free
+		const quieter = (body.notifyEnter === false && current.notify_enter) || (body.notifyExit === false && current.notify_exit) ||
+			(body.schedule != null && !sameSchedule(body.schedule, current.schedule));
+		if ((current.notify_enter || current.notify_exit) && (moved || quieter)) requireRecentLogin(request);
 		// A moved border starts again from the last position, without notifying
 		const state = moved ? await ctx.geofences.initialState(current.device_id, next) : null;
 		const [updated] = await sql`
@@ -109,8 +117,11 @@ export function registerGeofenceRoutes (app: FastifyInstance, ctx: Context): voi
 
 	app.delete("/api/geofences/:id", async (request) => {
 		const { id } = parse(idParams, request.params);
-		const deleted = await sql`DELETE FROM geofences WHERE id = ${id} AND user_id = ${request.auth!.user.id}`;
-		if (deleted.count !== 1) throw notFound("Area not found");
+		const [area] = await sql<{ notifies: boolean }[]>`
+			SELECT notify_enter OR notify_exit AS notifies FROM geofences WHERE id = ${id} AND user_id = ${request.auth!.user.id}`;
+		if (!area) throw notFound("Area not found");
+		if (area.notifies) requireRecentLogin(request);
+		await sql`DELETE FROM geofences WHERE id = ${id} AND user_id = ${request.auth!.user.id}`;
 		return { ok: true };
 	});
 }

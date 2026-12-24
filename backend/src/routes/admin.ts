@@ -71,6 +71,8 @@ export function registerAdminRoutes (app: FastifyInstance, ctx: Context): void {
 		if (id === request.auth!.user.id) throw forbidden("You can't change your own account here", "self");
 		const [user] = await sql`SELECT 1 FROM users WHERE id = ${id}`;
 		if (!user) throw notFound();
+		// Blocking someone silences the alarms of their cars
+		if (body.disabled) requireRecentLogin(request);
 		await sql`UPDATE users SET disabled = ${body.disabled} WHERE id = ${id}`;
 		if (body.disabled) {
 			// Blocked at once: sessions, realtime channel; the next login is refused too

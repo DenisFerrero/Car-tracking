@@ -19,7 +19,7 @@ On the server, with the IMEI:
 
 ```sh
 docker compose exec backend node scripts/provision.ts 863820040182648 --label /tmp/label.svg
-docker compose cp backend:/tmp/label.svg .
+docker compose exec -T backend cat /tmp/label.svg > label.svg
 ```
 
 It prints the key of the tracker (`DEVICE_KEY`), the pairing code and the SVG label with QR
@@ -64,6 +64,11 @@ the IMEI isn't enough to add it.
 The tracker can also be powered before the pairing: it connects, but the positions sent
 before are shown to nobody.
 
+A **used** tracker, removed from the previous account, starts from scratch: who pairs it sees
+neither positions nor commands from before, and an antitheft pause still active ends. The
+positions still in the memory of the tracker go to the vehicle it was installed in at that
+moment; those recorded while it belonged to nobody are discarded.
+
 ## 5. Installation in the car and check
 
 - Connect the power and, if present, the ignition wire (`IGNITION_ACTIVE_LEVEL`): with the
@@ -76,10 +81,11 @@ before are shown to nobody.
 
 | Problem | Check |
 | :--- | :--- |
-| The app stays on «Waiting for the first connection» | Serial: network registration, APN, PIN; the server reachable at `https://DOMAIN` |
+| The app stays on «Waiting for the first connection» | Serial: network registration, APN, PIN (`SIM_PIN refused by the SIM`: [correct it](../firmware/index.md#provisioning)); the server reachable at `https://DOMAIN` |
 | `invalid_pairing` | IMEI and code of the label, `CRYPTO_MASTER_KEY` unchanged since the provisioning |
 | Connected but no position | GNSS antenna, open sky; without a fix the cell position arrives |
 | No *Car's own anti-theft* section | Firmware with `ALARM_INPUT_SENSE 1`, then a new connection of the tracker (it tells it in the HELLO) |
+| The app shows *Custom build* | [Hardware options](../firmware/index.md#hardware-options) not saved: install an up-to-date personal build over USB. Normal with an external GNSS |
 | The car alarm doesn't arrive | Serial: `[CAR ALARM] Sounding`; with the alarm on about 3.1V on GPIO 36 |
 | «The tracker belongs to another account» | The tracker still belongs to someone: it must be removed from that account |
 
@@ -91,7 +97,9 @@ vehicle:
 - **Move to another vehicle**: choose one of your vehicles without a tracker or create a new
   one. The previous vehicle keeps its history, km, deadlines, costs and shares, without a
   tracker; with *Archive this vehicle* it disappears from the map and from the choice of the
-  phone but stays in the device list (at the bottom). Pending commands are cancelled.
+  phone but stays in the device list (at the bottom). Pending commands are cancelled
+  and an antitheft pause ends at the next connection. The positions still in the memory of
+  the tracker go to the vehicle it was installed in at that moment.
 - **Remove the tracker from the vehicle** (car sold, tracker to reuse): the vehicle stays
   without a tracker and the tracker becomes free; anyone with the label can pair it again.
 - **Delete the vehicle** (*Danger zone*): deletes the vehicle with all its history; the

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { allowDecompression, allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import type { Sql, Tx } from "../db.ts";
 import { badRequest, notFound } from "../http/errors.ts";
+import { COMMAND, RESULT } from "../protocol/protocol.ts";
 import { FUEL_TYPES } from "./costs.ts";
 
 // Vehicles and the trackers installed in them. A vehicle is what the user sees (map,
@@ -67,7 +68,8 @@ async function takeHardware (tx: Tx, id: number): Promise<Hardware> {
 	if (!hardware) throw badRequest("Only for vehicles with a tracker", "not_a_tracker");
 	await tx`
 		UPDATE devices SET kind = 'vehicle', imei = NULL, manufacturer = '', model = 'vehicle', revision = '', firmware = '',
-			registered_at = NULL, offline_notified = false, downlink_counter = 0, auto_update = true, update_checked_at = NULL
+			registered_at = NULL, offline_notified = false, downlink_counter = 0, auto_update = true, update_checked_at = NULL,
+			car_alarm_since = NULL
 		WHERE id = ${id}`;
 	// Commands and updates were for that tracker
 	await tx`UPDATE commands SET superseded = true WHERE device_id = ${id} AND result IS NULL`;
@@ -93,6 +95,15 @@ export async function installHardware (tx: Tx, id: number, hardware: Hardware): 
 export async function moveTracker (tx: Tx, from: number, to: number): Promise<string> {
 	const hardware = await takeHardware(tx, from);
 	await installHardware(tx, to, hardware);
+	// The pause of the antitheft stays in the memory of the tracker: the vehicle that gets it
+	// shows it, until the tracker confirms the end asked by the caller (POST /api/devices/:id/tracker/move)
+	await tx`
+		INSERT INTO commands (device_id, counter, payload, created_by, created_at, sent_at, result, result_at)
+		SELECT ${to}, counter, jsonb_build_array(item), created_by, created_at, sent_at, result, result_at
+		FROM commands, jsonb_array_elements(payload) AS item
+		WHERE device_id = ${from} AND result = ${RESULT.OK} AND (item ->> 'id')::int = ${COMMAND.ANTITHEFT}
+		ORDER BY commands.id DESC LIMIT 1
+		ON CONFLICT (device_id, counter) DO NOTHING`;
 	return hardware.imei;
 }
 
@@ -122,6 +133,41 @@ export async function pairInVehicle (tx: Tx, trackerRow: number, vehicle: number
 	await tx`DELETE FROM traffic WHERE device_id = ${trackerRow}`;
 	await tx`DELETE FROM devices WHERE id = ${trackerRow}`;
 	await installHardware(tx, vehicle, hardware);
+}
+
+/**
+ * A free tracker paired as a new vehicle: nothing of what its row holds (points sent before the
+ * pairing, commands and daily totals of the previous owner) belongs to the new owner
+ */
+export async function clearFreeTracker (tx: Tx, id: number): Promise<void> {
+	await allowDecompression(tx);
+	await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
+	await tx`DELETE FROM positions WHERE device_id = ${id}`;
+	await tx`DELETE FROM traffic WHERE device_id = ${id}`;
+	await tx`DELETE FROM commands WHERE device_id = ${id}`;
+	await tx`DELETE FROM daily_stats WHERE device_id = ${id}`;
+	await tx`DELETE FROM daily_pending WHERE device_id = ${id}`;
+	await tx`DELETE FROM pending_events WHERE device_id = ${id}`;
+	await tx`UPDATE devices SET car_alarm_since = NULL WHERE id = ${id}`;
+}
+
+/**
+ * Vehicle of each point of a tracker: the one it was installed in at that time. The points kept
+ * by the tracker without a network arrive also days later, when it may be in another car, or
+ * belong to someone else: they go to the vehicle of then, null when it had none (never paired, or
+ * the vehicle was deleted with its history).
+ */
+export async function vehiclesAt (sql: Sql, imei: string, current: number, times: Date[]): Promise<(number | null)[]> {
+	// The points have the resolution of a second
+	const installed = await sql<{ vehicle: number; since: Date; until: Date | null }[]>`
+		SELECT vehicle_id AS vehicle, date_trunc('second', installed_at) AS since, removed_at AS until
+		FROM tracker_installations WHERE imei = ${imei} ORDER BY installed_at DESC`;
+	if (installed.length === 0) {
+		// No installation recorded: the points are of the owner of the row, if there is one
+		const [owner] = await sql`SELECT 1 FROM device_users WHERE device_id = ${current} AND role = 'owner'`;
+		return times.map(() => owner ? current : null);
+	}
+	return times.map(time => installed.find(item => time >= item.since && (item.until === null || time < item.until))?.vehicle ?? null);
 }
 
 export async function installations (sql: Sql, vehicle: number) {

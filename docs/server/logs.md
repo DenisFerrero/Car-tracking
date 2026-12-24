@@ -23,7 +23,8 @@ schema del percorso), indirizzi IP, email, token, utenti. Le connessioni WebSock
 natura) e i percorsi inesistenti non contano come richieste lente.
 
 Gli stessi errori e avvisi restano anche nell'output del container (`docker compose logs
-backend`, livello `LOG_LEVEL`), che però non è conservato né raggruppato.
+backend`, livello `LOG_LEVEL`), che però non è conservato né raggruppato. Anche lì le richieste
+compaiono solo con metodo e schema del percorso, senza indirizzo completo né IP.
 
 ## Consultarlo nell'app
 

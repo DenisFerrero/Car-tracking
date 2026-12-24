@@ -2,7 +2,7 @@
 #define CAR_ALARM_H
 
 // Output of the car's own anti-theft (ALARM_INPUT_SENSE): +12V intermittent while it sounds,
-// through an optocoupler on PIN_ALARM_INPUT (active high). See docs/devices/carrier-board.md.
+// through an optocoupler on PIN_ALARM_INPUT (active high; options.h). See docs/devices/carrier-board.md.
 //
 // The pulses are measured by an interrupt, also while the modem blocks the loops: a pulse
 // counts when the line stays active for ALARM_INPUT_MIN_PULSE_MS. The interrupt reads the

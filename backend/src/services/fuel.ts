@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { Sql } from "../db.ts";
 import type { AverageFuel } from "./costs.ts";
+import { readBody } from "./download.ts";
 
 // National average prices of the fuels: weekly survey of the Ministry of the Environment
 // (MASE, open data, every Monday since 2005). CSV in ISO-8859-1, Italian numbers in euro
@@ -17,6 +18,8 @@ const KEEP_WEEKS = 3 * 53;
 // A new survey every Monday, published within a couple of days
 const STALE_DAYS = 8;
 const RETRY_MS = 6 * 3600e3;
+// Twenty years of weeks are a few hundred KB
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 export interface FuelAverage {
 	week: string;
@@ -103,7 +106,7 @@ export class FuelPrices {
 	async refresh (): Promise<number> {
 		const response = await fetch(this.#url, { signal: AbortSignal.timeout(30e3) });
 		if (!response.ok) throw new Error(`Fuel prices: HTTP ${response.status}`);
-		const weeks = parseWeeklyPrices(new TextDecoder("latin1").decode(await response.arrayBuffer())).slice(0, KEEP_WEEKS);
+		const weeks = parseWeeklyPrices(new TextDecoder("latin1").decode(await readBody(response, MAX_FILE_BYTES))).slice(0, KEEP_WEEKS);
 		const rows = weeks.flatMap(item => Object.entries(item.prices).map(([fuel, price]) => ({ fuel, week: item.week, price })));
 		if (rows.length === 0) return 0;
 		await this.#sql`

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { readJson } from "./download.ts";
 
 // Firebase Cloud Messaging HTTP v1, without the Google SDK: a JWT signed with the key of
 // the service account gives an OAuth token (cached for 50 minutes). Only data messages:
@@ -52,19 +53,33 @@ export function parseFirebaseApp (json: string, packageName: string): FirebaseAp
 	return app;
 }
 
+/** INVALID_ARGUMENT of FCM about the registration token, not about the rest of the message */
+export function aboutToken (body: unknown): boolean {
+	const error = (body as { error?: { message?: unknown; details?: unknown } } | null)?.error;
+	if (typeof error?.message === "string" && /registration token/i.test(error.message)) return true;
+	const details = Array.isArray(error?.details) ? error.details as { fieldViolations?: unknown }[] : [];
+	return details.some(detail => Array.isArray(detail?.fieldViolations)
+		&& detail.fieldViolations.some((violation: { field?: unknown } | null) => violation?.field === "message.token"));
+}
+
 export class Fcm {
 	readonly #account: ServiceAccount;
 	readonly #endpoints: FcmEndpoints;
 	#token: { value: string; expires: number } | null = null;
+	#asking: Promise<string> | null = null;
 
 	constructor (account: ServiceAccount, endpoints: FcmEndpoints) {
 		this.#account = account;
 		this.#endpoints = endpoints;
 	}
 
+	/** The OAuth token, asked once for the messages sent together */
 	async #accessToken (): Promise<string> {
 		if (this.#token && this.#token.expires > Date.now()) return this.#token.value;
+		return this.#asking ??= this.#askToken().finally(() => { this.#asking = null; });
+	}
 
+	async #askToken (): Promise<string> {
 		const now = Math.floor(Date.now() / 1000);
 		const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 		const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
@@ -97,8 +112,10 @@ export class Fcm {
 			signal: AbortSignal.timeout(10e3)
 		});
 		if (response.ok) return "ok";
-		// UNREGISTERED (app uninstalled, token replaced) or a token that isn't one
-		if (response.status === 404 || response.status === 400) return "invalid";
+		// UNREGISTERED: app uninstalled, token replaced
+		if (response.status === 404) return "invalid";
+		// A token that isn't one; any other 400 is about the message, the phone keeps its registration
+		if (response.status === 400 && aboutToken(await readJson(response, 64 * 1024).catch(() => null))) return "invalid";
 		return "error";
 	}
 }

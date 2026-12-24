@@ -10,10 +10,10 @@ import type { Access, PositionRow } from "../services/access.ts";
 import { releaseDevice } from "../services/accounts.ts";
 import type { CommandType } from "../services/commands.ts";
 import { KINDS, deviceName } from "../services/notifier.ts";
-import { scheduleSchema } from "../services/schedule.ts";
+import { sameSchedule, scheduleSchema } from "../services/schedule.ts";
 import type { Schedule } from "../services/schedule.ts";
 import { EVENT, FEATURE } from "../protocol/protocol.ts";
-import { createVehicle, detachTracker, installations, moveTracker, ownVehicle, pairInVehicle, vehicleBody } from "../services/trackers.ts";
+import { clearFreeTracker, createVehicle, detachTracker, installations, moveTracker, ownVehicle, pairInVehicle, vehicleBody } from "../services/trackers.ts";
 
 // Devices of the users. A tracker is added with the guided procedure of the app:
 //  1. check: IMEI + pairing code of the label (or its QR code)
@@ -89,6 +89,15 @@ const carAlarmInput = (device: DeviceRow) => device.kind === "tracker" && (devic
 export interface Trackers {
 	isConnected (imei: string): boolean;
 	disconnect (imei: string): void;
+}
+
+/** An active alert turned off, or made to speak less often: later, faster, in other hours */
+function quieterAlerts (now: { stop: number | null; speed: number | null; schedule: Schedule | null; battery: number | null },
+	next: { stopAlertHours?: number | null | undefined; speedAlert?: number | null | undefined; usageSchedule?: Schedule | null | undefined; batteryAlert?: number | null | undefined }): boolean {
+	const above = (current: number | null, value: number | null | undefined) => current !== null && value !== undefined && (value === null || value > current);
+	return above(now.stop, next.stopAlertHours) || above(now.speed, next.speedAlert) ||
+		(now.battery !== null && next.batteryAlert !== undefined && (next.batteryAlert === null || next.batteryAlert < now.battery)) ||
+		(now.schedule !== null && next.usageSchedule !== undefined && !sameSchedule(now.schedule, next.usageSchedule));
 }
 
 export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, trackers: Trackers): void {
@@ -227,6 +236,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 				await pairInVehicle(tx, device!.id, body.vehicleId);
 				return body.vehicleId;
 			}
+			await clearFreeTracker(tx, device!.id);
 			await tx`UPDATE devices SET name = ${body.name!}, color = ${body.color} WHERE id = ${device!.id}`;
 			await tx`
 				INSERT INTO device_users (device_id, user_id, role) VALUES (${device!.id}, ${userId}, 'owner')
@@ -242,6 +252,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		await ctx.hub.refreshUser(userId);
 		request.log.info({ deviceId, userId }, "Device claimed");
 		const [device] = await sql<{ registered_at: Date | null }[]>`SELECT registered_at FROM devices WHERE id = ${deviceId}`;
+		// A pause of the antitheft set by who had it before (one never connected has none)
+		if (device!.registered_at) await ctx.commands.create(deviceId, "antitheft", 0, userId);
 		return { id: deviceId, registered: Boolean(device!.registered_at) };
 	});
 
@@ -280,6 +292,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			.refine(value => (value.vehicleId === undefined) !== (value.vehicle === undefined), "vehicleId or a new vehicle"), request.body);
 		const userId = request.auth!.user.id;
 		await requireTracker(sql, request.auth!.user, id);
+		// The people the car is shared with no longer get its alarms
+		requireRecentLogin(request);
 		const { target, imei } = await sql.begin(async tx => {
 			const target = body.vehicleId ?? await createVehicle(tx, userId, body.vehicle!);
 			await ownVehicle(tx, userId, target);
@@ -288,6 +302,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			return { target, imei };
 		});
 		trackers.disconnect(imei);
+		// A pause was for the car left: the antitheft starts again in the new one
+		await ctx.commands.create(target, "antitheft", 0, userId);
 		await ctx.hub.devicesChanged([id, target]);
 		request.log.info({ from: id, to: target }, "Tracker moved");
 		return { id: target };
@@ -354,6 +370,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 	app.delete("/api/devices/:id/shares/:userId", async (request) => {
 		const { id, userId } = parse(shareParams, request.params);
 		await requireDevice(sql, request.auth!.user, id, "owner");
+		// Family who would get the alarms of the car
+		requireRecentLogin(request);
 		await removeViewer(id, userId);
 		return { ok: true };
 	});
@@ -363,6 +381,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const { id } = parse(idParams, request.params);
 		const access: Access = await requireDevice(sql, request.auth!.user, id);
 		if (access.role === "owner") throw badRequest("The owner removes the tracker instead", "owner_cannot_leave");
+		// Its alarms and areas end too
+		requireRecentLogin(request);
 		await removeViewer(id, request.auth!.user.id);
 		return { ok: true };
 	});
@@ -419,7 +439,10 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const sharedTracker = access.kind === "tracker" && access.role === "viewer";
 		if (body.carAlarm !== undefined && !sharedTracker) throw badRequest("Only for trackers shared with you", "not_a_shared_tracker");
 		// Turning an alarm off: a recent login, as for the alarms of the owner
-		if (body.carAlarm === false) requireRecentLogin(request);
+		const [current] = await sql<{ stop: number | null; speed: number | null; schedule: Schedule | null; battery: number | null }[]>`
+			SELECT stop_alert_hours AS stop, speed_alert AS speed, usage_schedule AS schedule, battery_alert AS battery
+			FROM device_users WHERE device_id = ${id} AND user_id = ${userId}`;
+		if (body.carAlarm === false || quieterAlerts(current!, body)) requireRecentLogin(request);
 		const [row] = await sql<{ stopAlertHours: number | null; speedAlert: number | null; usageSchedule: Schedule | null; batteryAlert: number | null; carAlarmNotify: boolean }[]>`
 			UPDATE device_users SET
 				stop_alert_hours = ${body.stopAlertHours === undefined ? sql`stop_alert_hours` : body.stopAlertHours},

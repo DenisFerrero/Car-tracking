@@ -7,7 +7,7 @@ import { LOCALES, notificationText } from "../i18n.ts";
 import type { NotificationData, NotificationKind } from "../i18n.ts";
 import { Harness, SKIP, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
-import { parseFirebaseApp, parseServiceAccount } from "./fcm.ts";
+import { aboutToken, parseFirebaseApp, parseServiceAccount } from "./fcm.ts";
 import { channelOf, sealForPhone, targetRoute } from "./push.ts";
 import { WebPush, allowedEndpoint, encrypt } from "./web-push.ts";
 
@@ -18,7 +18,7 @@ import { WebPush, allowedEndpoint, encrypt } from "./web-push.ts";
 const KINDS: NotificationKind[] = [
 	"motion", "tilt", "power_lost", "low_battery", "car_alarm", "car_alarm_end", "offline", "online", "geofence_enter", "geofence_exit", "phone_battery",
 	"long_stop", "battery_health", "maintenance", "firmware", "monthly_summary", "platform_error", "parking_prompt",
-	"parking_reminder", "parking_expired", "new_login"
+	"parking_reminder", "parking_expired", "new_login", "speeding", "usage_hours", "crash", "push_moved"
 ];
 
 /** A browser: its keys and the decryption of a Web Push body (RFC 8291) */
@@ -59,19 +59,25 @@ test("texts of every kind in both languages", () => {
 		expected: "2026-12-20", version: "2.4.0", automatic: true, month: "2026-11", distanceKm: 1234, trips: 1, cost: 56.5,
 		minutes: 10, source: "cells", message: "boom", others: 2, client: "app", agent: "", time: "2026-12-03T10:15:00Z"
 	};
+	const now = new Date("2026-12-03T20:00:00Z");
 	for (const locale of LOCALES) {
 		for (const kind of KINDS) {
-			const text = notificationText(locale, kind, data, "Europe/Rome");
+			const text = notificationText(locale, kind, data, "Europe/Rome", now);
 			assert.ok(text.title.length > 0 && text.body.length > 0, `${locale} ${kind}`);
 		}
 	}
-	assert.deepEqual(notificationText("it", "motion", data, "Europe/Rome"), { title: "Movimento rilevato", body: "Panda, ore 11:15" });
-	assert.equal(notificationText(null, "motion", data, "Europe/Rome").title, "Motion detected");
-	assert.match(notificationText("it", "new_login", data, "UTC").body, /^Dispositivo sconosciuto \(app\), ore 10:15/);
-	assert.match(notificationText("en", "new_login", { ...data, client: "web", agent: "Firefox, Windows" }, "UTC").body, /^Firefox, Windows \(web\)/);
-	assert.equal(notificationText("it", "maintenance", { ...data, due: "due", days: 0, km: undefined, expected: undefined }, "UTC").title, "Scadenza: Bollo");
-	assert.equal(notificationText("en", "monthly_summary", { ...data, cost: null }, "UTC").body, "1,234 km · 1 trip");
-	assert.equal(notificationText("it", "platform_error", { ...data, others: 0 }, "UTC").title, "Errore nuovo nel log");
+	assert.deepEqual(notificationText("it", "motion", data, "Europe/Rome", now), { title: "Movimento rilevato", body: "Panda, ore 11:15" });
+	assert.equal(notificationText(null, "motion", data, "Europe/Rome", now).title, "Motion detected");
+	assert.match(notificationText("it", "new_login", data, "UTC", now).body, /^Dispositivo sconosciuto \(app\), ore 10:15/);
+	assert.match(notificationText("en", "new_login", { ...data, client: "web", agent: "Firefox, Windows" }, "UTC", now).body, /^Firefox, Windows \(web\)/);
+	assert.equal(notificationText("it", "maintenance", { ...data, due: "due", days: 0, km: undefined, expected: undefined }, "UTC", now).title, "Scadenza: Bollo");
+	assert.equal(notificationText("en", "monthly_summary", { ...data, cost: null }, "UTC", now).body, "1,234 km · 1 trip");
+	assert.equal(notificationText("it", "platform_error", { ...data, others: 0 }, "UTC", now).title, "Errore nuovo nel log");
+	// Another day, in the time zone of the platform: with its date
+	const late = new Date("2026-12-04T08:00:00Z");
+	assert.equal(notificationText("it", "motion", data, "Europe/Rome", late).body, "Panda, ore 11:15 del 3 dicembre");
+	assert.equal(notificationText("en", "motion", data, "Europe/Rome", late).body, "Panda, at 11:15 on 3 December");
+	assert.equal(notificationText("it", "motion", { ...data, time: "2026-12-03T23:30:00Z" }, "Europe/Rome", late).body, "Panda, ore 00:30");
 });
 
 test("channels and pages of the notifications", () => {
@@ -120,6 +126,8 @@ test("files of Firebase", () => {
 });
 
 interface Recorded {
+	/** Of the answer */
+	status: number;
 	url: string;
 	body: Buffer;
 	headers: http.IncomingHttpHeaders;
@@ -133,6 +141,11 @@ describe("push notifications", { skip: SKIP }, () => {
 	const requests: Recorded[] = [];
 	// FCM: tokens refused by the push service
 	const unregistered = new Set<string>();
+	/** Answer 400 of FCM to every message, null = accepted */
+	let badRequest: object | null = null;
+	/** Next messages FCM answers 503 to; delay of the browsers */
+	let failures = 0;
+	let slowWeb = 0;
 	let webStatus = 201;
 
 	const services = JSON.stringify({
@@ -150,17 +163,25 @@ describe("push notifications", { skip: SKIP }, () => {
 			const chunks: Buffer[] = [];
 			request.on("data", chunk => chunks.push(chunk));
 			request.on("end", () => {
-				const recorded = { url: request.url ?? "", body: Buffer.concat(chunks), headers: request.headers };
+				const recorded = { url: request.url ?? "", body: Buffer.concat(chunks), headers: request.headers, status: 0 };
 				requests.push(recorded);
 				let status = 200;
 				let body: unknown = {};
 				if (recorded.url === "/token") body = { access_token: "oauth-token", expires_in: 3600 };
 				else if (recorded.url.startsWith("/v1/")) {
 					const token = (JSON.parse(recorded.body.toString()) as { message: { token: string } }).message.token;
-					status = unregistered.has(token) ? 404 : 200;
+					status = unregistered.has(token) ? 404 : badRequest === null ? 200 : 400;
+					if (status === 400) body = badRequest;
+					if (failures > 0) {
+						failures--;
+						status = 503;
+					}
 				} else status = webStatus;
-				response.writeHead(status, { "content-type": "application/json" });
-				response.end(JSON.stringify(body));
+				recorded.status = status;
+				setTimeout(() => {
+					response.writeHead(status, { "content-type": "application/json" });
+					response.end(JSON.stringify(body));
+				}, recorded.url === "/push/slow" ? slowWeb : 0);
 			});
 		});
 		await new Promise<void>(resolve => google.listen(0, "127.0.0.1", resolve));
@@ -171,6 +192,31 @@ describe("push notifications", { skip: SKIP }, () => {
 	after(async () => {
 		await h?.close();
 		await new Promise(resolve => google?.close(resolve));
+	});
+
+	test("a 400 of FCM: only a wrong token removes the registration of the phone", async () => {
+		const carla = await h.onboard("carla-400@example.com", "Carla");
+		const target = { kind: "fcm", token: "fcm-token-of-carla-0123456789abc", key: crypto.randomBytes(32).toString("base64"), locale: "it" };
+		assert.equal((await h.api("PUT", "/api/account/push", { token: carla.token, body: target })).status, 200);
+		const registered = async () => (await h.sql`SELECT 1 FROM push_targets WHERE user_id = ${carla.id}`).length;
+		const send = async () => {
+			await h.server.ctx.notifier.notifyLogin(carla.id, "app", "");
+			await h.server.ctx.push.resume();
+		};
+		try {
+			badRequest = { error: { code: 400, message: "Android message is too big", status: "INVALID_ARGUMENT" } };
+			await send();
+			assert.equal(await registered(), 1);
+			badRequest = { error: { code: 400, message: "The registration token is not a valid FCM registration token", status: "INVALID_ARGUMENT" } };
+			await send();
+			assert.equal(await registered(), 0);
+		} finally {
+			badRequest = null;
+			requests.length = 0;
+		}
+		assert.equal(aboutToken({ error: { details: [{ fieldViolations: [{ field: "message.token" }] }] } }), true);
+		assert.equal(aboutToken({ error: { details: [null, { fieldViolations: [null, { field: "message.data" }] }] } }), false);
+		assert.equal(aboutToken(null), false);
 	});
 
 	test("registration, sending to the phone and the browser, targets removed", async () => {
@@ -257,24 +303,27 @@ describe("push notifications", { skip: SKIP }, () => {
 		};
 		assert.equal((await h.api("PUT", "/api/account/push", { token, body: subscription })).status, 200);
 		const sent = () => requests.filter(r => r.url === "/push/ended").length;
-		const notification = { id: 1, deviceId: null, kind: "monthly_summary" as const, data: { device: "", time: "", month: "2026-11", distanceKm: 1, trips: 1, cost: null } };
-		await h.server.ctx.push.send(anna.id, notification);
+		const send = async () => {
+			await h.server.ctx.notifier.notifySummary(anna.id, "2026-11", { distanceKm: 1, trips: 1, cost: null } as never);
+			await h.server.ctx.push.resume();
+		};
+		await send();
 		assert.equal(sent(), 1);
 
 		// Expired session: the target stays until the cleanup, silent
 		await h.sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = ${hashToken(token)}`;
-		await h.server.ctx.push.send(anna.id, notification);
+		await send();
 		assert.equal(sent(), 1);
 		await h.sql`UPDATE sessions SET expires_at = now() + interval '1 hour' WHERE token_hash = ${hashToken(token)}`;
 		// No login at the provider for OIDC_REAUTH_DAYS (out of the group), or blocked
 		await h.sql`UPDATE users SET identity_checked_at = now() - interval '31 days' WHERE id = ${anna.id}`;
-		await h.server.ctx.push.send(anna.id, notification);
+		await send();
 		assert.equal(sent(), 1);
 		await h.sql`UPDATE users SET identity_checked_at = now(), disabled = true WHERE id = ${anna.id}`;
-		await h.server.ctx.push.send(anna.id, notification);
+		await send();
 		assert.equal(sent(), 1);
 		await h.sql`UPDATE users SET disabled = false WHERE id = ${anna.id}`;
-		await h.server.ctx.push.send(anna.id, notification);
+		await send();
 		assert.equal(sent(), 2);
 		await h.api("POST", "/api/auth/logout", { token });
 	});
@@ -313,6 +362,125 @@ describe("push notifications", { skip: SKIP }, () => {
 		assert.equal(received("anna", keys.anna)[2]!.deviceId, undefined);
 		await h.api("DELETE", "/api/account/push", { token: anna.token });
 		await h.api("DELETE", "/api/account/push", { token: bruno.token });
+	});
+
+	/** Messages FCM took of a phone, decrypted */
+	const taken = (token: string, key: Buffer) => requests.filter(r => r.url.startsWith("/v1/") && r.status === 200 && r.body.toString().includes(token))
+		.map(r => JSON.parse(openForPhone((JSON.parse(r.body.toString()) as { message: { data: { c: string } } }).message.data.c, key)));
+	const withPhone = async (name: string) => {
+		const user = await h.onboard(`${name}@example.com`, name);
+		const key = crypto.randomBytes(32), token = `fcm-token-of-${name}-0123456789abcdefgh`;
+		const register = (address = token, session = user.token) => h.api("PUT", "/api/account/push", {
+			token: session, body: { kind: "fcm", token: address, key: key.toString("base64"), locale: "it" }
+		});
+		assert.equal((await register()).status, 200);
+		return { user, key, token, register, taken: () => taken(token, key) };
+	};
+	const queued = async (userId: number) => (await h.sql`
+		SELECT 1 FROM push_queue q JOIN push_targets t ON t.id = q.target_id WHERE t.user_id = ${userId}`).length;
+
+	test("a failure of FCM: the car alarm is sent again; its end cancels a start still waiting", async () => {
+		const { user, taken: messages } = await withPhone("dora");
+		const car = await h.claim(user, "860000000000621", "Uno");
+		const { notifier } = h.server.ctx;
+		failures = 1;
+		await notifier.notifyCarAlarm(car, "car_alarm", new Date(), { lat: null, lon: null });
+		await waitFor(() => failures === 0);
+		assert.equal(messages().length, 0);
+		await waitFor(() => messages().length === 1);
+		assert.deepEqual([messages()[0].kind, messages()[0].call], ["car_alarm", true]);
+		await waitFor(async () => await queued(user.id) === 0);
+
+		failures = 1;
+		await notifier.notifyCarAlarm(car, "car_alarm", new Date(), { lat: null, lon: null });
+		await waitFor(() => failures === 0);
+		await h.server.ctx.push.resume();
+		await notifier.notifyCarAlarm(car, "car_alarm_end", new Date(), { lat: null, lon: null });
+		await waitFor(() => messages().length === 2);
+		assert.equal(messages()[1].kind, "car_alarm_end");
+		await waitFor(async () => await queued(user.id) === 0);
+	});
+
+	test("messages left by a stop of the server are sent at the next start; too old or of a share ended: not", async () => {
+		const { user, taken: messages, token } = await withPhone("elio");
+		const car = await h.claim(user, "860000000000622", "Uno");
+		const add = async (deviceId: number | null, age: string) => {
+			const [row] = await h.sql<{ id: number }[]>`
+				INSERT INTO notifications (user_id, device_id, kind, data, created_at)
+				VALUES (${user.id}, ${deviceId}, 'crash', ${h.sql.json({ device: "Uno", time: new Date().toISOString() })}, now() - ${age}::interval) RETURNING id`;
+			await h.sql`INSERT INTO push_queue (notification_id, target_id) SELECT ${row!.id}, id FROM push_targets WHERE address = ${token}`;
+		};
+		const other = await h.onboard("other-622@example.com", "Other");
+		await add(car, "1 minute");
+		await add(car, "25 hours");
+		await add(await h.claim(other, "860000000000623", "Altra"), "1 minute");
+		await h.server.ctx.push.resume();
+		assert.deepEqual(messages().map(message => message.kind), ["crash"]);
+		assert.equal(await queued(user.id), 0);
+	});
+
+	test("a browser that doesn't answer holds up no phone; start and end in their order", async () => {
+		const { user, taken: messages } = await withPhone("fabio");
+		const car = await h.claim(user, "860000000000624", "Uno");
+		const b = browser();
+		const session = await h.session(user.id);
+		assert.equal((await h.api("PUT", "/api/account/push", { token: session, body: {
+			kind: "web", endpoint: `${base}/push/slow`, p256dh: b.p256dh.toString("base64url"), auth: b.auth.toString("base64url"), locale: "it"
+		} })).status, 200);
+		slowWeb = 2500;
+		try {
+			const start = Date.now();
+			await h.server.ctx.notifier.notifyCarAlarm(car, "car_alarm", new Date(), { lat: null, lon: null });
+			await h.server.ctx.notifier.notifyCarAlarm(car, "car_alarm_end", new Date(), { lat: null, lon: null });
+			await waitFor(() => messages().length === 2);
+			assert.ok(Date.now() - start < 1500, `${Date.now() - start} ms`);
+			assert.deepEqual(messages().map(message => message.kind), ["car_alarm", "car_alarm_end"]);
+			await h.server.ctx.push.resume();
+		} finally {
+			slowWeb = 0;
+		}
+		await h.api("POST", "/api/auth/logout", { token: session });
+	});
+
+	test("an old car alarm, or one already over, is told with its date and doesn't ring", async () => {
+		const { user, taken: messages } = await withPhone("gino");
+		const car = await h.claim(user, "860000000000625", "Uno");
+		const { notifier, push } = h.server.ctx;
+		const old = new Date(Date.now() - 30 * 3600e3);
+		await notifier.notifyCarAlarm(car, "car_alarm", old, { lat: null, lon: null });
+		await push.resume();
+		assert.deepEqual([messages()[0].channel, messages()[0].call, messages()[0].at], ["alarm", false, old.toISOString()]);
+		assert.match(messages()[0].body, / del \d+ [a-z]+$/);
+		// Both arrived after the end: one minute ago, over ten seconds later
+		const start = new Date(Date.now() - 60e3);
+		await h.sql`
+			INSERT INTO notifications (user_id, device_id, kind, data)
+			VALUES (${user.id}, ${car}, 'car_alarm_end', ${h.sql.json({ device: "Uno", time: new Date(start.getTime() + 10e3).toISOString() })})`;
+		await notifier.notifyCarAlarm(car, "car_alarm", start, { lat: null, lon: null });
+		await push.resume();
+		assert.deepEqual([messages()[1].channel, messages()[1].call], ["alarm", false]);
+	});
+
+	test("with an old login the notifications can't be turned off; a new address is taken, and the old one told", async () => {
+		const { user, taken: messages, key } = await withPhone("ines");
+		const old = await h.session(user.id, "app", 16 * 60e3);
+		const body = (token: string) => ({ kind: "fcm", token, key: key.toString("base64"), locale: "it" });
+		// Never registered: nothing to turn off
+		assert.equal((await h.api("DELETE", "/api/account/push", { token: old })).status, 200);
+		const [first, second] = ["fcm-token-of-ines-old-0123456789abcdef", "fcm-token-of-ines-new-0123456789abcdef"];
+		assert.equal((await h.api("PUT", "/api/account/push", { token: old, body: body(first) })).status, 200);
+		const refused = await h.api("DELETE", "/api/account/push", { token: old });
+		assert.deepEqual([refused.status, refused.body.error], [401, "step_up_required"]);
+		assert.equal((await h.api("PUT", "/api/account/push", { token: old, body: body(first) })).status, 200);
+		assert.equal(taken(first, key).length, 0);
+		assert.equal((await h.api("PUT", "/api/account/push", { token: old, body: body(second) })).status, 200);
+		await waitFor(() => taken(first, key).length === 1);
+		assert.deepEqual([taken(first, key)[0].kind, taken(first, key)[0].route], ["push_moved", "/account"]);
+		assert.equal(messages().length, 0);
+		// After a recent login: the user is there
+		assert.equal((await h.api("PUT", "/api/account/push", { token: user.token, body: body("fcm-token-of-ines-now-0123456789abcdef") })).status, 200);
+		assert.equal(messages().length, 0);
+		assert.equal((await h.api("DELETE", "/api/account/push", { token: user.token })).status, 200);
 	});
 
 	test("without Firebase: only the browsers", async () => {

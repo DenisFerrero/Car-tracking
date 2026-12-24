@@ -6,8 +6,8 @@ import 'format.dart';
 import 'providers.dart';
 import 'session.dart';
 
-/// Runs an action that may be sensitive (antitheft pause, removal of a device, shares, temporary
-/// links, deletion of the account): with a login older than 15 minutes the server answers
+/// Runs an action that may be sensitive (antitheft pause, alerts turned off, removal of a device or
+/// of an area, shares, temporary links, deletion of the account): with a login older than 15 minutes the server answers
 /// 'step_up_required'. The user is asked to log in again at the provider; on Android the
 /// login comes back here and the action runs once more, on the web the page leaves for the
 /// login and the user repeats the action when back. Other errors are rethrown.
@@ -22,8 +22,10 @@ Future<bool> withRecentLogin(BuildContext context, WidgetRef ref, Future<void> F
     final web = ref.read(apiProvider).web;
     if (!await confirmRelogin(context, web: web)) return false;
     final session = ref.read(sessionProvider);
+    final user = session.user?.id;
     await session.login(fresh: true);
-    if (web || session.stage != Stage.full || session.loginError != null) return false;
+    // Someone else logged in: the action was not theirs
+    if (web || session.stage != Stage.full || session.loginError != null || session.user?.id != user) return false;
     await action();
     return true;
   }

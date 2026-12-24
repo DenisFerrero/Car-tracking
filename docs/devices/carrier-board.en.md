@@ -215,7 +215,8 @@ GND ─────────────────┴────┘
   pull-downs.
 - GPIO 36 belongs to the RTC: the pulse **wakes the tracker from deep sleep**.
 - The firmware counts a pulse when it lasts at least `ALARM_INPUT_MIN_PULSE_MS` (300 ms):
-  shorter noise is ignored. The alarm starts at the first pulse and ends after
+  shorter noise is ignored. From deep sleep the start hides the first part of the pulse: the
+  tracker stays awake for 3 seconds and measures the next ones in full. The alarm starts at the first pulse and ends after
   `ALARM_INPUT_END_SEC` (30 s) without pulses: one notification per alarm, also with the
   intermittent output, and one for its end.
 - **Never paused**: neither the anti-theft pause of the app nor the wait after the engine off

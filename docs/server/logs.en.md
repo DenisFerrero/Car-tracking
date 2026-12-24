@@ -23,7 +23,8 @@ pattern), IP addresses, emails, tokens, users. WebSocket connections (long by na
 paths without a route don't count as slow requests.
 
 The same errors and warnings stay in the output of the container too (`docker compose logs
-backend`, level `LOG_LEVEL`), which is neither kept nor grouped.
+backend`, level `LOG_LEVEL`), which is neither kept nor grouped. There too the requests appear
+only with their method and route pattern, without the full address or the IP.
 
 ## Reading it in the app
 

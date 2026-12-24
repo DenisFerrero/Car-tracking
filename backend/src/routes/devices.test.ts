@@ -342,6 +342,27 @@ describe("devices, sharing, arrival areas", { skip: !process.env.TEST_DATABASE_U
 		// Closing sessions: the one of the phone of the owner would take its push target away
 		await stepUp("POST", "/api/account/sessions/revoke-others");
 		await stepUp("DELETE", `/api/account/sessions/${"0".repeat(64)}`);
+		// Alerts, areas and shares that would no longer warn anyone
+		const alerts = `/api/devices/${deviceId}/alerts`, night = { days: [1, 2, 3], from: "22:00", to: "06:00" };
+		const before = (await h.sql`SELECT stop_alert_hours, speed_alert, usage_schedule FROM device_users WHERE device_id = ${deviceId} AND user_id = ${owner.id}`)[0]!;
+		const set = (body: unknown, token = old) => h.api("PATCH", alerts, { token, body });
+		assert.equal((await set({ stopAlertHours: null, speedAlert: null, usageSchedule: null }, owner.token)).status, 200);
+		assert.equal((await set({ stopAlertHours: 5, speedAlert: 90, usageSchedule: night })).status, 200, "turned on");
+		assert.equal((await set({ stopAlertHours: 5, speedAlert: 80, usageSchedule: night })).status, 200, "kept or stricter");
+		for (const body of [{ stopAlertHours: null }, { stopAlertHours: 6 }, { speedAlert: null }, { speedAlert: 130 }, { usageSchedule: null },
+			{ usageSchedule: { ...night, from: "23:00" } }]) await stepUp("PATCH", alerts, body);
+		await h.sql`UPDATE device_users SET stop_alert_hours = ${before.stop_alert_hours}, speed_alert = ${before.speed_alert},
+			usage_schedule = ${before.usage_schedule === null ? null : h.sql.json(before.usage_schedule)}
+			WHERE device_id = ${deviceId} AND user_id = ${owner.id}`;
+		const area = { name: "Garage", lat: 45, lon: 9, radius: 200, notifyEnter: false, notifyExit: true, schedule: night };
+		const garage = `/api/geofences/${(await h.api("POST", `/api/devices/${deviceId}/geofences`, { token: old, body: area })).body.id}`;
+		assert.equal((await h.api("PATCH", garage, { token: old, body: { ...area, name: "Box", notifyEnter: true } })).status, 200);
+		assert.equal((await h.api("PATCH", garage, { token: old, body: { schedule: null } })).status, 200, "any hour");
+		for (const body of [{ lat: 46 }, { notifyExit: false }, { schedule: night }]) await stepUp("PATCH", garage, body);
+		await stepUp("DELETE", garage);
+		assert.equal((await h.api("DELETE", garage, { token: owner.token })).status, 200);
+		assert.equal((await h.api("DELETE", garage, { token: owner.token })).status, 404);
+		await stepUp("DELETE", `/api/devices/${deviceId}/shares/${viewer.id}`);
 		// Turning the alarms on again (or keeping them) works with any session
 		const { available } = (await h.api("GET", `/api/devices/${deviceId}/notification-settings`, { token: old })).body;
 		assert.equal((await h.api("PUT", `/api/devices/${deviceId}/notification-settings`, { token: old, body: { kinds: available } })).status, 200);

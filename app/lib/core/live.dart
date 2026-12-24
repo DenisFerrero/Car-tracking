@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api.dart';
@@ -29,8 +28,8 @@ class LiveChannel {
   /// A channel opened before: the next one comes after an interruption
   bool _opened = false;
 
-  /// Closed by the server because the session ended (4001): no new attempts
-  VoidCallback? onSessionEnded;
+  /// Closed by the server because the session ended (4001), with its token: no new attempts
+  void Function(String? token)? onSessionEnded;
 
   Stream<Map<String, dynamic>> get events => _events.stream;
   bool get active => _active;
@@ -54,8 +53,21 @@ class LiveChannel {
     _channel = null;
   }
 
+  /// The session was replaced by a new one of this device (login to confirm an action): the
+  /// channel opens again with it at once
+  void restart() {
+    if (!_active) return;
+    _retry?.cancel();
+    _subscription?.cancel();
+    _channel?.sink.close();
+    _channel = null;
+    _attempt = 0;
+    _connect();
+  }
+
   void _connect() {
     if (!_active || !_api.hasServer) return;
+    final token = _api.token;
     final base = Uri.parse(_api.baseUrl);
     final uri = base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/api/live');
     try {
@@ -83,9 +95,10 @@ class LiveChannel {
           }
         },
         onDone: () {
-          if (channel.closeCode == 4001) {
+          // The end of a session already replaced: the new one is still good
+          if (channel.closeCode == 4001 && token == _api.token) {
             stop();
-            onSessionEnded?.call();
+            onSessionEnded?.call(token);
           } else {
             _scheduleRetry();
           }

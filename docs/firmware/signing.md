@@ -20,7 +20,8 @@ tutti i tracker. Con la firma serve anche la chiave privata, che sta solo nell'a
     ```
 
     e allega alla release anche `firmware-<variante>.bin.sig` (firma DER, ~70 byte).
-2. Il backend legge immagine e firma dalla release e offre l'aggiornamento con due frame: il
+2. Il backend legge immagine e firma dalla release (un'immagine ancora senza firma aspetta il
+   controllo successivo) e offre l'aggiornamento con due frame: il
    solito `FW_OFFER` e `FW_OFFER_SIGNED`, la stessa offerta con la firma (vedi il
    [protocollo](../reference/protocol.md#aggiornamenti-del-firmware)).
 3. Le immagini ufficiali contengono la chiave pubblica (`firmware/release/signing_key.h`,

@@ -9,9 +9,14 @@ browser can't send the position in the background).
 - Foreground service with a persistent notification, in a separate isolate: it goes on with
   the app closed and, with the location allowed «All the time», restarts after a reboot.
 - A point every 15 s or 20 m; when still the latest position every 5 minutes; battery level of
-  the phone visible to friends; *Pause 1 hour* from the app or the notification.
+  the phone visible to friends; *Pause 1 hour* from the app or the notification, which goes on
+  even if the phone or the service restarts.
+- It stops with the logout, when the session has expired or was closed elsewhere (as the app
+  opens) and when the server is changed; it starts again with the login. Without network it goes
+  on instead: the points wait in the queue.
 - Upload with an **upload token** of the phone, not the session: it's valid only for the
-  positions of that phone, changes at every start of the sharing and stays in the encrypted
+  positions of that phone, changes at every start of the sharing, ends with the session
+  that asked for it when you close that, and stays in the encrypted
   storage of the system; neither the token nor the queue go into the Android backups. Points
   taken without a network stay in a queue (up to 2000, also in a file of the app: they aren't
   lost when the phone restarts, the app is updated or the system stops the service) and leave

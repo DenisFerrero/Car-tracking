@@ -59,7 +59,9 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
   code can be regenerated; removing a friend ends the shares between the two.
 - The owner shares a device read-only with a friend, forever or until a date and time (quick
   choices from 1 hour to 7 days). The receiver sees name, position, state, speed, last contact
-  and expiry: no IMEI, signal, battery, alarms, earlier history or commands.
+  and expiry: no IMEI, signal, battery, alarms, earlier history or commands. Positions and
+  alerts that arrive late are seen only when they are from after the start of the share and
+  from the last 24 hours.
 - **Temporary links to the position** (*Settings → Temporary links to the position*): for
   someone without an account ("I'm on my way"). The owner creates a link valid 1 to 24 hours,
   with an optional label; the address is shown only when it's created (the server keeps its
@@ -96,7 +98,9 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
   downloads a CSV (Italian format with `;` and decimal comma, for Excel) with date, times,
   start, arrival, km, duration, kind, notes, driver and costs, and the totals. A trip across midnight
   counts whole in the day it starts in, also in the statistics, the summary of the month and the
-  allowance (up to 24 hours after midnight).
+  allowance (up to 24 hours after midnight). The same for every period: the list shows whole the
+  trips that *start* in the chosen period. Kind, note and driver follow the trip even when points
+  arrived late move its start earlier.
 - **Trip costs** (trackers, vehicles and phones): model and **fuel** of the vehicle (petrol,
   diesel, LPG, hybrid, electric), unit of the consumption (*l/100 km* or *km/l*; for electric
   ones *kWh/100 km* or *km/kWh*) and the **histories**: fuel price (or energy price in €/kWh),
@@ -266,9 +270,12 @@ management deletes it, or removes it from the group.
 ## Recent login and new logins
 
 Sensitive operations need a login of the last 15 minutes: pausing the anti-theft, turning
-alarms off, removing a tracker, phone or vehicle, a new share or a changed end of one, a new
-temporary link, closing other sessions, deleting the account (and, for the administrators, a
-user or a firmware). What counts is the last time you entered password and second factor at
+alarms and alerts off or less strict (a higher speed, a longer stop, other hours), an area with
+notifications deleted, moved or silenced, removing a tracker, phone or vehicle, a new share, a
+removed one or a changed end of one, leaving a share, removing a friend with their shares, a new
+temporary link, closing other sessions, deleting the account, moving the tracker to another vehicle,
+installing a firmware, turning the notifications of a device off (and, for the administrators,
+blocking or deleting a user, deleting a firmware). What counts is the last time you entered password and second factor at
 Authelia: a login where Authelia recognized you without asking anything isn't enough. With an
 older login the app asks to log in again at Authelia: in the Android app the operation goes on
 by itself when back; on the web the page goes through Authelia and the operation has to be

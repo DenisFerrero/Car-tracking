@@ -53,14 +53,17 @@ const RENEW_EVERY = 5 * 60e3;
 // antitheft, sharing, public links) require a login at the provider younger than this
 export const RECENT_AUTH = 15 * 60e3;
 
+/** The user logged in at the provider in the last minutes */
+export function isRecentLogin (request: FastifyRequest): boolean {
+	return Date.now() - request.auth!.authenticatedAt.getTime() < RECENT_AUTH;
+}
+
 /**
  * A stolen session (a phone left unlocked, a token copied) can't turn off the protection of
  * the car or hand out its position: the app logs in again at the provider ("fresh") and repeats
  */
 export function requireRecentLogin (request: FastifyRequest): void {
-	if (Date.now() - request.auth!.authenticatedAt.getTime() >= RECENT_AUTH) {
-		throw new ApiError(401, "step_up_required", "Log in again to confirm");
-	}
+	if (!isRecentLogin(request)) throw new ApiError(401, "step_up_required", "Log in again to confirm");
 }
 
 interface SessionRow {
@@ -81,6 +84,8 @@ interface SessionRow {
 /** What else ends with a session: its realtime connections (services/hub.ts) */
 export interface SessionListener {
 	sessionsEnded (tokenHashes: Buffer[]): void;
+	/** Another session of the same device took its place: the device is still logged in */
+	sessionReplaced (tokenHash: Buffer): void;
 }
 
 /**
@@ -115,15 +120,25 @@ export class Sessions {
 
 	/**
 	 * New session after a login. `authenticatedAt`: when the user last authenticated at the
-	 * provider (auth_time), not when the session starts: a silent login reuses an older one
+	 * provider (auth_time), not when the session starts: a silent login reuses an older one.
+	 * `previous`: the session of the same user on this device, replaced. Its push notifications
+	 * go to the new one: they would end with it, and the car alarm would call no one
 	 */
-	async create (request: FastifyRequest, reply: FastifyReply, userId: number, client: Client, authenticatedAt: Date): Promise<string> {
+	async create (request: FastifyRequest, reply: FastifyReply, userId: number, client: Client, authenticatedAt: Date, previous: Buffer | null = null): Promise<string> {
 		const token = randomToken();
+		const tokenHash = hashToken(token);
 		const expires = new Date(Date.now() + LIFETIME[client].idle);
-		await this.#sql`
-			INSERT INTO sessions (token_hash, user_id, client, user_agent, ip, expires_at, authenticated_at)
-			VALUES (${hashToken(token)}, ${userId}, ${client}, ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires},
-				${authenticatedAt})`;
+		await this.#sql.begin(async tx => {
+			await tx`
+				INSERT INTO sessions (token_hash, user_id, client, user_agent, ip, expires_at, authenticated_at)
+				VALUES (${tokenHash}, ${userId}, ${client}, ${(request.headers["user-agent"] ?? "").slice(0, 300)}, ${request.ip}, ${expires},
+					${authenticatedAt})`;
+			if (!previous) return;
+			await tx`UPDATE push_targets SET session_hash = ${tokenHash} WHERE session_hash = ${previous} AND user_id = ${userId}`;
+			await tx`UPDATE devices SET upload_session = ${tokenHash} WHERE upload_session = ${previous}`;
+			await tx`DELETE FROM sessions WHERE token_hash = ${previous} AND user_id = ${userId}`;
+		});
+		if (previous) this.#listener?.sessionReplaced(previous);
 		if (client === "web") this.#setCookie(reply, token, expires);
 		return token;
 	}
@@ -138,7 +153,7 @@ export class Sessions {
 	async destroyOne (userId: number, tokenHash: Buffer): Promise<boolean> {
 		const deleted = await this.#sql<{ token_hash: Buffer }[]>`
 			DELETE FROM sessions WHERE token_hash = ${tokenHash} AND user_id = ${userId} RETURNING token_hash`;
-		this.#ended(deleted);
+		await this.#ended(deleted);
 		return deleted.length === 1;
 	}
 
@@ -147,11 +162,20 @@ export class Sessions {
 		const deleted = except
 			? await this.#sql<{ token_hash: Buffer }[]>`DELETE FROM sessions WHERE user_id = ${userId} AND token_hash <> ${except} RETURNING token_hash`
 			: await this.#sql<{ token_hash: Buffer }[]>`DELETE FROM sessions WHERE user_id = ${userId} RETURNING token_hash`;
-		this.#ended(deleted);
+		await this.#ended(deleted);
 	}
 
-	#ended (rows: { token_hash: Buffer }[]): void {
-		if (rows.length > 0) this.#listener?.sessionsEnded(rows.map(row => row.token_hash));
+	/**
+	 * Sessions ended by the user (or by the administrator who blocks them), not the expired ones: the
+	 * upload tokens they asked for end too, a stolen session can't leave one behind
+	 */
+	async #ended (rows: { token_hash: Buffer }[]): Promise<void> {
+		if (rows.length === 0) return;
+		const hashes = rows.map(row => row.token_hash);
+		this.#listener?.sessionsEnded(hashes);
+		await this.#sql`
+			UPDATE devices SET upload_token_hash = NULL, upload_session = NULL
+			WHERE upload_session IN (SELECT decode(id, 'hex') FROM unnest(${hashes.map(hash => hash.toString("hex"))}::text[]) id)`;
 	}
 
 	#setCookie (reply: FastifyReply, token: string, expires: Date): void {

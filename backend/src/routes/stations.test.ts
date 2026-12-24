@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
 import { STATUS } from "../protocol/protocol.ts";
+import { readBody, readJson } from "../services/download.ts";
 import { italianTime, parsePrices, parseStations } from "../services/stations.ts";
 import { Harness, SKIP, Tracker, point, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
@@ -58,6 +59,35 @@ test("files of the MIMIT: stations in Italy, prices of the vehicle fuels, the la
 	assert.equal(italianTime("18/12/2026 20:00:06")!.toISOString(), "2026-12-18T19:00:06.000Z");
 	assert.equal(italianTime("15/07/2026 08:00:00")!.toISOString(), "2026-07-15T06:00:00.000Z");
 	assert.equal(italianTime("2026-07-15"), null);
+});
+
+test("a file of real size is read in a moment: meanwhile the server answers nobody", () => {
+	const lines = ["Estrazione del 2026-12-20", "idImpianto|descCarburante|prezzo|isSelf|dtComu"];
+	for (let i = 0; i < 100_000; i++) {
+		const two = (value: number) => String(value).padStart(2, "0");
+		lines.push(`${1 + i % 22_000}|Benzina|1.8|${i % 2}|${two(1 + i % 28)}/${two(1 + i % 12)}/2026 ${two(i % 24)}:${two(i % 60)}:00`);
+	}
+	const csv = lines.join("\n");
+	const start = performance.now();
+	assert.ok(parsePrices(csv).length > 20_000);
+	const ms = performance.now() - start;
+	assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+});
+
+test("answers of the external services: refused above their limit while they arrive", async () => {
+	assert.equal((await readBody(new Response("abc"), 3)).toString(), "abc");
+	assert.equal((await readBody(new Response(null), 3)).length, 0);
+	assert.deepEqual(await readJson(new Response('{"a":1}'), 100), { a: 1 });
+	let sent = 0, cancelled = false;
+	const endless = new ReadableStream({
+		pull (controller) {
+			sent += 1000;
+			controller.enqueue(new Uint8Array(1000));
+		},
+		cancel () { cancelled = true; }
+	});
+	await assert.rejects(readBody(new Response(endless), 5000), /above 5000 bytes/);
+	assert.ok(cancelled && sent < 20_000);
 });
 
 describe("fuel stations", { skip: SKIP }, () => {

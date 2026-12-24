@@ -41,7 +41,7 @@ are *hybrid*.
 3. **Load them all together** (the makes read in one file help to split make and model in the
    others):
    ```sh
-   docker compose cp ./tabelle backend:/tmp/aci
+   tar -C ./tabelle -cf - . | docker compose exec -T backend sh -c 'mkdir -p /tmp/aci && tar -xf - -C /tmp/aci'
    docker compose exec backend sh -c 'node scripts/aci.ts 2027 /tmp/aci/*.txt'
    ```
 

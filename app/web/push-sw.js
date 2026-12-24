@@ -23,6 +23,8 @@ self.addEventListener("push", event => {
 		badge: "icons/badge-96.png",
 		// The alarms of the anti-theft stay until a click
 		requireInteraction: message.channel === "alarm" || message.channel === "car_alarm",
+		// The time of the event, not of its arrival
+		...message.at && { timestamp: Date.parse(message.at) },
 		data: { route: message.route }
 	}));
 });

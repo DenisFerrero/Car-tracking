@@ -53,6 +53,11 @@ firmware/secrets.h:
 At the first start the firmware saves the key and the network settings (server, WiFi, APN,
 PIN) in NVS: images without credentials take them from there.
 
+A **SIM PIN** refused once is never sent again, so the SIM doesn't end up asking for its PUK: the
+serial shows `SIM_PIN refused by the SIM`. Correct `SIM_PIN` and flash over USB (or remove the PIN
+of the SIM with a phone); with a single attempt left the tracker doesn't try at all: enter the
+right PIN in a phone first.
+
 ## Remote updates (OTA)
 
 ### From the GitHub releases
@@ -73,6 +78,27 @@ The official images are built with `SERVER_HOST ""` and without key, WiFi or APN
 installation is therefore over USB with a personal build of the same variant
 (`FIRMWARE_VARIANT "lilygo-sim"` or `"lilygo-wifi-sim"`).
 
+### Hardware options
+
+The official images are built without options, but use the ones **saved in the tracker**: at every
+start a personal build (with `SERVER_HOST`) writes to the NVS the level of the ignition
+(`IGNITION_ACTIVE_LEVEL`), `VEHICLE_VOLTAGE_SENSE`, `POWER_GOOD_SENSE`, `ALARM_INPUT_SENSE`, their
+pins, the divider, the calibration and the thresholds of the battery, the shortest pulse and the end
+of the siren. The serial shows `Hardware options saved in the tracker`. To change them flash over USB
+a personal build with the new values. The other settings of `configurations.h` (sampling, heartbeat,
+anti-theft thresholds…) aren't saved: an official image uses the default ones.
+
+!!! warning "Trackers with options and firmware up to 1.0.0-rc.1"
+    That firmware doesn't save the options and tells the server only the siren. The **first** update
+    goes over USB, with a personal build of the new version and your options: from then on the
+    official images are fine. An official image installed before would drop the siren and the power
+    cut and, with an ignition active low, **every trip**.
+
+The tracker tells its options when it connects, and whether they are saved. When they aren't, or with
+an external GNSS (`GNSS_SOURCE_EXTERNAL`, which the official images don't read), the server doesn't
+offer it the official images and the app shows *Custom build*: to update it, build the new version
+with your options and [upload it by hand](#by-hand-without-github) or over USB.
+
 ### Automatic updates
 
 Builds with `AUTO_UPDATE 1` (the official images) send once a day, after the ACK, an
@@ -87,10 +113,12 @@ isn't replaced by the official one; manual installation stays possible.
 ### By hand, without GitHub
 
 1. Build with an all-zero `DEVICE_KEY`, the new `FIRMWARE_VERSION` and the `FIRMWARE_VARIANT`
-   of the trackers, with a partition scheme with two OTA slots.
+   of the trackers, with a partition scheme with two OTA slots. With `SERVER_HOST` set the image
+   also rewrites the saved [hardware options](#hardware-options): build it with the ones of the
+   trackers.
 2. Upload it to the server:
    ```sh
-   docker compose cp build/firmware.ino.bin backend:/tmp/fw.bin
+   docker compose exec -T backend sh -c 'cat > /tmp/fw.bin' < build/firmware.ino.bin
    docker compose exec backend node scripts/firmware.ts /tmp/fw.bin 2.4.0 default "Notes"
    ```
 3. The owner opens the tracker *Settings* → *Install*.
@@ -106,9 +134,12 @@ On connection the tracker gets the offer (authenticated with its key; on the off
 also signed by the release pipeline for that variant and version, checked before the download;
 refused if the version isn't newer, state *refused*), downloads the image in 1 KB
 blocks, checks the SHA-256, writes it to the free slot and restarts. The new firmware becomes
-final only at the first ACK of the server: if it can't connect the bootloader goes back to the
-previous version (state *not applied*). The download lasts at most `OTA_MAX_SEC` (15 minutes)
-per cycle and resumes from where it got to.
+final only at the first ACK of the server, to which it connects right away: after 6 failed
+connections, in about an hour, it goes back by itself to the previous version (state *not
+applied*). The download lasts at most `OTA_MAX_SEC` (15 minutes) per cycle and, if the connection
+drops, resumes from where it got to. The siren, a shock, a power cut or the ignition interrupt it:
+the alarm or the trip first, then the update starts again. An anti-theft pause goes on after the
+restart too.
 
 ## Power management and anti-theft
 
@@ -124,11 +155,25 @@ per cycle and resumes from where it got to.
 
 - Movement detection arms 3 minutes after the ignition goes off and pauses for 10 minutes
   after an alarm, to limit data on false alarms.
+- **Alarm without a network or server**: it stays in the queue and the tracker wakes up to deliver
+  it after 1, 2, 5, 15 and 30 minutes, then with the heartbeat; at most 10 attempts between two
+  heartbeats, for the battery and the SIM. With WiFi and SIM, a WiFi that is connected but
+  doesn't reach the server gives way to the SIM for 10 minutes.
+- Car lifted or power cut **during** an alarm: they alert too. A power cut during the anti-theft
+  pause alerts at the end of the pause, if it's still cut.
+- An alarm without any position or time since the tracker has power (an underground garage, just
+  installed) waits: the tracker sleeps and tries again with the same growing waits, then with the
+  heartbeats, and sends it with the first point. A new alarm is tried at once.
+- When the modem restarts by itself during a trip (voltage drop) or doesn't start, the tracker
+  notices after a minute without a position and turns modem and GNSS on again; without an answer it
+  tries every 5 minutes.
 - Without a GPS fix heartbeats and alarms use the last known position, marked *stale*, with
   the serving cell.
 
 ## TLS
 
 The tracker connects over `wss://` on port 443 and verifies the certificate with the root CAs
-of `firmware/certificates.h` (Let's Encrypt, Google Trust Services, SSL.com). The file is
+of `firmware/certificates.h` (Let's Encrypt, Google Trust Services, SSL.com). When the modem
+doesn't accept the file the tracker uses the one of the boot before or doesn't connect (tried again
+at every connection): it never goes on without checking the server. The file is
 regenerated with `npm run ca-bundle` (`backend` folder).

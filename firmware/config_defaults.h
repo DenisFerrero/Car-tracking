@@ -220,37 +220,39 @@
 #ifndef VEHICLE_VOLTAGE_SENSE
   #define VEHICLE_VOLTAGE_SENSE 0
 #endif
+// The values of the optional hardware are always defined: an official image uses the options saved
+// by the first installation (options.h), the ones here are only their defaults
+#ifndef PIN_VEHICLE_VOLTAGE
+  #define PIN_VEHICLE_VOLTAGE BOARD_PIN_VEHICLE_VOLTAGE
+#endif
 #if VEHICLE_VOLTAGE_SENSE
-  #ifndef PIN_VEHICLE_VOLTAGE
-    #define PIN_VEHICLE_VOLTAGE BOARD_PIN_VEHICLE_VOLTAGE
-  #endif
   #if PIN_VEHICLE_VOLTAGE < 32 || PIN_VEHICLE_VOLTAGE > 39
     #error "PIN_VEHICLE_VOLTAGE must be an ADC1 pin (32-39): ADC2 doesn't work with the WiFi"
   #endif
-  #ifndef VEHICLE_VOLTAGE_DIVIDER
-    #define VEHICLE_VOLTAGE_DIVIDER 5.7f
-  #endif
-  #ifndef VEHICLE_VOLTAGE_CALIBRATION
-    #define VEHICLE_VOLTAGE_CALIBRATION 1.0f
-  #endif
-  #ifndef LOW_BATTERY_MV
-    #define LOW_BATTERY_MV 11900
-  #endif
-  #ifndef CRITICAL_BATTERY_MV
-    #define CRITICAL_BATTERY_MV 11500
-  #endif
+#endif
+#ifndef VEHICLE_VOLTAGE_DIVIDER
+  #define VEHICLE_VOLTAGE_DIVIDER 5.7f
+#endif
+#ifndef VEHICLE_VOLTAGE_CALIBRATION
+  #define VEHICLE_VOLTAGE_CALIBRATION 1.0f
+#endif
+#ifndef LOW_BATTERY_MV
+  #define LOW_BATTERY_MV 11900
+#endif
+#ifndef CRITICAL_BATTERY_MV
+  #define CRITICAL_BATTERY_MV 11500
 #endif
 
 #ifndef POWER_GOOD_SENSE
   #define POWER_GOOD_SENSE 0
 #endif
+#ifndef PIN_POWER_GOOD
+  #define PIN_POWER_GOOD BOARD_PIN_POWER_GOOD
+#endif
+#ifndef POWER_GOOD_ACTIVE_LEVEL
+  #define POWER_GOOD_ACTIVE_LEVEL LOW
+#endif
 #if POWER_GOOD_SENSE
-  #ifndef PIN_POWER_GOOD
-    #define PIN_POWER_GOOD BOARD_PIN_POWER_GOOD
-  #endif
-  #ifndef POWER_GOOD_ACTIVE_LEVEL
-    #define POWER_GOOD_ACTIVE_LEVEL LOW
-  #endif
   // The deep sleep wakes up on ANY_HIGH (ext1, shared with the accelerometer)
   #if POWER_GOOD_ACTIVE_LEVEL != LOW
     #error "POWER_GOOD_SENSE needs an active low PGOOD: the power loss must be a high level"
@@ -260,10 +262,10 @@
 #ifndef ALARM_INPUT_SENSE
   #define ALARM_INPUT_SENSE 0
 #endif
+#ifndef PIN_ALARM_INPUT
+  #define PIN_ALARM_INPUT BOARD_PIN_ALARM_INPUT
+#endif
 #if ALARM_INPUT_SENSE
-  #ifndef PIN_ALARM_INPUT
-    #define PIN_ALARM_INPUT BOARD_PIN_ALARM_INPUT
-  #endif
   // Active high (optocoupler as emitter follower): the deep sleep wakes up on ANY_HIGH (ext1),
   // which only the RTC pins can do
   #if !(PIN_ALARM_INPUT == 0 || PIN_ALARM_INPUT == 2 || PIN_ALARM_INPUT == 4 || \
@@ -271,12 +273,12 @@
         (PIN_ALARM_INPUT >= 32 && PIN_ALARM_INPUT <= 39))
     #error "PIN_ALARM_INPUT must be an RTC pin (0, 2, 4, 12-15, 25-27, 32-39): it wakes up the deep sleep"
   #endif
-  #ifndef ALARM_INPUT_MIN_PULSE_MS
-    #define ALARM_INPUT_MIN_PULSE_MS 300
-  #endif
-  #ifndef ALARM_INPUT_END_SEC
-    #define ALARM_INPUT_END_SEC 30
-  #endif
+#endif
+#ifndef ALARM_INPUT_MIN_PULSE_MS
+  #define ALARM_INPUT_MIN_PULSE_MS 300
+#endif
+#ifndef ALARM_INPUT_END_SEC
+  #define ALARM_INPUT_END_SEC 30
 #endif
 
 #endif

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:car_tracking/core/app_lock.dart';
 import 'package:car_tracking/screens/devices.dart';
 import 'package:flutter/material.dart';
@@ -25,8 +27,77 @@ class FakeDeviceAuth implements DeviceAuth {
 
 FakeBackend _accountBackend() => fullBackend()..on('GET', '/api/account', (_) => {'user': userJson(), 'sessions': []});
 
+/// As the server does: the login that confirms replaces the session ([onExchange]: its channel
+/// closed meanwhile), then the command is accepted
+FakeBackend _confirming(void Function() onExchange, {int user = 1}) {
+  var fresh = false;
+  late final FakeBackend backend;
+  return backend = fullBackend()
+    ..on('PUT', '/api/account/push', (_) => {'ok': true})
+    ..on('POST', '/api/devices/1/commands', (_) => fresh ? {'id': 1} : Reply.error(401, 'step_up_required'))
+    ..on('POST', '/api/auth/oidc/exchange', (_) {
+      fresh = true;
+      backend.on('GET', '/api/auth/session', (_) => {'stage': 'full', 'user': userJson(id: user)});
+      onExchange();
+      return {'stage': 'full', 'token': 'new'};
+    });
+}
+
+Future<void> _pauseConfirmed(WidgetTester tester, TestApp app) async {
+  app.go(tester, '/devices/1');
+  await settle(tester);
+  await tapAndSettle(tester, find.text(it.pauseAntitheft));
+  await tapAndSettle(tester, find.text(it.pause24h));
+  await tapAndSettle(tester, find.byKey(const Key('relogin')));
+  await settle(tester);
+}
+
 void main() {
   group('recent login', () {
+    // 4000: replaced; 4001: ended (servers up to 1.0.0-rc.1)
+    for (final code in [4000, 4001]) {
+      testWidgets('the channel of the session of before closed ($code) during the login: still logged in, the action runs', (tester) async {
+        late TestApp app;
+        final push = FakePushDevice();
+        app = TestApp(_confirming(() => app.socket.drop(code)), web: false, token: 'old', pushDevice: push);
+        await app.start(tester);
+        await _pauseConfirmed(tester, app);
+        expect(app.session.loggedIn, isTrue);
+        expect(app.session.loginError, isNull);
+        expect(app.store.value, 'new');
+        expect(app.backend.calls('/api/devices/1/commands', 'POST'), hasLength(2));
+        expect(find.text(it.commandSent), findsOneWidget);
+        // The realtime and the push notifications are of the new session
+        expect(app.socket.headers['authorization'], 'Bearer new');
+        expect(app.backend.calls('/api/account/push', 'PUT').last.headers['authorization'], 'Bearer new');
+      });
+    }
+
+    testWidgets('late news of the session of before don\'t end the new one, those of the new one do', (tester) async {
+      final app = TestApp(_confirming(() {}), web: false, token: 'old');
+      await app.start(tester);
+      final before = app.socket;
+      await _pauseConfirmed(tester, app);
+      expect(before.closed, isTrue);
+      unawaited(before.drop(4001));
+      app.session.api.onUnauthorized!('old');
+      await settle(tester);
+      expect(app.session.loggedIn, isTrue);
+      expect(app.store.value, 'new');
+      unawaited(app.socket.drop(4001));
+      await settle(tester);
+      expect(app.session.loggedIn, isFalse);
+      expect(app.session.loginError, 'ended');
+    });
+
+    testWidgets('another user logs in to confirm: the action doesn\'t run with their account', (tester) async {
+      final app = TestApp(_confirming(() {}, user: 2), web: false, token: 'old');
+      await app.start(tester);
+      await _pauseConfirmed(tester, app);
+      expect(app.session.user!.id, 2);
+      expect(app.backend.calls('/api/devices/1/commands', 'POST'), hasLength(1));
+    });
+
     testWidgets('antitheft paused after a new login: the command again on its own (Android)', (tester) async {
       var fresh = false;
       final backend = fullBackend()

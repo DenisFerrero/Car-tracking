@@ -180,9 +180,11 @@ Future<({int? value})?> _pick(BuildContext context, String title, String key, Li
 
 Future<bool> _save(BuildContext context, WidgetRef ref, Device device, Map<String, dynamic> body) async {
   try {
-    await ref.read(apiProvider).patch('/api/devices/${device.id}/alerts', body);
-    ref.invalidate(devicesProvider);
-    return true;
+    // Off, or less than now: a recent login, asked by the server
+    return await withRecentLogin(context, ref, () async {
+      await ref.read(apiProvider).patch('/api/devices/${device.id}/alerts', body);
+      ref.invalidate(devicesProvider);
+    });
   } on ApiException catch (error) {
     if (context.mounted) showError(context, error);
     return false;

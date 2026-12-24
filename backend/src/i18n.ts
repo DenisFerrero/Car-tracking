@@ -9,7 +9,7 @@ export const DEFAULT_LOCALE: Locale = "en";
 export type NotificationKind =
 	"motion" | "tilt" | "power_lost" | "low_battery" | "car_alarm" | "car_alarm_end" | "offline" | "online" | "geofence_enter" | "geofence_exit" |
 	"phone_battery" | "long_stop" | "battery_health" | "maintenance" | "firmware" | "monthly_summary" | "platform_error" |
-	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login" | "speeding" | "usage_hours" | "crash";
+	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login" | "speeding" | "usage_hours" | "crash" | "push_moved";
 
 export interface NotificationData {
 	device: string;
@@ -150,6 +150,10 @@ const TEXTS: Record<Locale, Texts> = {
 		new_login: ({ client, agent, clock }) => ({
 			title: "Nuovo accesso",
 			body: `${agent || "Dispositivo sconosciuto"} (${client === "app" ? "app" : "web"}), ore ${clock}: se non sei tu, chiudi la sessione in Account`
+		}),
+		push_moved: () => ({
+			title: "Notifiche spostate su un altro dispositivo",
+			body: "Questo dispositivo non le riceve più. Se non sei stato tu, apri Account e chiudi le altre sessioni"
 		})
 	},
 	en: {
@@ -194,6 +198,10 @@ const TEXTS: Record<Locale, Texts> = {
 		new_login: ({ client, agent, clock }) => ({
 			title: "New login",
 			body: `${agent || "Unknown device"} (${client === "app" ? "app" : "web"}), at ${clock}: if it wasn't you, end the session in Account`
+		}),
+		push_moved: () => ({
+			title: "Notifications moved to another device",
+			body: "This device doesn't get them any more. If it wasn't you, open Account and end the other sessions"
 		})
 	}
 };
@@ -202,9 +210,13 @@ export function isLocale (value: unknown): value is Locale {
 	return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
-/** Text of a push notification in the language of the phone or browser */
-export function notificationText (locale: string | null, kind: NotificationKind, data: NotificationData, timeZone: string): { title: string; body: string } {
+/** Text of a push notification in the language of the phone or browser; the day too, when it isn't today */
+export function notificationText (locale: string | null, kind: NotificationKind, data: NotificationData, timeZone: string, now = new Date()): { title: string; body: string } {
 	const language = isLocale(locale) ? locale : DEFAULT_LOCALE;
-	const clock = new Date(data.time).toLocaleTimeString(language === "it" ? "it-IT" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone });
+	const [region, on] = language === "it" ? ["it-IT", "del"] : ["en-GB", "on"];
+	const time = new Date(data.time);
+	const day = (date: Date) => date.toLocaleDateString(region, { day: "numeric", month: "long", timeZone });
+	const hour = time.toLocaleTimeString(region, { hour: "2-digit", minute: "2-digit", timeZone });
+	const clock = day(time) === day(now) ? hour : `${hour} ${on} ${day(time)}`;
 	return TEXTS[language][kind]({ ...data, clock });
 }

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyBaseLogger } from "fastify";
 import { Throttle } from "./throttle.ts";
+import { readBody } from "./download.ts";
 
 // Cache of the map tiles on the server: the app (and the pages of the public links) ask the
 // backend, which downloads each tile from MAP_TILE_URL once and keeps it as long as the
@@ -163,8 +164,15 @@ export class TileCache {
 			if (response.status !== 404) this.#log.warn({ status: response.status }, "Tile provider error");
 			return null;
 		}
-		const data = Buffer.from(await response.arrayBuffer());
-		if (data.length === 0 || data.length > MAX_TILE_BYTES) return null;
+		let data: Buffer;
+		try {
+			data = await readBody(response, MAX_TILE_BYTES);
+		} catch (error) {
+			// Cut halfway, or too big for a tile
+			this.#log.warn({ err: error }, "Tile not downloaded");
+			return null;
+		}
+		if (data.length === 0) return null;
 		const maxAge = maxAgeOf(response.headers);
 		await this.#store(file, data, maxAge);
 		return { data, type: typeOf(data), maxAge: Math.min(CLIENT_MAX_AGE, maxAge) };

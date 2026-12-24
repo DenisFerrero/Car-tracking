@@ -3,7 +3,7 @@ import type { WebSocket } from "ws";
 import { z } from "zod";
 import type { Sql } from "../db.ts";
 import type { Auth, AuthUser, SessionListener } from "../http/session.ts";
-import { deviceAccess, isActive, visibleDevices } from "./access.ts";
+import { canSee, deviceAccess, isActive, visibleDevices } from "./access.ts";
 import type { Access } from "./access.ts";
 import type { Commands } from "./commands.ts";
 
@@ -18,7 +18,9 @@ import type { Commands } from "./commands.ts";
 //
 // A connection lives as long as its session: closed (4001) when the session ends (logout,
 // closed from the account, other sessions closed, blocked user) and, at every ping, when it
-// expired or the last login at the provider is older than OIDC_REAUTH_DAYS.
+// expired or the last login at the provider is older than OIDC_REAUTH_DAYS. After a login that
+// confirms an action a new session replaces the one of the device: closed with 4000, the app is
+// still logged in and connects again with the new one.
 
 const PING_INTERVAL = 30e3;
 const LIVE_RENEW_INTERVAL = 4 * 60e3;
@@ -176,8 +178,9 @@ export class Hub implements SessionListener {
 	/**
 	 * Event of a device: `message` for the owner, `viewerMessage` for the viewers (nothing
 	 * when undefined). An expired share is dropped here, at the first event after the end.
+	 * at: time of what the event tells, not sent to the viewers who can't see that time.
 	 */
-	toDevice (deviceId: number, message: unknown, viewerMessage?: unknown): void {
+	toDevice (deviceId: number, message: unknown, viewerMessage?: unknown, at?: Date): void {
 		const now = Date.now();
 		for (const connection of this.#connections) {
 			const access = connection.devices.get(deviceId);
@@ -189,7 +192,7 @@ export class Hub implements SessionListener {
 				continue;
 			}
 			if (access.role === "owner") this.#send(connection, message);
-			else if (viewerMessage !== undefined) this.#send(connection, viewerMessage);
+			else if (viewerMessage !== undefined && (at === undefined || canSee(access, at, now))) this.#send(connection, viewerMessage);
 		}
 	}
 
@@ -197,7 +200,6 @@ export class Hub implements SessionListener {
 		for (const connection of this.#connections) if (connection.user.id === userId) this.#send(connection, message);
 	}
 
-	/** After a change of the devices of a user (claim, share, revocation, expiry) */
 	/** Vehicles whose tracker was installed, moved or removed: their users reload them */
 	async devicesChanged (ids: number[]): Promise<void> {
 		const users = await this.#sql<{ user_id: number }[]>`SELECT DISTINCT user_id FROM device_users WHERE device_id = ANY (${ids})`;
@@ -210,6 +212,7 @@ export class Hub implements SessionListener {
 		}
 	}
 
+	/** After a change of the devices of a user (claim, share, revocation, expiry) */
 	async refreshUser (userId: number): Promise<void> {
 		const own = [...this.#connections].filter(connection => connection.user.id === userId);
 		if (own.length === 0) return;
@@ -240,6 +243,11 @@ export class Hub implements SessionListener {
 		}
 	}
 
+	/** A new session took the place of this one on the same device: to connect again, not logged out */
+	sessionReplaced (tokenHash: Buffer): void {
+		for (const connection of this.#connections) if (tokenHash.equals(connection.session)) this.#end(connection, 4000, "session replaced");
+	}
+
 	/**
 	 * Closes the connections whose session is no longer valid: expired, account blocked, last
 	 * login at the provider older than OIDC_REAUTH_DAYS (user out of the group in lldap)
@@ -255,9 +263,9 @@ export class Hub implements SessionListener {
 		}
 	}
 
-	#end (connection: Connection): void {
+	#end (connection: Connection, code = 4001, reason = "session ended"): void {
 		this.#connections.delete(connection);
-		connection.socket.close(4001, "session ended");
+		connection.socket.close(code, reason);
 	}
 
 	close (): void {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { after, before, describe, test } from "node:test";
-import { FW_STATUS, TYPE, VERSION, encodeFirmwareRequest } from "../protocol/protocol.ts";
+import { FEATURE, FW_STATUS, TYPE, VERSION, encodeFirmwareRequest } from "../protocol/protocol.ts";
 import { MAX_IMAGE_SIZE, compareVersions, splitFirmware } from "../services/firmware.ts";
 import { Harness, SKIP, Tracker, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
@@ -52,6 +52,47 @@ describe("firmware updates over the air", { skip: SKIP }, () => {
 		await h?.close();
 	});
 
+	test("a build with hardware options: no official image, which would drop them; the ones of the administrator yes", async () => {
+		const { firmware } = h.server.ctx;
+		const id = await h.claim(owner, "860000000000078");
+		const signature = Buffer.concat([Buffer.from([0x30, 0x0a]), crypto.randomBytes(10)]);
+		const official = (await firmware.upload(image(3000), "3.5.0", "options", "", "https://example.com/release", signature)).id;
+		const own = (await firmware.upload(image(3000), "3.4.0", "options")).id;
+		const state = async () => (await h.api("GET", `/api/devices/${id}/firmware`, { token: owner.token })).body;
+		const install = (firmwareId: number) => h.api("POST", `/api/devices/${id}/firmware`, { token: owner.token, body: { firmwareId } });
+
+		let tracker = await Tracker.connect(h, "860000000000078");
+		await tracker.hello("3.0.0+options", 0);
+		assert.deepEqual((await state()).available.map((item: { id: number }) => item.id), [official, own]);
+		assert.equal((await state()).customBuild, false);
+		assert.equal((await install(official)).status, 200);
+		await tracker.close();
+
+		// Rebuilt with an ignition active low: the update still waiting is cancelled
+		tracker = await Tracker.connect(h, "860000000000078");
+		await tracker.hello("3.0.0+options", FEATURE.IGNITION_LOW);
+		await waitFor(async () => (await state()).update === null);
+		assert.deepEqual((await state()).available.map((item: { id: number }) => item.id), [own]);
+		assert.equal((await state()).customBuild, true);
+		assert.equal((await install(official)).body.error, "options_lost");
+		assert.equal(await firmware.autoUpdate(id), own);
+		assert.equal((await install(own)).status, 200);
+		assert.equal((await h.api("DELETE", `/api/devices/${id}/firmware`, { token: owner.token })).status, 200);
+		await tracker.close();
+
+		// Options saved in the tracker: the official image finds them. Not the external GNSS
+		const saved = FEATURE.IGNITION_LOW | FEATURE.CAR_ALARM | FEATURE.OPTIONS_SAVED;
+		for (const [features, custom] of [[saved | FEATURE.GNSS_EXTERNAL, true], [FEATURE.OPTIONS_SAVED, false], [saved, false]] as const) {
+			tracker = await Tracker.connect(h, "860000000000078");
+			await tracker.hello("3.0.0+options", features);
+			await waitFor(async () => (await state()).customBuild === custom);
+			assert.deepEqual((await state()).available.map((item: { id: number }) => item.id), custom ? [own] : [official, own]);
+			await tracker.close();
+		}
+		assert.equal((await install(official)).status, 200);
+		for (const image of [official, own]) await firmware.remove(image);
+	});
+
 	test("upload: validation", async () => {
 		const firmware = h.server.ctx.firmware;
 		newer = image(5000);
@@ -79,6 +120,8 @@ describe("firmware updates over the air", { skip: SKIP }, () => {
 		assert.deepEqual(state.available.map((item: { version: string }) => item.version), ["2.3.0"]);
 		assert.equal(state.update, null);
 
+		const old = await h.api("POST", `/api/devices/${deviceId}/firmware`, { token: await h.session(owner.id, "app", 16 * 60e3), body: { firmwareId: 1 } });
+		assert.deepEqual([old.status, old.body.error], [401, "step_up_required"]);
 		const install = (firmwareId: number) => h.api("POST", `/api/devices/${deviceId}/firmware`, { token: owner.token, body: { firmwareId } });
 		assert.equal((await install(ids.lilygo!)).body.error, "wrong_variant");
 		assert.equal((await install(ids.older!)).body.error, "not_newer");

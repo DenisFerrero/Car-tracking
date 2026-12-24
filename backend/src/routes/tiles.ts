@@ -44,7 +44,8 @@ export function registerTileRoutes (app: FastifyInstance, ctx: Context): void {
 		const now = Date.now();
 		const known = links.get(key);
 		if (known && known.until > now) return known.valid;
-		const [link] = await sql`SELECT 1 FROM live_links WHERE token_hash = ${hash} AND revoked_at IS NULL AND expires_at > now()`;
+		const [link] = await sql`SELECT 1 FROM live_links WHERE token_hash = ${hash} AND revoked_at IS NULL AND expires_at > now()
+			AND user_id IN (SELECT id FROM users WHERE NOT disabled)`;
 		if (links.size >= LINK_CHECK_MAX) links.clear();
 		links.set(key, { valid: link !== undefined, until: now + LINK_CHECK_TTL });
 		return link !== undefined;

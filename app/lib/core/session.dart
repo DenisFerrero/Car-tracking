@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 
 import 'api.dart';
@@ -35,6 +38,21 @@ class Session extends ChangeNotifier {
   ServerConfig? config;
   bool ready = false;
 
+  /// The server didn't answer at the start: whether the session is still valid isn't known.
+  /// Tried again by itself until it answers
+  bool unreachable = false;
+  static const _retryFirst = Duration(seconds: 5), _retryMax = Duration(minutes: 1);
+  Duration _retryDelay = _retryFirst;
+  Timer? _retry;
+  Future<void>? _loading;
+  Timer? _ending;
+  Duration _endingDelay = _retryFirst;
+  static const _endingMax = Duration(minutes: 15);
+  bool _disposed = false;
+
+  /// Exchanging the code of a new login: the server ends the session of before meanwhile
+  bool _replacing = false;
+
   /// Why the last login failed (code of the backend or 'cancelled'), for the login screen
   String? loginError;
 
@@ -46,7 +64,14 @@ class Session extends ChangeNotifier {
   /// Language of the app: the one saved with the account, the device one before the login
   String get language => user?.locale ?? detectLanguage(deviceLocale);
 
-  Future<void> load() async {
+  /// The session of before, asked to the server; one attempt at a time
+  Future<void> load() => _loading ??= _load().whenComplete(() => _loading = null);
+
+  Future<void> _load() async {
+    _retry?.cancel();
+    unawaited(_endClosed());
+    final server = api.baseUrl;
+    var answered = true;
     if (api.hasServer) {
       try {
         config = ServerConfig.fromJson(await api.get('/api/config') as Map<String, dynamic>);
@@ -56,12 +81,32 @@ class Session extends ChangeNotifier {
         // A page reloaded with a code already used: the session of the cookie is still valid
         if (stage != Stage.full) await _refresh();
         if (stage == Stage.full) loginError = null;
-      } on ApiException catch (_) {
-        stage = Stage.none;
+      } catch (error) {
+        // Only the server can say that the session is over: no network, a proxy in error or the
+        // page of a Wi-Fi network (not JSON) say nothing about it
+        answered = error is ApiException && error.status == 401;
+        if (stage != Stage.full) stage = Stage.none;
       }
     }
+    // Server changed meanwhile: this answer is of the one before
+    if (server != api.baseUrl) return;
     ready = true;
+    unreachable = !answered && stage != Stage.full;
+    if (unreachable) {
+      _retry = Timer(_retryDelay, load);
+      _retryDelay = _retryDelay * 2 > _retryMax ? _retryMax : _retryDelay * 2;
+    } else {
+      _retryDelay = _retryFirst;
+    }
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    _ending?.cancel();
+    _disposed = true;
+    super.dispose();
   }
 
   /// Mobile only: address of the platform, checked with /api/config
@@ -153,25 +198,75 @@ class Session extends ChangeNotifier {
       loginError = back.queryParameters['login_error'] ?? 'expired';
       return;
     }
+    _replacing = true;
     try {
       final response = await api.post('/api/auth/oidc/exchange', {'code': code, 'verifier': verifier, 'client': api.clientType});
       final token = (response as Map<String, dynamic>)['token'] as String?;
       if (token != null) await api.setToken(token);
+      _replacing = false;
+      live.restart();
       await _refresh();
     } on ApiException catch (error) {
       // Code used or expired (page reloaded, login started twice)
       if (error.code != 'invalid_login') rethrow;
       loginError = 'expired';
+    } finally {
+      _replacing = false;
+      // Closed by the server during the exchange
+      if (stage == Stage.full) live.start();
     }
   }
 
   Future<void> logout() async {
+    final server = api.baseUrl, token = api.token;
+    var told = true;
     try {
       await api.post('/api/auth/logout');
-    } catch (_) {
-      // Offline: the local session is dropped anyway
+    } catch (error) {
+      told = error is ApiException && error.status == 401;
+    }
+    // Offline: the local session is dropped anyway, the server is told as soon as it answers
+    // (until then it would send notifications here). On the web the cookie isn't readable
+    if (!told && token != null) {
+      await api.store.writeEnded(jsonEncode([...await _closed(), {'server': server, 'token': token}]));
     }
     await _drop();
+    if (!told) unawaited(_endClosed());
+  }
+
+  /// Sessions closed without the server knowing it
+  Future<List<Map<String, dynamic>>> _closed() async {
+    try {
+      return [
+        for (final item in jsonDecode(await api.store.readEnded() ?? '[]') as List)
+          if (item case {'server': String _, 'token': String _}) item as Map<String, dynamic>,
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _endClosed() async {
+    if (api.web) return;
+    _ending?.cancel();
+    final closed = await _closed();
+    if (closed.isEmpty) return;
+    final left = [
+      for (final item in closed)
+        if (!await api.endSession(item['server'] as String, item['token'] as String)) item,
+    ];
+    // Closed meanwhile: they stay for the next time
+    final added = (await _closed()).where((item) => !closed.any((old) => old['token'] == item['token']));
+    final waiting = [...left, ...added];
+    await api.store.writeEnded(waiting.isEmpty ? null : jsonEncode(waiting));
+    if (waiting.isEmpty) {
+      _endingDelay = _retryFirst;
+      return;
+    }
+    _ending?.cancel();
+    if (_disposed) return;
+    _ending = Timer(_endingDelay, _endClosed);
+    _endingDelay = _endingDelay * 2 > _endingMax ? _endingMax : _endingDelay * 2;
   }
 
   /// Deletes the account and all its data; [email] confirms the intention. Needs a recent
@@ -182,14 +277,17 @@ class Session extends ChangeNotifier {
   }
 
   /// The session ended on the server (blocked, closed from another device, expired): back
-  /// to the login at once, with the reason, instead of screens failing one after the other
-  Future<void> _ended() async {
-    if (stage != Stage.full) return;
+  /// to the login at once, with the reason, instead of screens failing one after the other.
+  /// [token]: the session that ended, ignored when a new one has already taken its place
+  Future<void> _ended(String? token) async {
+    if (stage != Stage.full || _replacing || token != api.token) return;
     loginError = 'ended';
     await _drop();
   }
 
   Future<void> _drop() async {
+    _retry?.cancel();
+    unreachable = false;
     await api.setToken(null);
     live.stop();
     stage = Stage.none;

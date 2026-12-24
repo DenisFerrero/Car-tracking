@@ -26,6 +26,8 @@ Requisiti e note:
 - **Accesso**: *Accedi* apre la pagina di [Authelia](../server/access.md) in una Custom Tab
   del browser del telefono (password salvate e passkey funzionano lì), che torna all'app con
   `cartracking://auth`. Serve un browser con le Custom Tab (Chrome, Firefox, Edge...).
+- **Senza rete all'avvio**: l'app mostra *Server non raggiungibile*, riprova da sola (da 5 secondi
+  a un minuto) e rientra con la sessione che ha già, senza un nuovo accesso.
 - **Notifiche**: arrivano nell'app aperta (sul canale in tempo reale) e restano nell'elenco
   delle notifiche. Con le [notifiche push](../server/push.md) arrivano anche con l'app chiusa
   (Firebase Cloud Messaging, contenuto cifrato per il telefono): si spengono da *Account →

@@ -61,6 +61,12 @@ a failed attempt.
   next points. The areas go on from the last point they checked, so a frame sent again
   (already saved) is evaluated too.
 
+**One point per second**: the tracker doesn't send two points with the same second, the second one
+moves to the next. If they arrive anyway (older firmware) the server keeps the first one and adds
+to it the events and the engine off of the other: a siren in the same second of a shock alerts
+all the same, once. The events to notify are saved **with the point**, before the confirmation: a
+stop of the server between the save and the notification doesn't lose them.
+
 ## Optional fields
 
 New data of the trackers goes in the **optional fields** of the point (bit `EXT_FIELDS` =
@@ -125,8 +131,11 @@ end up more than 10 minutes in the future and the server drops them.
 
 1. **Registration**: at every start the tracker sends a HELLO encrypted with its key
    (manufacturer, model and revision of the modem, firmware version and, in a final varint, the
-   optional hardware: bit `0x01` = car's own anti-theft wired; older firmware doesn't send it); the
-   server derives the key from the IMEI, checks the tag and answers with an ACK with the id and
+   hardware options: bit `0x01` = car's own anti-theft wired, `0x02` = power cut detection,
+   `0x04` = battery voltage, `0x08` = ignition active low, `0x10` = options saved in the tracker,
+   `0x20` = external GNSS; older firmware doesn't send it, or sends only the first one). To a tracker
+   with an option not saved, or an external GNSS, the server doesn't offer the official images, which
+   would drop them; the server derives the key from the IMEI, checks the tag and answers with an ACK with the id and
    the counter of the HELLO (an ACK of another connection is ignored).
    The id is the one of the vehicle the tracker is installed in: when it's moved or removed
    the server closes the connection (code 4000) and the firmware adopts the new id from the

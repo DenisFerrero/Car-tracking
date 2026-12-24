@@ -12,8 +12,10 @@ import { DIRECTION_UPLINK, buildNonce, seal } from "../crypto/device.ts";
 import { connect } from "../db.ts";
 import type { Sql } from "../db.ts";
 import { COMMAND, EVENT, RESULT, STATUS, TYPE, VERSION, encodeCommandResult, encodeHello, encodeTelemetry } from "../protocol/protocol.ts";
+import type { Point } from "../protocol/protocol.ts";
 import { DATABASE_URL, Harness, SKIP, Tracker, point, sleep, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
+import { mergeSeconds, validCell } from "./gateway.ts";
 
 const IMEI = "860000000000037";
 
@@ -681,6 +683,102 @@ describe("frames received before the end of the connection", { skip: SKIP }, () 
 		await late.close();
 	});
 
+	test("a siren or the engine off in the second of another point: added to it and told once", async () => {
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		const start = Math.floor(Date.now() / 1000 - 1000) * 1000;
+		const at = (seconds: number) => new Date(start + seconds * 1000);
+		const told = async (from: Date) => (await db<{ kind: string }[]>`
+			SELECT kind FROM notifications WHERE device_id = ${deviceId} AND (data ->> 'time')::timestamptz >= ${from} ORDER BY id`).map(row => row.kind);
+		const row = async (time: Date) => (await db<{ events: number; status: number }[]>`
+			SELECT events, status FROM positions WHERE device_id = ${deviceId} AND time = ${time}`)[0]!;
+		const send = async (...points: Point[]) => {
+			const counter = tracker.send(points);
+			await waitFor(() => tracker.confirmed() === counter);
+		};
+		const alarm = { status: STATUS.ALARM };
+
+		// In two frames, the second one also sent again
+		await send(point(at(0), 45.46, 9.19, { ...alarm, events: EVENT.TILT }));
+		for (let i = 0; i < 3; i++) await send(point(at(0), 45.46, 9.19, { ...alarm, events: EVENT.CAR_ALARM }));
+		assert.deepEqual(await told(at(0)), ["tilt", "car_alarm"]);
+		assert.equal((await row(at(0))).events, EVENT.TILT | EVENT.CAR_ALARM);
+		// In the same frame
+		await send(point(at(5), 45.46, 9.19, { events: EVENT.HARSH }), point(at(5), 45.46, 9.19, { ...alarm, events: EVENT.CRASH }));
+		assert.deepEqual(await told(at(5)), ["crash"]);
+		assert.equal((await row(at(5))).events, EVENT.HARSH | EVENT.CRASH);
+		// The engine off isn't lost with the last point of the trip; a moving one doesn't undo it
+		await send(point(at(9), 45.46, 9.19, { ...alarm }), point(at(10), 45.46, 9.19));
+		await send(point(at(10), 45.46, 9.19, { status: STATUS.ENGINE_OFF }));
+		await send(point(at(10), 45.46, 9.19), point(at(11), 45.46, 9.19, alarm));
+		assert.equal((await row(at(10))).status, STATUS.ENGINE_OFF);
+		await tracker.close();
+
+		// The place from the point that has one, the rest from the last
+		const base = { device_id: 1, altitude: null, stale: false, lat: 45, lon: 9, events: 1, status: 0, speed: 10 };
+		const [merged, ...others] = mergeSeconds([base, { ...base, stale: true, lat: 44, events: 2, status: 1, speed: 0 }].map(item => ({ ...item, time: at(20) })) as never);
+		assert.equal(others.length, 0);
+		assert.deepEqual([merged!.lat, merged!.stale, merged!.events, merged!.status, merged!.speed], [45, false, 3, 1, 0]);
+	});
+
+	test("an alarm saved before a stop of the server is told at the next start, or when it's sent again", async () => {
+		const { alarms } = h.server.ctx;
+		const kinds = async (time: Date) => (await db<{ kind: string }[]>`
+			SELECT kind FROM notifications WHERE device_id = ${deviceId} AND data ->> 'time' = ${time.toISOString()} ORDER BY kind`).map(row => row.kind);
+		const start = Math.floor(Date.now() / 1000 - 500) * 1000;
+		const save = async (time: Date, events: number) => {
+			await db`INSERT INTO positions (time, device_id, lat, lon, status, events) VALUES (${time}, ${deviceId}, 45.46, 9.19, 3, ${events})`;
+			await db`INSERT INTO pending_events (device_id, time, events, lat, lon) VALUES (${deviceId}, ${time}, ${events}, 45.46, 9.19)`;
+		};
+		const first = new Date(start), second = new Date(start + 10e3);
+		await save(first, EVENT.CRASH | EVENT.POWER_LOST);
+		await alarms.resume();
+		assert.deepEqual(await kinds(first), ["crash", "power_lost"]);
+
+		await save(second, EVENT.CAR_ALARM);
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		const counter = tracker.send([point(second, 45.46, 9.19, { status: STATUS.ALARM, events: EVENT.CAR_ALARM })]);
+		await waitFor(() => tracker.confirmed() === counter);
+		assert.deepEqual(await kinds(second), ["car_alarm"]);
+		await tracker.close();
+
+		// Failing for a day: given up, with the error in the log
+		const third = new Date(start + 20e3);
+		await save(third, EVENT.CRASH);
+		await db`UPDATE pending_events SET created_at = now() - interval '25 hours', attempts = 100 WHERE time = ${third}`;
+		const notifier = h.server.ctx.notifier as unknown as Record<string, unknown>;
+		notifier.notifyCrash = () => Promise.reject(new Error("connection refused"));
+		try {
+			await alarms.resume();
+		} finally {
+			delete notifier.notifyCrash;
+		}
+		assert.equal((await db`SELECT 1 FROM pending_events WHERE device_id = ${deviceId}`).length, 0);
+	});
+
+	test("a value the database refuses costs that value or that point, never the queue of the tracker", async () => {
+		const tracker = await Tracker.connect(h, IMEI);
+		await tracker.hello();
+		const start = Math.floor(Date.now() / 1000 - 1800) * 1000;
+		const cell = (area: number, mcc = 222) => ({ mcc, mnc: 10, area, id: 1234 });
+		const bad = tracker.send([point(new Date(start), 45.46, 9.19, { cell: cell(2 ** 32 - 1) }), point(new Date(start + 10e3), 45.46, 9.19, { cell: cell(100, 70000) })]);
+		await waitFor(() => tracker.confirmed() === bad);
+		const saved = await db<{ cell_area: number | null; lat: number }[]>`
+			SELECT cell_area, lat FROM positions WHERE device_id = ${deviceId} AND time >= ${new Date(start)} AND time <= ${new Date(start + 10e3)}`;
+		assert.deepEqual(saved.map(row => [row.cell_area, row.lat]), [[null, 45.46], [null, 45.46]]);
+		assert.equal(validCell(cell(2 ** 31 - 1)), true);
+		assert.equal(validCell(null), false);
+
+		// Any other value out of range: only its point is discarded, the one next to it is saved
+		const mixed = tracker.send([point(new Date(start + 20e3), 45.46, 9.19, { altitude: 99999 }), point(new Date(start + 30e3), 45.46, 9.19)]);
+		await waitFor(() => tracker.confirmed() === mixed);
+		await tracker.close();
+		const rows = await db<{ time: Date }[]>`
+			SELECT time FROM positions WHERE device_id = ${deviceId} AND time >= ${new Date(start + 20e3)} AND time <= ${new Date(start + 30e3)}`;
+		assert.deepEqual(rows.map(row => row.time.getTime()), [start + 30e3]);
+	});
+
 	test("work after the write: failures don't stop the next alarms nor the confirmation, a frame sent again reaches the areas", async () => {
 		const ctx = h.server.ctx;
 		const [owner] = await db<{ user_id: number }[]>`SELECT user_id FROM device_users WHERE device_id = ${deviceId} AND role = 'owner'`;
@@ -694,16 +792,21 @@ describe("frames received before the end of the connection", { skip: SKIP }, () 
 		// Two alarm points, the notification of the first one fails: the second one is notified,
 		// the frame confirmed, the connection stays open
 		const notifier = ctx.notifier as unknown as Record<string, unknown>;
-		const notifyDevice = ctx.notifier.notifyDevice.bind(ctx.notifier);
+		const notifyEvents = ctx.notifier.notifyEvents.bind(ctx.notifier);
 		let calls = 0;
-		notifier.notifyDevice = (...args: Parameters<typeof notifyDevice>) => ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyDevice(...args);
+		notifier.notifyEvents = (...args: Parameters<typeof notifyEvents>) => ++calls === 1 ? Promise.reject(new Error("connection refused")) : notifyEvents(...args);
 		try {
 			const counter = tracker.send([0, 10].map(seconds => point(new Date(start + seconds * 1000), 45.46, 9.19, { events: EVENT.MOTION, status: STATUS.ALARM })));
 			await waitFor(() => tracker.confirmed() === counter);
 		} finally {
-			delete notifier.notifyDevice;
+			delete notifier.notifyEvents;
 		}
 		assert.deepEqual(await notifications("motion"), [new Date(start + 10e3).toISOString()]);
+		// The first one is still to be told: tried again, once
+		await waitFor(async () => (await notifications("motion")).length === 2);
+		await ctx.alarms.resume();
+		assert.deepEqual((await notifications("motion")).sort(), [start, start + 10e3].map(time => new Date(time).toISOString()));
+		assert.equal((await db`SELECT 1 FROM pending_events WHERE device_id = ${deviceId}`).length, 0);
 		assert.equal(tracker.closed, null);
 
 		// An area around the next point: its evaluation fails, the frame is confirmed anyway

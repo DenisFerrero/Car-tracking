@@ -59,6 +59,24 @@ void main() {
       expect(CarAlarmCall.fromPayload('call:{"deviceId":"x"}'), isNull);
     });
 
+    test('an old car alarm, or one already over, does not ring', () {
+      final at = DateTime.utc(2026, 12, 24, 10);
+      final start = PushMessage.fromJson({
+        'id': 9, 'kind': 'car_alarm', 'channel': 'car_alarm', 'title': 'T', 'body': 'B', 'route': '/r', 'deviceId': 1, 'call': true, 'at': at.toIso8601String(),
+      });
+      PushMessage after(Duration delay, [DateTime? ended]) => start.heard(ended: ended, now: at.add(delay));
+      expect(after(const Duration(minutes: 9)).carAlarmCall, isNotNull);
+      expect(after(const Duration(minutes: 1), at.subtract(const Duration(hours: 1))).channel, 'car_alarm');
+      for (final quiet in [after(const Duration(minutes: 10)), after(const Duration(minutes: 1), at.add(const Duration(seconds: 20)))]) {
+        expect([quiet.channel, quiet.carAlarmCall, quiet.id, quiet.title, quiet.body, quiet.route, quiet.deviceId], ['alarm', null, 9, 'T', 'B', '/r', 1]);
+      }
+      // An older server doesn't say when; the other notifications don't change
+      final unknown = PushMessage.fromJson({'id': 1, 'kind': 'car_alarm', 'channel': 'car_alarm', 'deviceId': 1, 'call': true});
+      expect(unknown.heard(ended: DateTime.now()), same(unknown));
+      final end = PushMessage.fromJson({'id': 1, 'kind': 'car_alarm_end', 'channel': 'info', 'deviceId': 1, 'at': at.toIso8601String()});
+      expect(end.heard(), same(end));
+    });
+
     test('no calls without push notifications', () async {
       final device = NoPushDevice();
       expect(device.fullScreenAlarms, isFalse);

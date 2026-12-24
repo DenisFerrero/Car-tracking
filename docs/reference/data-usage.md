@@ -62,6 +62,7 @@ A questi valori si aggiungono:
 | Riconnessioni con copertura scarsa, 10 al giorno | ~2 MB |
 | Allarmi: ~8,7 KB l'uno (connessione, 7 punti in 60 secondi, una conferma per punto). Caso peggiore: un falso allarme a ogni fine pausa (10 minuti) per tutto il mese, circa 3.750 | fino a ~33 MB |
 | Allarmi dell'antifurto dell'auto (`ALARM_INPUT_SENSE`, opzionale): ~10-15 KB l'uno (connessione, un punto ogni 10 secondi finché suona e per 60 secondi dopo, il punto di fine), fino a ~40 KB se suona 15 minuti. Nessun byte in più senza allarmi: inizio e fine viaggiano nel byte degli eventi, l'HELLO cresce di 1 byte | ~0,1 MB con 10 allarmi |
+| Allarme non consegnato (rete o server assenti): fino a 5 nuovi tentativi, ~7 KB ciascuno quando il server risponde; al massimo 10 fra due heartbeat (caso peggiore teorico, tutto il mese: ~13 MB) | ~35 KB per allarme |
 | Richiesta giornaliera di aggiornamento (`AUTO_UPDATE 1`) | ~4 KB |
 | Un aggiornamento del firmware (immagine di ~1,15 MB con le intestazioni) | ~1,3 MB |
 

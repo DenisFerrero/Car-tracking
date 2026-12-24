@@ -92,6 +92,9 @@ void main() {
       final data = NotificationData(device: 'Panda', area: 'Casa', time: DateTime(2026, 1, 1, 8, 30));
       expect(notificationText(it, 'geofence_enter', data), (title: it.kindGeofenceEnter('Panda'), body: it.notificationBodyEnter('Casa', '08:30')));
       expect(notificationText(en, 'geofence_exit', data), (title: en.kindGeofenceExit('Panda'), body: en.notificationBodyExit('Casa', '08:30')));
+      // Told another day: with its date
+      expect(notificationText(it, 'tilt', data, told: data.time.add(const Duration(hours: 1))).body, it.notificationBodyAt('Panda', '08:30'));
+      expect(notificationText(it, 'tilt', data, told: data.time.add(const Duration(days: 2))).body, matches(r'^Panda, ore 08:30 del \d+ \w+$'));
       expect(notificationText(it, 'tilt', data), (title: it.kindTilt, body: it.notificationBodyAt('Panda', '08:30')));
       final noArea = NotificationData(device: 'Panda', time: DateTime(2026, 1, 1, 8, 30));
       expect(notificationText(it, 'geofence_enter', noArea).body, it.notificationBodyEnter('', '08:30'));
@@ -357,7 +360,7 @@ void main() {
 
     test('back after an interruption: resync; closed for the session: no new attempts', () async {
       var ended = 0;
-      live.onSessionEnded = () => ended++;
+      live.onSessionEnded = (_) => ended++;
       final events = <String>[];
       final sub = live.events.listen((event) => events.add(event['type'] as String));
       live.start();
@@ -497,6 +500,45 @@ void main() {
       backend.offline = true;
       await session.logout();
       expect((session.stage, session.user, session.api.token), (Stage.none, null, null));
+      session.dispose();
+    });
+
+    test('logout without network: the server is told at the next start', () async {
+      final backend = fullBackend();
+      final session = build(backend);
+      await session.api.setToken('t1');
+      await session.load();
+      backend.offline = true;
+      await session.logout();
+      final store = session.api.store as MemoryTokenStore;
+      expect(store.value, isNull);
+      expect(store.ended, contains('t1'));
+      session.dispose();
+
+      // Another start: still in error, then told
+      final next = Session(ApiClient('https://other', null, client: backend.client, store: store, web: false), session.live,
+          browser: FakeLoginBrowser(), deviceLocale: const Locale('it'));
+      backend.offline = false;
+      backend.on('POST', '/api/auth/logout', (_) => Reply.error(500, 'x'));
+      await next.load();
+      await pumpEventQueue();
+      expect(store.ended, contains('t1'));
+      backend.on('POST', '/api/auth/logout', (_) => Reply.error(401, 'unauthorized'));
+      await next.load();
+      await pumpEventQueue();
+      final told = backend.calls('/api/auth/logout', 'POST').last;
+      expect((told.url.host, told.headers['authorization']), ('t', 'Bearer t1'));
+      expect(store.ended, isNull);
+      next.dispose();
+
+      // Unreadable: forgotten
+      store.ended = '{';
+      final last = Session(ApiClient('https://t', null, client: backend.client, store: store, web: false), session.live,
+          browser: FakeLoginBrowser(), deviceLocale: const Locale('it'));
+      await last.load();
+      expect(last.stage, Stage.full);
+      last.live.stop();
+      last.dispose();
     });
 
     test('stages of the backend', () async {

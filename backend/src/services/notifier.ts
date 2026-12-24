@@ -2,6 +2,8 @@ import type { Sql } from "../db.ts";
 import { DEFAULT_LOCALE } from "../i18n.ts";
 import type { Locale, NotificationData, NotificationKind } from "../i18n.ts";
 import { EVENT } from "../protocol/protocol.ts";
+import { canSee } from "./access.ts";
+import type { Role } from "./access.ts";
 import type { Hub } from "./hub.ts";
 import type { Places } from "./places.ts";
 import type { NewError } from "./platform-log.ts";
@@ -35,15 +37,18 @@ export type Kind = typeof KINDS[number];
 export const CAR_ALARM_KINDS = ["car_alarm", "car_alarm_end"] as const;
 export type CarAlarmKind = typeof CAR_ALARM_KINDS[number];
 
-export function kindsOfEvents (events: number): Kind[] {
+/** Notifications of the events of a point, among the kinds a user keeps on (null: all of them) */
+export function kindsOfEvents (events: number, enabled: readonly string[] | null = null): Kind[] {
 	const kinds: Kind[] = [];
+	const on = (kind: Kind) => enabled === null || enabled.includes(kind);
 	// The car alarm says more than the motion and the tilt that come with it, a crash (its own
-	// notification) more than the motion; tilt and power loss are more specific than the motion
+	// notification) more than the motion; tilt and power loss are more specific than the motion,
+	// but only when the user receives them: a kind turned off never hides another one
 	const carAlarm = (events & EVENT.CAR_ALARM) !== 0;
-	if ((events & EVENT.TILT) && !carAlarm) kinds.push("tilt");
-	if (events & EVENT.POWER_LOST) kinds.push("power_lost");
-	if ((events & EVENT.MOTION) && kinds.length === 0 && !carAlarm && !(events & EVENT.CRASH)) kinds.push("motion");
-	if (events & EVENT.LOW_BATTERY) kinds.push("low_battery");
+	if ((events & EVENT.TILT) && !carAlarm && on("tilt")) kinds.push("tilt");
+	if ((events & EVENT.POWER_LOST) && on("power_lost")) kinds.push("power_lost");
+	if ((events & EVENT.MOTION) && kinds.length === 0 && !carAlarm && !(events & EVENT.CRASH) && on("motion")) kinds.push("motion");
+	if ((events & EVENT.LOW_BATTERY) && on("low_battery")) kinds.push("low_battery");
 	return kinds;
 }
 
@@ -67,6 +72,12 @@ export function shortAgent (userAgent: string | undefined): string {
 
 export function deviceName (device: { name: string; imei: string | null }): string {
 	return device.name || (device.imei ? `Tracker ${device.imei.slice(-4)}` : "Phone");
+}
+
+interface Recipient {
+	user_id: number;
+	name: string;
+	imei: string | null;
 }
 
 interface Position {
@@ -96,23 +107,40 @@ export class Notifier {
 			JOIN devices d ON d.id = du.device_id
 			LEFT JOIN notification_settings ns ON ns.user_id = du.user_id AND ns.device_id = du.device_id
 			WHERE du.device_id = ${deviceId} AND du.role = 'owner' AND (ns.kinds IS NULL OR ${kind} = ANY (ns.kinds))`;
+		const address = await this.#addresses(kind, position, recipients);
+		for (const recipient of recipients) await this.#deliver(recipient.user_id, deviceId, kind, { ...told(recipient, at), ...extra }, position, { address });
+	}
+
+	/** Events of a point of a tracker (not the car alarm nor the crash), for its owner */
+	async notifyEvents (deviceId: number, events: number, at: Date, position: Position): Promise<void> {
+		if (kindsOfEvents(events).length === 0) return;
+		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null; kinds: string[] | null }[]>`
+			SELECT du.user_id, d.name, d.imei, ns.kinds FROM device_users du
+			JOIN users u ON u.id = du.user_id AND NOT u.disabled
+			JOIN devices d ON d.id = du.device_id
+			LEFT JOIN notification_settings ns ON ns.user_id = du.user_id AND ns.device_id = du.device_id
+			WHERE du.device_id = ${deviceId} AND du.role = 'owner'`;
+		const address = await this.#addresses("motion", position, recipients);
 		for (const recipient of recipients) {
-			await this.#deliver(recipient.user_id, deviceId, kind, { device: deviceName(recipient), time: at.toISOString(), ...extra }, position);
+			for (const kind of kindsOfEvents(events, recipient.kinds)) {
+				await this.#deliver(recipient.user_id, deviceId, kind, told(recipient, at), position, { address, once: true });
+			}
 		}
 	}
 
 	/** Alarm of the car: the owner always (no settings can silence it), the viewers who keep it on */
 	async notifyCarAlarm (deviceId: number, kind: CarAlarmKind, at: Date, position: Position): Promise<void> {
-		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null }[]>`
-			SELECT du.user_id, d.name, d.imei FROM device_users du
+		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null; role: Role; since: Date }[]>`
+			SELECT du.user_id, d.name, d.imei, du.role, du.created_at AS since FROM device_users du
 			JOIN users u ON u.id = du.user_id AND NOT u.disabled
 			JOIN devices d ON d.id = du.device_id
 			WHERE du.device_id = ${deviceId} AND (du.expires_at IS NULL OR du.expires_at > now())
 				AND (du.role = 'owner' OR du.car_alarm_notify)
 			ORDER BY du.role = 'owner' DESC, du.user_id`;
-		for (const recipient of recipients) {
-			await this.#deliver(recipient.user_id, deviceId, kind, { device: deviceName(recipient), time: at.toISOString() }, position);
-		}
+		// Kept by a tracker without a network: the viewers don't see what is from before their share
+		const seeing = recipients.filter(recipient => canSee(recipient, at));
+		const address = await this.#addresses(kind, position, seeing);
+		for (const recipient of seeing) await this.#deliver(recipient.user_id, deviceId, kind, told(recipient, at), position, { address, once: true });
 	}
 
 	/**
@@ -120,15 +148,16 @@ export class Notifier {
 	 * an active share, with no settings to silence it, the people who could help
 	 */
 	async notifyCrash (deviceId: number, at: Date, position: Position): Promise<void> {
-		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null }[]>`
-			SELECT du.user_id, d.name, d.imei FROM device_users du
+		const recipients = await this.#sql<{ user_id: number; name: string; imei: string | null; role: Role; since: Date }[]>`
+			SELECT du.user_id, d.name, d.imei, du.role, du.created_at AS since FROM device_users du
 			JOIN users u ON u.id = du.user_id AND NOT u.disabled
 			JOIN devices d ON d.id = du.device_id
 			WHERE du.device_id = ${deviceId} AND (du.expires_at IS NULL OR du.expires_at > now())
 			ORDER BY du.role = 'owner' DESC, du.user_id`;
-		for (const recipient of recipients) {
-			await this.#deliver(recipient.user_id, deviceId, "crash", { device: deviceName(recipient), time: at.toISOString() }, position);
-		}
+		// Kept by a tracker without a network: the viewers don't see what is from before their share
+		const seeing = recipients.filter(recipient => canSee(recipient, at));
+		const address = await this.#addresses("crash", position, seeing);
+		for (const recipient of seeing) await this.#deliver(recipient.user_id, deviceId, "crash", told(recipient, at), position, { address, once: true });
 	}
 
 	/** Alert chosen by a user on a device they see: long stop, low battery of a phone, speed and hours of the trips */
@@ -184,25 +213,48 @@ export class Notifier {
 		}
 	}
 
-	async #deliver (userId: number, deviceId: number | null, kind: NotificationKind, data: NotificationData, position: Position): Promise<void> {
-		// The address in the language of the user: a moment at most, an alarm can't wait
-		if (this.#places?.enabled && ADDRESS_KINDS.has(kind) && position.lat !== null && position.lon !== null) {
-			const [user] = await this.#sql<{ locale: Locale | null }[]>`SELECT locale FROM users WHERE id = ${userId}`;
-			const address = await this.#places.address(position.lat, position.lon, user?.locale ?? DEFAULT_LOCALE, ADDRESS_BUDGET_MS);
-			if (address) data = { ...data, address };
+	/** Address of the position in the languages of the recipients: asked once per event, a moment at most */
+	async #addresses (kind: NotificationKind, position: Position, recipients: Pick<Recipient, "user_id">[]): Promise<Map<number, string>> {
+		const { lat, lon } = position;
+		const places = this.#places;
+		if (!places?.enabled || !ADDRESS_KINDS.has(kind) || lat === null || lon === null || recipients.length === 0) return new Map();
+		const users = await this.#sql<{ id: number; locale: Locale | null }[]>`
+			SELECT id, locale FROM users WHERE id = ANY (${recipients.map(recipient => recipient.user_id)}::int[])`;
+		const locales = [...new Set(users.map(user => user.locale ?? DEFAULT_LOCALE))];
+		const known = new Map(await Promise.all(locales.map(async locale => [locale, await places.quickAddress(lat, lon, locale, ADDRESS_BUDGET_MS)] as const)));
+		const addresses = new Map<number, string>();
+		for (const user of users) {
+			const address = known.get(user.locale ?? DEFAULT_LOCALE);
+			if (address) addresses.set(user.id, address);
 		}
-		const [notification] = await this.#sql<{ id: number; created_at: Date }[]>`
-			INSERT INTO notifications (user_id, device_id, kind, data, lat, lon)
-			VALUES (${userId}, ${deviceId}, ${kind}, ${this.#sql.json(data as never)}, ${position.lat}, ${position.lon})
-			RETURNING id, created_at`;
+		return addresses;
+	}
+
+	/**
+	 * Stores a notification with the push messages it needs, then tells the open apps.
+	 * once: an event of a tracker, told again after a failure, arrives once
+	 */
+	async #deliver (userId: number, deviceId: number | null, kind: NotificationKind, values: NotificationData, position: Position,
+		{ address, once = false }: { address?: Map<number, string>; once?: boolean } = {}): Promise<void> {
+		const where = (address ?? await this.#addresses(kind, position, [{ user_id: userId }])).get(userId);
+		const data = where ? { ...values, address: where } : values;
+		const dedupe = once ? `${deviceId}/${kind}/${data.time}` : null;
+		const notification = await this.#sql.begin(async tx => {
+			const [row] = await tx<{ id: number; created_at: Date }[]>`
+				INSERT INTO notifications (user_id, device_id, kind, data, lat, lon, dedupe)
+				VALUES (${userId}, ${deviceId}, ${kind}, ${this.#sql.json(data as never)}, ${position.lat}, ${position.lon}, ${dedupe})
+				ON CONFLICT (user_id, dedupe) WHERE dedupe IS NOT NULL DO NOTHING
+				RETURNING id, created_at`;
+			if (row) await this.#push?.enqueue(tx, userId, { id: row.id, deviceId, kind, data });
+			return row;
+		});
+		if (!notification) return;
 		this.#hub.toUser(userId, {
 			type: "notification",
-			notification: {
-				id: notification!.id, deviceId, kind, data, lat: position.lat, lon: position.lon,
-				createdAt: notification!.created_at, readAt: null
-			}
+			notification: { id: notification.id, deviceId, kind, data, lat: position.lat, lon: position.lon, createdAt: notification.created_at, readAt: null }
 		});
-		// In the background: the push services must not slow down the trackers
-		if (this.#push) void this.#push.send(userId, { id: notification!.id, deviceId, kind, data });
+		this.#push?.flush(userId);
 	}
 }
+
+const told = (recipient: Recipient, at: Date) => ({ device: deviceName(recipient), time: at.toISOString() });

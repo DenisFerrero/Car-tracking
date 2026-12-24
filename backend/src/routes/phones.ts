@@ -17,7 +17,8 @@ import { createVehicle, vehicleBody } from "../services/trackers.ts";
 // The background service of the Android app sends the fixes in batches over HTTPS (also
 // those queued while offline) with the upload token of the phone, not with the session
 // of the user: the token gives access only to the positions of that phone, a new token
-// (sharing started again) replaces the old one and deleting the phone revokes it.
+// (sharing started again) replaces the old one; deleting the phone, closing the session that
+// asked for it and blocking the user revoke it.
 // Replayed batches are skipped by the primary key (device_id, time).
 //
 // Vehicles: the cars of a user without a tracker (kind 'vehicle'). While driving the phone
@@ -93,7 +94,7 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 			return device!.id;
 		});
 		await ctx.hub.refreshUser(userId);
-		return { id, uploadToken: await newUploadToken(id) };
+		return { id, uploadToken: await newUploadToken(id, request.auth!.tokenHash) };
 	});
 
 	app.post("/api/vehicles", async (request) => {
@@ -118,9 +119,10 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		for (const { user_id } of users) await ctx.notifier.notifyUser(user_id, id, "phone_battery", new Date(), { battery });
 	}
 
-	async function newUploadToken (id: number): Promise<string> {
+	/** Ends with the session that asks for it, when the user closes that (http/session.ts) */
+	async function newUploadToken (id: number, session: Buffer): Promise<string> {
 		const token = randomToken();
-		await sql`UPDATE devices SET upload_token_hash = ${hashToken(token)} WHERE id = ${id}`;
+		await sql`UPDATE devices SET upload_token_hash = ${hashToken(token)}, upload_session = ${session} WHERE id = ${id}`;
 		return token;
 	}
 
@@ -129,7 +131,7 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		const { id } = parse(idParams, request.params);
 		const access = await requireDevice(sql, request.auth!.user, id, "owner");
 		if (access.kind !== "phone") throw badRequest("Trackers send their positions over their own channel", "not_a_phone");
-		return { uploadToken: await newUploadToken(id) };
+		return { uploadToken: await newUploadToken(id, request.auth!.tokenHash) };
 	});
 
 	app.post("/api/phones/positions", { config: { auth: "none" } }, async (request) => {
@@ -149,7 +151,8 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 		}).refine(value => value.positions.length > 0 || value.battery !== undefined || value.pausedUntil !== undefined || value.parked !== undefined,
 			"Nothing to save"), request.body);
 		const [phone] = token.length < 20 || token.length > 100 ? [] : await sql<{ id: number }[]>`
-			SELECT id FROM devices WHERE upload_token_hash = ${hashToken(token)} AND kind = 'phone'`;
+			SELECT d.id FROM devices d JOIN device_users o ON o.device_id = d.id AND o.role = 'owner' JOIN users u ON u.id = o.user_id
+			WHERE d.upload_token_hash = ${hashToken(token)} AND d.kind = 'phone' AND NOT u.disabled`;
 		if (!phone) throw unauthorized("Unknown upload token", "invalid_token");
 		const id = phone.id;
 
@@ -228,7 +231,7 @@ export function registerPhoneRoutes (app: FastifyInstance, ctx: Context): void {
 			const own = rows.filter(row => row.device_id === target).sort((a, b) => a.time.getTime() - b.time.getTime());
 			const added = own.filter(row => fresh.has(`${target}/${row.time.getTime()}`));
 			for (const row of added) {
-				ctx.hub.toDevice(target, { type: "position", deviceId: target, position: row }, { type: "position", deviceId: target, position: viewerPosition(row) });
+				ctx.hub.toDevice(target, { type: "position", deviceId: target, position: row }, { type: "position", deviceId: target, position: viewerPosition(row) }, row.time);
 			}
 			accepted += added.length;
 			if (added.length > 0) ctx.widgets.touch(target);

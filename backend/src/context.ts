@@ -4,6 +4,7 @@ import type { Sql } from "./db.ts";
 import type { DeviceSecrets } from "./crypto/device.ts";
 import type { OidcClient } from "./auth/oidc.ts";
 import type { Sessions } from "./http/session.ts";
+import type { Alarms } from "./services/alarms.ts";
 import type { Hub } from "./services/hub.ts";
 import type { Cells } from "./services/cells.ts";
 import type { Commands } from "./services/commands.ts";
@@ -30,6 +31,7 @@ export interface Context {
 	commands: Commands;
 	firmware: Firmware;
 	notifier: Notifier;
+	alarms: Alarms;
 	push: Push;
 	geofences: Geofences;
 	fuel: FuelPrices;

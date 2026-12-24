@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { FastifyBaseLogger } from "fastify";
 import type { DeviceSecrets } from "../crypto/device.ts";
 import type { Sql } from "../db.ts";
-import { FW_STATUS, MAX_SIGNATURE_SIZE, TYPE, encodeFirmwareOffer } from "../protocol/protocol.ts";
+import { FW_STATUS, MAX_SIGNATURE_SIZE, TYPE, encodeFirmwareOffer, losesHardware } from "../protocol/protocol.ts";
 import type { FirmwareOffer } from "../protocol/protocol.ts";
 import type { Commands, Downlink } from "./commands.ts";
 import type { Hub } from "./hub.ts";
@@ -94,7 +94,11 @@ interface PendingRow {
 	requested_at: Date;
 	finished_at: Date | null;
 	automatic?: boolean;
+	official?: boolean;
 }
+
+/** DER SEQUENCE of the two integers r and s of an ECDSA P-256 signature */
+const isSignature = (data: Buffer): boolean => data.length >= 8 && data.length <= MAX_SIGNATURE_SIZE && data[0] === 0x30;
 
 export class Firmware {
 	readonly #sql: Sql;
@@ -131,8 +135,7 @@ export class Firmware {
 		if (!VARIANT_PATTERN.test(variant)) throw new FirmwareError("invalid_variant", "Variant of lower case letters, digits, - and _");
 		if (data.length < 256 || data[0] !== ESP_IMAGE_MAGIC) throw new FirmwareError("invalid_image", "Not an ESP32 application image");
 		if (data.length > MAX_IMAGE_SIZE) throw new FirmwareError("image_too_big", `At most ${MAX_IMAGE_SIZE} bytes`);
-		// DER SEQUENCE of the two integers r and s
-		if (signature && (signature.length < 8 || signature.length > MAX_SIGNATURE_SIZE || signature[0] !== 0x30)) {
+		if (signature && !isSignature(signature)) {
 			throw new FirmwareError("invalid_signature", "Not an ECDSA P-256 signature (DER)");
 		}
 		const sha256 = createHash("sha256").update(data).digest();
@@ -142,6 +145,23 @@ export class Firmware {
 			ON CONFLICT (version, variant) DO NOTHING RETURNING id`;
 		if (!row) throw new FirmwareError("version_exists", `Version ${version} of ${variant} already uploaded`);
 		return { id: row.id, sha256: sha256.toString("hex") };
+	}
+
+	/**
+	 * Signature of an image stored without it, only for the same bytes. The trackers with the public
+	 * key had refused it: their failed update is forgotten, so that it's tried again
+	 */
+	async addSignature (data: Buffer, version: string, variant: string, signature: Buffer): Promise<boolean> {
+		if (!isSignature(signature)) return false;
+		return this.#sql.begin(async tx => {
+			const [image] = await tx<{ id: number }[]>`
+				UPDATE firmware_images SET signature = ${signature}
+				WHERE version = ${version} AND variant = ${variant} AND signature IS NULL
+					AND sha256 = ${createHash("sha256").update(data).digest()} RETURNING id`;
+			if (!image) return false;
+			await tx`DELETE FROM firmware_updates WHERE firmware_id = ${image.id} AND finished_at IS NOT NULL AND status IS DISTINCT FROM 'done'`;
+			return true;
+		});
 	}
 
 	async list (): Promise<readonly unknown[]> {
@@ -182,22 +202,33 @@ export class Firmware {
 		return deleted.count === 1;
 	}
 
-	/** Images of a variant newer than a version, newest first */
-	async newer (version: string, variant: string): Promise<{ id: number; version: string; size: number; notes: string; releaseUrl: string; createdAt: Date }[]> {
+	/**
+	 * Images of a variant newer than a version, newest first. Not the official ones for a
+	 * tracker whose hardware options they would drop (its HELLO, losesHardware)
+	 */
+	async newer (version: string, variant: string, features = 0): Promise<{ id: number; version: string; size: number; notes: string; releaseUrl: string; createdAt: Date }[]> {
 		const images = await this.#sql<{ id: number; version: string; size: number; notes: string; releaseUrl: string; createdAt: Date }[]>`
-			SELECT id, version, size, notes, release_url AS "releaseUrl", created_at AS "createdAt" FROM firmware_images WHERE variant = ${variant}`;
+			SELECT id, version, size, notes, release_url AS "releaseUrl", created_at AS "createdAt" FROM firmware_images
+			WHERE variant = ${variant} AND (${!losesHardware(features)} OR NOT ${this.#official()})`;
 		return images.filter(image => compareVersions(image.version, version) > 0).sort((a, b) => compareVersions(b.version, a.version));
+	}
+
+	/** From a release of the repository (src/services/releases.ts) */
+	#official () {
+		return this.#sql`(release_url <> '' OR signature IS NOT NULL)`;
 	}
 
 	/** Versions newer than the one of the tracker, same variant, the last update, automatic updates */
 	async state (deviceId: number, firmware: string) {
 		const { version, variant } = splitFirmware(firmware);
-		const [device] = await this.#sql<{ auto_update: boolean; update_checked_at: Date | null }[]>`
-			SELECT auto_update, update_checked_at FROM devices WHERE id = ${deviceId}`;
+		const [device] = await this.#sql<{ auto_update: boolean; update_checked_at: Date | null; features: number }[]>`
+			SELECT auto_update, update_checked_at, features FROM devices WHERE id = ${deviceId}`;
 		return {
 			version,
 			variant,
-			available: await this.newer(version, variant),
+			available: await this.newer(version, variant, device!.features),
+			// Its hardware options aren't saved in it: the official images aren't offered
+			customBuild: losesHardware(device!.features),
 			update: await this.#update(deviceId),
 			autoUpdate: device!.auto_update,
 			// Builds with AUTO_UPDATE ask every day: when they last did
@@ -213,10 +244,15 @@ export class Firmware {
 	/** The owner installs an image: offered now if the tracker is connected, else at the next connection */
 	async request (deviceId: number, firmware: string, firmwareId: number, userId: number): Promise<FirmwareUpdate> {
 		const { version, variant } = splitFirmware(firmware);
-		const [image] = await this.#sql<{ version: string; variant: string }[]>`SELECT version, variant FROM firmware_images WHERE id = ${firmwareId}`;
+		const [image] = await this.#sql<{ version: string; variant: string; official: boolean }[]>`
+			SELECT version, variant, ${this.#official()} AS official FROM firmware_images WHERE id = ${firmwareId}`;
+		const [device] = await this.#sql<{ features: number }[]>`SELECT features FROM devices WHERE id = ${deviceId}`;
 		if (!image) throw new FirmwareError("not_found", "Firmware not found");
 		if (image.variant !== variant) throw new FirmwareError("wrong_variant", `The tracker runs the ${variant} variant`);
 		if (compareVersions(image.version, version) <= 0) throw new FirmwareError("not_newer", `The tracker already runs ${version}`);
+		if (image.official && losesHardware(device?.features ?? 0)) {
+			throw new FirmwareError("options_lost", "The official image would drop the hardware options of this tracker");
+		}
 		return this.#start(deviceId, firmwareId, userId);
 	}
 
@@ -226,12 +262,15 @@ export class Firmware {
 	 * (a rollback every day would cost more than a MB of SIM each time).
 	 */
 	async autoUpdate (deviceId: number): Promise<number | null> {
-		const [device] = await this.#sql<{ firmware: string; auto_update: boolean }[]>`
-			UPDATE devices SET update_checked_at = now() WHERE id = ${deviceId} RETURNING firmware, auto_update`;
+		const [device] = await this.#sql<{ firmware: string; auto_update: boolean; features: number }[]>`
+			UPDATE devices SET update_checked_at = now() WHERE id = ${deviceId} RETURNING firmware, auto_update, features`;
 		if (!device?.auto_update) return null;
-		if (await this.#pending(deviceId)) return this.offer(deviceId);
 		const { version, variant } = splitFirmware(device.firmware);
-		const [newest] = await this.newer(version, variant);
+		const [newest] = await this.newer(version, variant, device.features);
+		// One already waiting is offered again; an automatic one leaves its place to a newer image
+		const [waiting] = await this.#sql<{ firmware_id: number; automatic: boolean }[]>`
+			SELECT firmware_id, automatic FROM firmware_updates WHERE device_id = ${deviceId} AND finished_at IS NULL`;
+		if (waiting && (!newest || !waiting.automatic || waiting.firmware_id === newest.id)) return this.offer(deviceId);
 		if (!newest) return null;
 		const [failed] = await this.#sql`
 			SELECT 1 FROM firmware_updates WHERE device_id = ${deviceId} AND firmware_id = ${newest.id} AND status IS DISTINCT FROM 'done'`;
@@ -285,8 +324,14 @@ export class Firmware {
 	 */
 	async offer (deviceId: number): Promise<number | null> {
 		const pending = await this.#pending(deviceId);
-		const [device] = await this.#sql<{ imei: string | null }[]>`SELECT imei FROM devices WHERE id = ${deviceId}`;
+		const [device] = await this.#sql<{ imei: string | null; features: number }[]>`SELECT imei, features FROM devices WHERE id = ${deviceId}`;
 		const imei = device?.imei;
+		// Asked for before the tracker told its hardware options: the official image would drop them
+		if (pending?.official && losesHardware(device?.features ?? 0)) {
+			await this.cancel(deviceId);
+			this.#log.warn({ deviceId, version: pending.version }, "Firmware update cancelled: the official image would drop the hardware options of the tracker");
+			return null;
+		}
 		if (!pending || !imei || !this.#downlink?.isReady(imei)) return null;
 		const offer = { size: pending.size, sha256: pending.sha256, version: pending.version };
 		const offers: FirmwareOffer[] = pending.signature ? [offer, { ...offer, signature: pending.signature }] : [offer];
@@ -330,7 +375,7 @@ export class Firmware {
 
 	async #pending (deviceId: number): Promise<PendingRow | null> {
 		const [row] = await this.#sql<PendingRow[]>`
-			SELECT u.firmware_id, i.version, i.size, i.sha256, i.signature, u.sent, u.status, u.requested_at, u.finished_at
+			SELECT u.firmware_id, i.version, i.size, i.sha256, i.signature, u.sent, u.status, u.requested_at, u.finished_at, ${this.#official()} AS official
 			FROM firmware_updates u JOIN firmware_images i ON i.id = u.firmware_id
 			WHERE u.device_id = ${deviceId} AND u.finished_at IS NULL`;
 		return row ?? null;

@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Context } from "../context.ts";
 import type { Sql } from "../db.ts";
 import { badRequest, notFound, parse } from "../http/errors.ts";
+import { requireRecentLogin } from "../http/session.ts";
 
 // Friends. Users don't see each other: every user has a personal code (typed, or read
 // from its QR code in the app). Whoever has it sends a friend request, the friendship
@@ -162,6 +163,8 @@ export function registerFriendRoutes (app: FastifyInstance, ctx: Context): void 
 				WHERE v.role = 'viewer' AND o.role = 'owner' AND o.device_id = v.device_id
 					AND ((v.user_id = ${userId} AND o.user_id = ${friendId}) OR (v.user_id = ${friendId} AND o.user_id = ${userId}))
 				RETURNING v.device_id, v.user_id`;
+			// Rolled back without it: the shares of the cars end too
+			if (ended.length > 0) requireRecentLogin(request);
 			await tx`
 				DELETE FROM dashboard_shares
 				WHERE (from_id = ${userId} AND to_id = ${friendId}) OR (from_id = ${friendId} AND to_id = ${userId})`;

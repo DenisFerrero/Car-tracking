@@ -111,6 +111,17 @@
       }
     }
   },
+  "timeOnDay": "{time} del {day}",
+  "@timeOnDay": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
   "notificationBodyAt": "{device}, ore {time}",
   "@notificationBodyAt": {
     "placeholders": {
@@ -147,6 +158,7 @@
   "notificationsTitle": "Notifiche",
   "markAllRead": "Segna tutte come lette",
   "noNotifications": "Nessuna notifica",
+  "errTripNotFound": "Il viaggio è cambiato: aggiorna l'elenco e riprova",
   "errNetwork": "Server non raggiungibile",
   "errUnavailable": "Servizio momentaneamente non disponibile, riprova tra poco",
   "errTimeout": "Il server ci ha messo troppo, riprova tra poco o con un periodo più breve",
@@ -192,6 +204,8 @@
   "loginErrUnavailable": "Pagina di accesso non raggiungibile: riprova tra poco.",
   "loginErrFailed": "Accesso non riuscito: riprova.",
   "loginCancelled": "Accesso annullato.",
+  "serverUnreachableTitle": "Server non raggiungibile",
+  "serverUnreachableHint": "Controlla la connessione a Internet. L'app riprova da sola e rientra senza un nuovo accesso.",
   "serverChange": "Server: {host} · cambia",
   "@serverChange": {
     "placeholders": {
@@ -1069,6 +1083,15 @@
       }
     }
   },
+  "firmwareCustom": "Firmware {version}, personale",
+  "@firmwareCustom": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "firmwareCustomSub": "Le sue opzioni hardware (sirena, alimentazione, quadro attivo basso…) non sono salvate nel tracker e un'immagine ufficiale le perderebbe: installa una volta via USB la versione nuova compilata con le tue opzioni. Con un GNSS esterno serve sempre una tua build",
   "firmwareUpToDate": "Firmware {version}, aggiornato",
   "@firmwareUpToDate": {
     "placeholders": {

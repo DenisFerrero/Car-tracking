@@ -44,7 +44,7 @@ class NotificationsScreen extends ConsumerWidget {
                     final n = result.items[index];
                     final device = devices[n.deviceId];
                     final unread = n.readAt == null;
-                    final text = notificationText(l, n.kind, n.data);
+                    final text = notificationText(l, n.kind, n.data, told: n.createdAt);
                     return ListTile(
                       leading: CircleAvatar(backgroundColor: device?.color ?? Colors.grey, child: Icon(n.icon, color: Colors.white)),
                       title: Text(text.title, style: TextStyle(fontWeight: unread ? FontWeight.bold : FontWeight.normal)),

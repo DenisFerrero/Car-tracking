@@ -43,6 +43,51 @@ class AuthLayout extends StatelessWidget {
   }
 }
 
+/// The server didn't answer at the start: the session may still be valid, so no login is asked.
+/// The app tries again by itself
+class OfflineScreen extends ConsumerStatefulWidget {
+  const OfflineScreen({super.key});
+
+  @override
+  ConsumerState<OfflineScreen> createState() => _OfflineScreenState();
+}
+
+class _OfflineScreenState extends ConsumerState<OfflineScreen> {
+  bool _busy = false;
+
+  Future<void> _retry() async {
+    setState(() => _busy = true);
+    await ref.read(sessionProvider).load();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = ref.watch(sessionProvider);
+    final l = context.l10n;
+    return AuthLayout(
+      title: l.serverUnreachableTitle,
+      subtitle: l.serverUnreachableHint,
+      children: [
+        FilledButton.icon(
+          key: const Key('retryServer'),
+          onPressed: _busy ? null : _retry,
+          icon: _busy ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh),
+          label: Text(l.retry),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        ),
+        if (!session.api.web) ...[
+          const SizedBox(height: 24),
+          TextButton(
+            onPressed: session.changeServer,
+            child: Text(l.serverChange(Uri.tryParse(session.api.baseUrl)?.host ?? '')),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// Text of the reason of a failed login (login_error of the backend)
 String loginErrorText(AppLocalizations l, String code) => switch (code) {
       'unauthorized' => l.loginErrUnauthorized,

@@ -6,6 +6,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../core/recent_login.dart';
 import '../dashboards/vehicle_analysis.dart';
 import 'alerts.dart';
 import 'areas_tab.dart';
@@ -141,9 +142,9 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     try {
-      await ref.read(apiProvider).delete('/api/devices/${device.id}/access');
+      if (!await withRecentLogin(context, ref, () => ref.read(apiProvider).delete('/api/devices/${device.id}/access'))) return;
       ref.invalidate(devicesProvider);
       if (mounted) context.go('/devices');
     } on ApiException catch (error) {

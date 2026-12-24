@@ -9,6 +9,8 @@ bool initSensors();
 void clearAccelInterrupt();
 // An impact above CRASH_THRESHOLD_MG since the last call (latched by the LIS3DH)
 bool impactDetected();
+// The same at the wake up, before initSensors(): the setup of the sensor may clear the latch
+bool impactBeforeInit();
 // One sample of the acceleration in mg. False without the LIS3DH.
 bool readAcceleration(int16_t sample[3]);
 

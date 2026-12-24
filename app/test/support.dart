@@ -388,6 +388,15 @@ class MemoryTokenStore extends TokenStore {
 
   @override
   Future<void> write(String? token) async => value = token;
+
+  /// Sessions closed while offline
+  String? ended;
+
+  @override
+  Future<String?> readEnded() async => ended;
+
+  @override
+  Future<void> writeEnded(String? json) async => ended = json;
 }
 
 /// Browser of the login at the provider: the test decides the return of each opening

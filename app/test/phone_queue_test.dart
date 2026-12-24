@@ -46,6 +46,61 @@ void main() {
     }
   });
 
+  test('a pause survives a restart of the service, one already over does not', () async {
+    final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
+    final store = MemoryQueueStore();
+    PhoneUploader start(Stream<Fix> fixes, [void Function(PhoneStatus)? onStatus]) =>
+        PhoneUploader(config, fixes, client: backend.client, uploadEvery: Duration.zero, keepAlive: null, store: store, onStatus: onStatus)..start();
+    Iterable<Object?> sent() => backend.calls('/api/phones/positions').expand(positions);
+
+    final first = StreamController<Fix>();
+    final before = start(first.stream)..pause(const Duration(hours: 1));
+    await pumpEventQueue();
+    await before.saved();
+    before.stop();
+
+    final second = StreamController<Fix>();
+    final statuses = <PhoneStatus>[];
+    // A fix that comes before the file is read
+    second.add(fix());
+    final after = start(second.stream, statuses.add);
+    await pumpEventQueue();
+    second.add(fix());
+    await pumpEventQueue();
+    expect(after.paused, isTrue);
+    expect(statuses.first.pausedUntil, isNotNull);
+    expect(sent(), isEmpty);
+    // Resumed by the user: forgotten on file as well
+    after.pause(null);
+    second.add(fix());
+    await pumpEventQueue();
+    await after.saved();
+    after.stop();
+    expect(sent(), hasLength(1));
+    expect(jsonDecode(store.data!) as Map, isNot(contains('pausedUntil')));
+
+    // Over while the service was stopped: the server hears it
+    store.data = jsonEncode({...jsonDecode(store.data!) as Map, 'pausedUntil': 1000});
+    final third = StreamController<Fix>();
+    final last = start(third.stream);
+    await pumpEventQueue();
+    expect(last.paused, isFalse);
+    expect(backend.lastBody('/api/phones/positions'), containsPair('pausedUntil', null));
+    last.stop();
+  });
+
+  test('the car left just before a restart is still told to the server', () async {
+    final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 0});
+    final store = MemoryQueueStore()
+      ..data = jsonEncode({'server': config.server, 'userId': 1, 'deviceId': 3, 'parked': [4, 1000], 'fixes': <Object>[]});
+    final uploader = PhoneUploader(config, const Stream.empty(), client: backend.client, uploadEvery: Duration.zero, keepAlive: null, store: store)..start();
+    await pumpEventQueue();
+    await uploader.saved();
+    uploader.stop();
+    expect((backend.lastBody('/api/phones/positions')['parked'] as Map)['vehicleId'], 4);
+    expect(jsonDecode(store.data!) as Map, isNot(contains('parked')));
+  });
+
   test('Android Auto: the fixes go to its vehicle while connected, a pause ends, back after', () async {
     final backend = FakeBackend()..on('POST', '/api/phones/positions', (_) => {'accepted': 1});
     final fixes = StreamController<Fix>();

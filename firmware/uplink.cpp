@@ -2,6 +2,7 @@
 #include "ack_window.h"
 #include "configurations.h"
 #include "clock.h"
+#include "options.h"
 #include "ota.h"
 #include "signature.h"
 #include <Preferences.h>
@@ -29,6 +30,8 @@ static uint32_t helloCounter = 0;
 // from the queue (outbox.cpp takes them, also after the end of the connection)
 static AckWindow window;
 static size_t confirmedPoints = 0;
+// The server saved a frame of this connection
+static bool serverSaves = false;
 // A frame not confirmed after this long: the connection is dead (it may still look open on the
 // modem) or the server couldn't save it. Closed: the points go again on a new one. While the
 // car moves the server confirms every 50 seconds (ackIntervalMs of backend/src/tracker/gateway.ts,
@@ -115,16 +118,21 @@ bool uplinkInit(const ModemInfo &info) {
 void uplinkOnConnected(uint32_t timestamp) {
   // At every connection: it authenticates the tracker and refreshes its information
   acknowledged = false;
+  serverSaves = false;
   pendingCommandLength = 0;
   // Frames of the old connection: never confirmed now, sent again
   window.reset();
 
+  const HardwareOptions &options = hardwareOptions();
   DeviceInfo info = {
     modemInfo.manufacturer.c_str(),
     modemInfo.model.c_str(),
     modemInfo.revision.c_str(),
     FIRMWARE_VERSION "+" FIRMWARE_VARIANT,
-    ALARM_INPUT_SENSE ? FEATURE_CAR_ALARM : 0u
+    (options.alarmInput ? FEATURE_CAR_ALARM : 0u) | (options.powerGood ? FEATURE_POWER_GOOD : 0u) |
+        (options.voltageSense ? FEATURE_VOLTAGE : 0u) | (options.ignitionLow ? FEATURE_IGNITION_LOW : 0u) |
+        (hardwareOptionsSaved() ? FEATURE_OPTIONS_SAVED : 0u) |
+        (GNSS_SOURCE == GNSS_SOURCE_EXTERNAL ? FEATURE_GNSS_EXTERNAL : 0u)
   };
   helloCounter = nextCounter();
   size_t length = buildHello(frame, sizeof(frame), key, imei, helloCounter, timestamp, info);
@@ -285,6 +293,7 @@ void uplinkOnFrame(const uint8_t *data, size_t length) {
     size_t points = window.confirm(saved);
     if (points == 0) return;
     confirmedPoints += points;
+    serverSaves = true;
     // The answer to a frame of this connection: its time is fresh
     utcFromServer(timestamp, UTC_SERVER_REPLY);
     return;
@@ -341,6 +350,12 @@ size_t uplinkTakeConfirmed() {
   size_t points = confirmedPoints;
   confirmedPoints = 0;
   return points;
+}
+
+bool uplinkTakeServerSaves() {
+  bool saves = serverSaves;
+  serverSaves = false;
+  return saves;
 }
 
 size_t uplinkInFlight() {

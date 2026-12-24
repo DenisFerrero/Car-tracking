@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { hashToken, pkceChallenge, randomToken } from "../auth/secrets.ts";
 import { OidcClient, OidcError } from "../auth/oidc.ts";
@@ -6,12 +7,18 @@ import { Harness, OIDC_SECRET, PUBLIC_URL, SKIP, waitFor } from "../test/harness
 import type { Live, User } from "../test/harness.ts";
 import { FakeOidcProvider } from "../test/oidc-provider.ts";
 import type { FakeUser } from "../test/oidc-provider.ts";
+import { relinkAllowed } from "./auth.ts";
 
 const anna: FakeUser = { sub: "anna", email: "Anna@Example.com", name: "Anna Rossi", groups: ["car-tracking"] };
 const root: FakeUser = { sub: "root", email: "root@example.com", name: "Root", groups: ["car-tracking", "car-tracking-admin"] };
 const guest: FakeUser = { sub: "guest", email: "guest@example.com", groups: ["immich"] };
 const nina: FakeUser = { sub: "nina", email: "nina@example.com", name: "Nina", groups: ["car-tracking"] };
 const zoe: FakeUser = { sub: "zoe", email: "zoe@example.com", name: "Zoe", groups: ["car-tracking"] };
+
+test("OIDC_RELINK_UNTIL: until the end of the day, never when empty", () => {
+	const now = Date.parse("2026-12-24T12:00:00Z");
+	assert.deepEqual(["", "2026-12-23", "2026-12-24", "2026-12-25"].map(day => relinkAllowed(day, now)), [false, false, true, true]);
+});
 
 describe("login with OpenID Connect", { skip: SKIP }, () => {
 	let h: Harness;
@@ -71,7 +78,13 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		const renamed = await h.oidcSession(provider, { ...anna, email: "anna.rossi@example.com" });
 		assert.equal((await h.api("GET", "/api/auth/session", { token: renamed })).body.user.email, "anna.rossi@example.com");
 		// Authelia database created again: new subject, same email -> same account
-		const relinked = await h.oidcSession(provider, { ...anna, sub: "anna-2", email: "anna.rossi@example.com" });
+		// but only while the administrator allows it: the address may belong to someone else now
+		const moved = { ...anna, sub: "anna-2", email: "anna.rossi@example.com" };
+		assert.equal((await h.oidcLogin(provider, moved)).error, "failed");
+		assert.equal((await h.sql<{ oidc_subject: string }[]>`SELECT oidc_subject FROM users WHERE id = ${old!.id}`)[0]!.oidc_subject, "anna");
+		const { config } = h.server.ctx;
+		config.OIDC_RELINK_UNTIL = new Date().toISOString().slice(0, 10);
+		const relinked = await h.oidcSession(provider, moved).finally(() => { config.OIDC_RELINK_UNTIL = ""; });
 		assert.equal((await h.api("GET", "/api/auth/session", { token: relinked })).body.user.id, old!.id);
 		// The email of another account: refused
 		const taken = await h.oidcLogin(provider, { ...anna, sub: "anna-2", email: "root@example.com" });
@@ -277,6 +290,32 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.equal((await sensitive(fresh)).status, 200);
 	});
 
+	test("a login that confirms an action replaces the session: push notifications kept, the app connects again", async () => {
+		const again = async (current: string, who = zoe) => {
+			const done = await h.oidcLogin(provider, who);
+			const result = await h.api("POST", "/api/auth/oidc/exchange", { token: current, body: { code: done.code, verifier: done.verifier, client: "app" } });
+			assert.equal(result.status, 200, JSON.stringify(result.body));
+			return result.body.token as string;
+		};
+		const old = await h.oidcSession(provider, zoe);
+		const address = "fcm-token-of-zoe-0123456789abcdef";
+		await h.sql`
+			INSERT INTO push_targets (session_hash, user_id, kind, address, key, locale)
+			SELECT token_hash, user_id, 'fcm', ${address}, ${crypto.randomBytes(32)}, 'it' FROM sessions WHERE token_hash = ${hashToken(old)}`;
+		const live = await h.live(old);
+		const fresh = await again(old);
+		await waitFor(() => live.closed !== null);
+		assert.equal(live.closed!.code, 4000);
+		assert.equal((await h.api("GET", "/api/devices", { token: old })).status, 401);
+		const session = async () => (await h.sql<{ session_hash: Buffer }[]>`SELECT session_hash FROM push_targets WHERE address = ${address}`)[0]!.session_hash;
+		assert.ok((await session()).equals(hashToken(fresh)));
+		// Someone else with that session: theirs is another one
+		const other = await again(fresh, nina);
+		assert.ok((await session()).equals(hashToken(fresh)));
+		assert.equal((await h.api("GET", "/api/devices", { token: fresh })).status, 200);
+		for (const token of [fresh, other]) await h.api("POST", "/api/auth/logout", { token });
+	});
+
 	test("the realtime channel ends with its session", async () => {
 		const user: User = await h.onboard("live@example.com", "Live");
 		const [other, closed, expired] = [await h.session(user.id), await h.session(user.id), await h.session(user.id)];
@@ -401,6 +440,8 @@ describe("login with OpenID Connect", { skip: SKIP }, () => {
 		assert.equal((await h.api("PATCH", `/api/admin/users/${admin.id}`, { token: admin.token, body: { disabled: true } })).body.error, "self");
 		assert.equal((await h.api("PATCH", "/api/admin/users/999999", { token: admin.token, body: { disabled: true } })).status, 404);
 		const live = await h.live(user.token);
+		const stolen = await h.session(admin.id, "app", 16 * 60e3);
+		assert.equal((await h.api("PATCH", `/api/admin/users/${user.id}`, { token: stolen, body: { disabled: true } })).body.error, "step_up_required");
 		assert.equal((await h.api("PATCH", `/api/admin/users/${user.id}`, { token: admin.token, body: { disabled: true } })).status, 200);
 		await new Promise(resolve => setTimeout(resolve, 100));
 		assert.equal(live.closed?.code, 4001);

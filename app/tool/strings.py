@@ -74,6 +74,7 @@ S = {
   "kindOnline": ("Tracker di nuovo raggiungibile", "Tracker reachable again"),
   "kindGeofenceEnter": ("{device} è arrivato", "{device} has arrived"),
   "kindGeofenceExit": ("{device} è partito", "{device} has left"),
+  "timeOnDay": ("{time} del {day}", "{time} on {day}"),
   "notificationBodyAt": ("{device}, ore {time}", "{device}, at {time}"),
   "notificationBodyEnter": ("Entrato in {area}, ore {time}", "Entered {area} at {time}"),
   "notificationBodyExit": ("Uscito da {area}, ore {time}", "Left {area} at {time}"),
@@ -82,6 +83,7 @@ S = {
   "noNotifications": ("Nessuna notifica", "No notifications"),
 
   # --- API errors (by code)
+  "errTripNotFound": ("Il viaggio è cambiato: aggiorna l'elenco e riprova", "The trip has changed: refresh the list and try again"),
   "errNetwork": ("Server non raggiungibile", "Server unreachable"),
   "errUnavailable": ("Servizio momentaneamente non disponibile, riprova tra poco", "Service temporarily unavailable, try again shortly"),
   "errTimeout": ("Il server ci ha messo troppo, riprova tra poco o con un periodo più breve", "The server took too long, try again shortly or with a shorter period"),
@@ -122,6 +124,8 @@ S = {
   "loginErrUnavailable": ("Pagina di accesso non raggiungibile: riprova tra poco.", "Login page unreachable: try again shortly."),
   "loginErrFailed": ("Accesso non riuscito: riprova.", "Login failed: try again."),
   "loginCancelled": ("Accesso annullato.", "Login cancelled."),
+  "serverUnreachableTitle": ("Server non raggiungibile", "Server unreachable"),
+  "serverUnreachableHint": ("Controlla la connessione a Internet. L'app riprova da sola e rientra senza un nuovo accesso.", "Check the Internet connection. The app tries again by itself and gets back in without a new login."),
   "serverChange": ("Server: {host} · cambia", "Server: {host} · change"),
 
   # --- Devices
@@ -478,6 +482,8 @@ S = {
   "firmwareNotApplied": ("Il firmware {version} non si è avviato: il tracker è tornato alla versione precedente", "Firmware {version} didn't start: the tracker went back to the previous version"),
   "firmwareFailed": ("Aggiornamento al firmware {version} non riuscito: riprova", "Update to firmware {version} failed: try again"),
   "firmwareRefused": ("Il tracker ha rifiutato il firmware {version}: firma non valida per questo tracker o versione non più nuova", "The tracker refused firmware {version}: signature not valid for this tracker or version not newer"),
+  "firmwareCustom": ("Firmware {version}, personale", "Firmware {version}, custom build"),
+  "firmwareCustomSub": ("Le sue opzioni hardware (sirena, alimentazione, quadro attivo basso…) non sono salvate nel tracker e un'immagine ufficiale le perderebbe: installa una volta via USB la versione nuova compilata con le tue opzioni. Con un GNSS esterno serve sempre una tua build", "Its hardware options (siren, power supply, ignition active low…) aren't saved in the tracker and an official image would drop them: install once over USB the new version built with your options. An external GNSS always needs a build of yours"),
   "firmwareUpToDate": ("Firmware {version}, aggiornato", "Firmware {version}, up to date"),
   "firmwareImages": ("Firmware per gli aggiornamenti", "Firmware for the updates"),
   "firmwareImagesHint": ("Si caricano dal server con npm run firmware; i proprietari li installano dalle impostazioni del tracker.", "Uploaded on the server with npm run firmware; the owners install them from the settings of the tracker."),

@@ -25,6 +25,9 @@ void serverLoop();
 bool serverSend(const uint8_t *frame, size_t length);
 // Closes the WebSocket, the network stays up
 void serverDisconnect();
+// The server didn't answer on this connection: closed, and with WiFi and SIM the next attempts use
+// the SIM (a WiFi without Internet looks connected)
+void serverFailed();
 
 // Signal strength of the active network in dBm, 0 when unknown
 int signalDbm();

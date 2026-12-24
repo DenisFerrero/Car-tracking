@@ -6,6 +6,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { allowLongStatements, MAINTENANCE_TIMEOUT_MS, withLongStatements } from "../db.ts";
 import type { Sql } from "../db.ts";
 import type { Cell } from "../protocol/protocol.ts";
+import { readJson } from "./download.ts";
 
 // Approximate position of the serving cells, for the points without a GNSS fix. Optional,
 // from two sources, results (unknown cells included) cached in the table cells:
@@ -80,7 +81,7 @@ export class Cells {
 		if (this.#inflight.has(key)) return;
 		this.#inflight.add(key);
 		void this.#lookup(cell)
-			.catch(error => this.#log.warn({ err: error, cell: key }, "Cell geolocation failed"))
+			.catch(error => this.#log.warn({ err: error }, "Cell geolocation failed"))
 			.finally(() => this.#inflight.delete(key));
 	}
 
@@ -249,7 +250,7 @@ export class Cells {
 		});
 
 		if (response.ok) {
-			const body = await response.json() as { location?: { lat: number; lng: number }; accuracy?: number };
+			const body = await readJson(response, 64 * 1024) as { location?: { lat: number; lng: number }; accuracy?: number };
 			if (body.location) return this.#store(cell, body.location.lat, body.location.lng, Math.round(body.accuracy ?? 0));
 		} else if (response.status !== 404) {
 			throw new Error(`HTTP ${response.status}`);

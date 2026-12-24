@@ -51,3 +51,19 @@ const NetworkSettings &networkSettings() {
   }
   return current;
 }
+
+bool simPinWasRefused() {
+  Preferences prefs;
+  prefs.begin("network", true);
+  String refused = prefs.getString("badpin", "");
+  prefs.end();
+  return refused.length() > 0 && refused == networkSettings().simPin;
+}
+
+void simPinRemember(bool refused) {
+  Preferences prefs;
+  prefs.begin("network", false);
+  String value = refused ? networkSettings().simPin : String("");
+  if (prefs.getString("badpin", "") != value) prefs.putString("badpin", value);
+  prefs.end();
+}

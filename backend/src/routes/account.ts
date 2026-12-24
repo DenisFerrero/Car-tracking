@@ -4,7 +4,8 @@ import { logAuthEvent } from "../context.ts";
 import type { Context } from "../context.ts";
 import { allowLongStatements, MAINTENANCE_TIMEOUT_MS } from "../db.ts";
 import { badRequest, forbidden, notFound, parse } from "../http/errors.ts";
-import { requireRecentLogin } from "../http/session.ts";
+import { isRecentLogin, requireRecentLogin } from "../http/session.ts";
+import type { Target } from "../services/push.ts";
 import { LOCALES } from "../i18n.ts";
 import { requireDevice } from "../services/access.ts";
 import { deleteUser } from "../services/accounts.ts";
@@ -63,17 +64,31 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 			if (key[0] !== 4) throw badRequest("Not a P-256 public key", "push_endpoint");
 		}
 		const session = request.auth!.tokenHash;
-		await sql.begin(async tx => {
+		const userId = request.auth!.user.id;
+		const replaced = await sql.begin(async tx => {
 			// The same device after a new login, or a new token of this session: the car of its
 			// widget stays
-			const [before] = await tx<{ widget_device_id: number | null }[]>`
-				SELECT widget_device_id FROM push_targets WHERE session_hash = ${session} OR address = ${address} LIMIT 1`;
-			await tx`DELETE FROM push_targets WHERE session_hash = ${session} OR address = ${address}`;
-			await tx`
-				INSERT INTO push_targets (session_hash, user_id, kind, address, key, auth, locale, widget_device_id)
-				VALUES (${session}, ${request.auth!.user.id}, ${body.kind}, ${address}, ${key}, ${auth}, ${body.locale},
-					${before?.widget_device_id ?? null})`;
+			const known = await tx<(Target & { user_id: number; own: boolean; widget_device_id: number | null })[]>`
+				SELECT id, user_id, kind, address, key, auth, locale, widget_device_id, session_hash = ${session} AS own FROM push_targets
+				WHERE session_hash = ${session} OR address = ${address} ORDER BY own DESC FOR UPDATE`;
+			const widget = known.find(target => target.widget_device_id !== null)?.widget_device_id ?? null;
+			// Changed in place: the messages still waiting for this device stay (never those of another user)
+			const kept = known.find(target => target.user_id === userId);
+			await tx`DELETE FROM push_targets WHERE id = ANY (${known.filter(target => target !== kept).map(target => target.id)}::int[])`;
+			if (kept) {
+				await tx`
+					UPDATE push_targets SET session_hash = ${session}, kind = ${body.kind}, address = ${address}, key = ${key}, auth = ${auth},
+						locale = ${body.locale}, widget_device_id = ${widget} WHERE id = ${kept.id}`;
+			} else {
+				await tx`
+					INSERT INTO push_targets (session_hash, user_id, kind, address, key, auth, locale, widget_device_id)
+					VALUES (${session}, ${userId}, ${body.kind}, ${address}, ${key}, ${auth}, ${body.locale}, ${widget})`;
+			}
+			return kept?.own && kept.address !== address ? kept : null;
 		});
+		// A new address of the same phone (Firebase changes it, nobody is there to log in): the old
+		// one is told, it hears it only when someone else took its notifications away
+		if (replaced && !isRecentLogin(request)) void ctx.push.tellMoved(replaced);
 		return { ok: true };
 	});
 
@@ -88,6 +103,9 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 	});
 
 	app.delete("/api/account/push", async (request) => {
+		// A copied session must not silence the alarms of the phone. Leaving the account is enough to end them
+		const [registered] = await sql`SELECT 1 FROM push_targets WHERE session_hash = ${request.auth!.tokenHash}`;
+		if (registered) requireRecentLogin(request);
 		await sql`DELETE FROM push_targets WHERE session_hash = ${request.auth!.tokenHash}`;
 		return { ok: true };
 	});

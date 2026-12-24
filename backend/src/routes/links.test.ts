@@ -83,6 +83,13 @@ describe("live links", { skip: !process.env.TEST_DATABASE_URL && "TEST_DATABASE_
 		assert.equal((await h.api("DELETE", `/api/links/${first.id}`, { token: anna.token })).status, 404);
 		assert.equal((await view(token(urls.at(-1)!))).status, 404);
 
+		// The owner blocked: closed until unblocked
+		assert.equal((await view(token(urls[0]!))).status, 200);
+		await h.sql`UPDATE users SET disabled = true WHERE id = ${anna.id}`;
+		assert.equal((await view(token(urls[0]!))).status, 404);
+		await h.sql`UPDATE users SET disabled = false WHERE id = ${anna.id}`;
+		assert.equal((await view(token(urls[0]!))).status, 200);
+
 		// Expired: gone from the page and the list, removed after a week
 		await h.sql`UPDATE live_links SET expires_at = now() - interval '1 second' WHERE device_id = ${vehicle}`;
 		assert.equal((await view(token(urls[0]!))).status, 404);

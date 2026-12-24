@@ -20,7 +20,8 @@ GitHub.
     ```
 
     and attaches `firmware-<variant>.bin.sig` (DER signature, ~70 bytes) to the release as well.
-2. The backend reads image and signature from the release and offers the update with two
+2. The backend reads image and signature from the release (an image still without its
+   signature waits for the next check) and offers the update with two
    frames: the usual `FW_OFFER` and `FW_OFFER_SIGNED`, the same offer with the signature (see
    the [protocol](../reference/protocol.md#firmware-updates)).
 3. The official images contain the public key (`firmware/release/signing_key.h`,

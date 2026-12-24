@@ -141,6 +141,8 @@
 #define CRASH_MIN_MS 20
 
 // --- Optional hardware, see docs/devices/carrier-board.md (disabled: 0) ---
+// Saved in the tracker with the ignition level above, their pins and values (options.h): the
+// official images installed later keep them
 // Vehicle battery voltage through a divider on an ADC1 pin (GPIO 32-39),
 // BOARD_PIN_VEHICLE_VOLTAGE or PIN_VEHICLE_VOLTAGE
 #define VEHICLE_VOLTAGE_SENSE 0

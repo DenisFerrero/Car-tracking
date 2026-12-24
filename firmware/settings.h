@@ -20,4 +20,8 @@ struct NetworkSettings {
 // Loaded at the first call. serverHost is empty when nothing was ever saved.
 const NetworkSettings &networkSettings();
 
+// The PIN of the settings was refused by the SIM: not sent again until it changes (sim_pin.h)
+bool simPinWasRefused();
+void simPinRemember(bool refused);
+
 #endif

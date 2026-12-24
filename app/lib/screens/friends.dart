@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
+import '../core/recent_login.dart';
 
 /// Code of a friend from a QR code (CTF1:<code>) or typed: null when it isn't one
 String? parseFriendCode(String text) {
@@ -118,9 +119,9 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 
   Future<void> _remove(Friend friend) async {
     final l = context.l10n;
-    if (!await _confirm(l.removeFriendTitle(friend.name), l.removeFriendBody, l.removeFriend)) return;
+    if (!await _confirm(l.removeFriendTitle(friend.name), l.removeFriendBody, l.removeFriend) || !mounted) return;
     try {
-      await api.delete('/api/friends/${friend.id}');
+      if (!await withRecentLogin(context, ref, () => api.delete('/api/friends/${friend.id}'))) return;
       ref.invalidate(friendsProvider);
       ref.invalidate(devicesProvider);
       if (mounted) showMessage(context, l.friendRemoved);

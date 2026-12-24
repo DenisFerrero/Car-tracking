@@ -216,10 +216,64 @@ describe("automatic updates, releases, fuel prices", { skip: SKIP }, () => {
 		await beta.close();
 
 		// A download that fails stops the check (retried at the next one)
-		release("v2.6.0", [{ name: "firmware-lilygo-sim.bin", size: 10, browser_download_url: `${base}/download/missing` }]);
+		release("v2.6.0", [{ name: "firmware-lilygo-sim.bin", size: 10, browser_download_url: `${base}/download/missing` },
+			asset("firmware-lilygo-sim.bin.sig", signature)]);
 		await assert.rejects(releases.check(), /HTTP 404/);
 		await releases.checkIfDue();
 		await releases.checkIfDue();
+	});
+
+	test("a release read before its signatures: the image waits, one stored without it gets it", async () => {
+		const { firmware, releases } = h.server.ctx;
+		const digest = (data: Buffer) => `sha256:${crypto.createHash("sha256").update(data).digest("hex")}`;
+		const asset = (name: string, data: Buffer) => {
+			routes.set(`/download/${name}`, { body: data, type: "application/octet-stream" });
+			return { name, size: data.length, browser_download_url: `${base}/download/${name}`, digest: digest(data) };
+		};
+		const release = (assets: object[]) => routes.set("/repos/me/car-tracking/releases/latest", {
+			body: JSON.stringify({ tag_name: "v4.0.0", html_url: "https://github.com/me/car-tracking/releases/tag/v4.0.0", published_at: "2026-11-20T10:00:00Z", assets })
+		});
+		const signed = async (variant: string) => (await h.sql<{ signature: Buffer | null }[]>`
+			SELECT signature FROM firmware_images WHERE version = '4.0.0' AND variant = ${variant}`)[0]?.signature;
+		const key = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+		const data = image(2000), signature = crypto.sign("sha256", data, key);
+
+		const bin = asset("firmware-late.bin", data);
+		release([bin]);
+		assert.equal(await releases.check(), 0);
+		assert.equal(await signed("late"), undefined);
+		release([bin, asset("firmware-late.bin.sig", signature)]);
+		assert.equal(await releases.check(), 1);
+		assert.deepEqual(await signed("late"), signature);
+
+		// Stored without it: added only to the same image, and the update refused is tried again
+		const old = await firmware.upload(data, "4.0.0", "early");
+		await h.sql`
+			INSERT INTO firmware_updates (device_id, firmware_id, status, finished_at) VALUES (${deviceId}, ${old.id}, 'refused', now())
+			ON CONFLICT (device_id) DO UPDATE SET firmware_id = excluded.firmware_id, status = excluded.status, finished_at = now()`;
+		assert.equal(await firmware.addSignature(data, "4.0.0", "early", Buffer.alloc(70, 1)), false);
+		assert.equal(await firmware.addSignature(image(2000), "4.0.0", "early", signature), false);
+		release([asset("firmware-early.bin", data), asset("firmware-early.bin.sig", signature)]);
+		assert.equal(await releases.check(), 0);
+		assert.deepEqual(await signed("early"), signature);
+		assert.equal((await h.sql`SELECT 1 FROM firmware_updates WHERE firmware_id = ${old.id}`).length, 0);
+	});
+
+	test("an automatic update still waiting leaves its place to a newer image, one of the owner doesn't", async () => {
+		const firmware = h.server.ctx.firmware;
+		const waiting = async () => (await h.sql<{ firmware_id: number }[]>`SELECT firmware_id FROM firmware_updates WHERE device_id = ${deviceId}`)[0]!.firmware_id;
+		await h.sql`UPDATE devices SET firmware = '1.0.0+queue' WHERE id = ${deviceId}`;
+		await h.sql`DELETE FROM firmware_updates WHERE device_id = ${deviceId}`;
+		const first = (await firmware.upload(image(2000), "1.1.0", "queue")).id;
+		await firmware.autoUpdate(deviceId);
+		assert.equal(await waiting(), first);
+		const second = (await firmware.upload(image(2000), "1.2.0", "queue")).id;
+		await firmware.autoUpdate(deviceId);
+		assert.equal(await waiting(), second);
+		await firmware.request(deviceId, "1.0.0+queue", first, owner.id);
+		await firmware.autoUpdate(deviceId);
+		assert.equal(await waiting(), first);
+		await h.sql`DELETE FROM firmware_updates WHERE device_id = ${deviceId}`;
 	});
 
 	test("national fuel prices: downloaded when old, followed by the vehicles", async () => {

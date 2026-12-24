@@ -390,6 +390,16 @@ void main() {
           'finishedAt': finished ? iso(ago(const Duration(minutes: 1))) : null,
         };
 
+    testWidgets('custom build: the official images are not offered', (tester) async {
+      final backend = fullBackend()..on('GET', '/api/devices/1/firmware', (_) => {...state(), 'available': <Object>[], 'customBuild': true});
+      final app = TestApp(backend);
+      await app.start(tester);
+      app.go(tester, '/devices/1?tab=4');
+      await settle(tester);
+      await reveal(tester, find.text(it.firmwareCustomSub));
+      expect(find.text(it.firmwareCustomSub), findsOneWidget);
+    });
+
     testWidgets('owner: available version, install, progress, cancel, results', (tester) async {
       var current = state();
       final backend = fullBackend()

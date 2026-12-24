@@ -162,12 +162,18 @@ export class Harness {
 		return token;
 	}
 
-	/** Device owned by a user, claimed with its pairing code */
-	async claim (user: User, imei: string, name = "Panda"): Promise<number> {
+	/** Device owned by a user, claimed with its pairing code. Installed long ago, unless `now`: the tests send points of the past */
+	async claim (user: User, imei: string, name = "Panda", now = false): Promise<number> {
 		const code = this.server.ctx.secrets.pairingCode(imei);
 		const claim = await this.api("POST", "/api/devices/claim", { token: user.token, body: { imei, code, name, color: "#FF5722" } });
 		assert.equal(claim.status, 200, JSON.stringify(claim.body));
+		if (!now) await this.sql`UPDATE tracker_installations SET installed_at = now() - interval '2 years' WHERE vehicle_id = ${claim.body.id} AND removed_at IS NULL`;
 		return claim.body.id;
+	}
+
+	/** The shares of a device made hours ago: viewers see nothing from before the share, the tests send points of the past */
+	async sharedSince (deviceId: number, hours = 20): Promise<void> {
+		await this.sql`UPDATE device_users SET created_at = now() - ${`${hours} hours`}::interval WHERE device_id = ${deviceId} AND role = 'viewer'`;
 	}
 
 	/** a asks b with the friend code of b, b accepts */

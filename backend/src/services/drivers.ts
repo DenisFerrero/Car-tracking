@@ -1,6 +1,7 @@
 import type { Sql } from "../db.ts";
 import { averageScore } from "./analytics.ts";
 import type { Trip } from "./analytics.ts";
+import { tagsOf } from "./trips.ts";
 
 // Who drove a trip. The phone of a user that recognizes a car (its Bluetooth, Android Auto)
 // sends its fixes naming that car while it is in it (src/routes/phones.ts): every batch extends
@@ -56,9 +57,9 @@ export async function tripDrivers (sql: Sql, deviceId: number, trips: Pick<Trip,
 	const stays = await sql<{ user_id: number; name: string; start: Date; end: Date }[]>`
 		SELECT p.user_id, u.name, p.start, p."end" FROM driver_presence p JOIN users u ON u.id = p.user_id
 		WHERE p.device_id = ${deviceId} AND p."end" >= ${from} AND p.start <= ${to}`;
-	const byStart = new Map(chosen.map(row => [row.start.getTime(), row]));
-	return trips.map(trip => {
-		const manual = byStart.get(trip.start.getTime());
+	const byHand = tagsOf(trips, chosen);
+	return trips.map((trip, i) => {
+		const manual = byHand[i];
 		if (manual) return { id: manual.id, name: manual.name, source: "manual" };
 		// A trip of a phone ends at its last fix, the stay with it: a moment counts
 		const span = { start: trip.start, end: new Date(Math.max(trip.end.getTime(), trip.start.getTime() + 1)) };

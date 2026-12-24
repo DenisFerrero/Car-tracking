@@ -221,7 +221,8 @@ GND ─────────────────┴────┘
   pull-down interni.
 - Il GPIO 36 appartiene all'RTC: l'impulso **sveglia il tracker dal deep sleep**.
 - Il firmware conta un impulso quando dura almeno `ALARM_INPUT_MIN_PULSE_MS` (300 ms): i
-  disturbi più brevi sono ignorati. L'allarme inizia al primo impulso e finisce dopo
+  disturbi più brevi sono ignorati. Dal sonno l'avvio nasconde la prima parte dell'impulso:
+  il tracker resta sveglio 3 secondi e misura per intero quelli seguenti. L'allarme inizia al primo impulso e finisce dopo
   `ALARM_INPUT_END_SEC` (30 s) senza impulsi: un'unica notifica per allarme, anche con
   l'uscita intermittente, e una per la fine.
 - **Mai in pausa**: né la pausa dell'antifurto dall'app né l'attesa dopo lo spegnimento lo

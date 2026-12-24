@@ -40,7 +40,10 @@ link a lldap e:
 
 - **Blocca (subito fuori)**: chiude subito tutte le sessioni dell'utente (web, app, canale realtime):
   le pagine e le app aperte tornano all'accesso con *La sessione è stata chiusa*, e i prossimi
-  accessi sono rifiutati anche se è ancora nel gruppo;
+  accessi sono rifiutati anche se è ancora nel gruppo. Si fermano anche i suoi link temporanei e
+  le posizioni inviate dal suo telefono; i suoi tracker continuano a salvare i punti. Dopo lo
+  sblocco i link non ancora scaduti tornano validi e la condivisione del telefono riparte
+  dall'app;
 - **Elimina**: cancella l'account della piattaforma e i suoi dati, non l'utente di lldap.
 
 ## Durata delle sessioni
@@ -53,15 +56,23 @@ dell'id_token: un accesso silenzioso con la sessione di Authelia ancora aperta n
 Altrimenti l'app chiede un nuovo login ad Authelia (con la password anche se la sessione di
 Authelia è aperta) e poi la conferma di nuovo. Quando una sessione finisce (uscita, chiusura,
 scadenza, utente tolto dal gruppo) si chiudono anche il suo canale realtime e le sue notifiche
-push.
+push; se la chiude l'utente (o il blocco) smette di valere anche il token con cui il telefono
+invia le posizioni. Uscendo **senza rete** l'app dimentica subito la sessione e la chiude sul
+server appena torna raggiungibile. Il nuovo login chiesto per confermare un'operazione sostituisce invece la sessione di
+prima: le notifiche push del dispositivo passano alla sessione nuova.
 
 ## Collegamento degli account
 
 Un utente del gruppo riceve un account vuoto al primo accesso, legato all'identificativo
-dell'utente di Authelia (`sub`); l'email si aggiorna se cambia in lldap. Se l'identificativo
-cambia (database di Authelia ricreato) l'account si ritrova con l'**email** di lldap (senza
-distinguere maiuscole). Se l'email di lldap appartiene già a un altro account, l'accesso viene
-rifiutato.
+dell'utente di Authelia (`sub`); l'email si aggiorna se cambia in lldap. Se l'email di lldap
+appartiene già a un altro account, l'accesso viene rifiutato: un indirizzo riassegnato a
+un'altra persona non deve aprire l'account di chi lo aveva prima.
+
+**Database di Authelia ricreato**: gli identificativi cambiano per tutti e gli accessi vengono
+rifiutati, anche quelli degli amministratori. Imposta in `.env` `OIDC_RELINK_UNTIL` con la data
+di pochi giorni dopo e riavvia con `docker compose up -d`: fino a quel giorno compreso ogni
+account si ritrova con l'**email** di lldap (senza distinguere maiuscole). Prima controlla che
+in lldap nessuna email sia passata a un'altra persona; dopo, svuota l'impostazione.
 
 ## Impostazioni
 
@@ -72,6 +83,7 @@ rifiutato.
 | `OIDC_CLIENT_SECRET_FILE` | File con il segreto del client, generato da `kit/setup.sh` di homelab-edge (predefinito `<HOMELAB_EDGE_DIR>/kit/data/prod/secrets/oidc_client_car_tracking`) |
 | `OIDC_ACCESS_GROUP`, `OIDC_ADMIN_GROUP` | Gruppi di accesso e di amministrazione |
 | `OIDC_REAUTH_DAYS` | Giorni dopo i quali serve un nuovo accesso ad Authelia (1-180, 30) |
+| `OIDC_RELINK_UNTIL` | Ultimo giorno (`AAAA-MM-GG`, UTC) in cui un account si ritrova per email quando cambia l'identificativo; vuoto (predefinito) = mai |
 | `USERS_HOST` | Pagina di lldap, linkata dall'amministrazione |
 
 Il servizio è dichiarato in `edge/service.toml` (gruppi, indirizzo di ritorno
@@ -89,7 +101,7 @@ Il backend rimanda all'app un motivo, mostrato nella pagina di accesso:
 | `disabled` | Account bloccato dall'amministratore |
 | `expired` | Accesso iniziato da più di 10 minuti, o codice già usato |
 | `unavailable` | Authelia non raggiungibile |
-| `failed` | Risposta di Authelia non valida, email mancante, account in conflitto |
+| `failed` | Risposta di Authelia non valida, email mancante, account in conflitto, identificativo cambiato (vedi [sopra](#collegamento-degli-account)) |
 
 Gli accessi, quelli rifiutati e i collegamenti finiscono negli eventi dell'account
 (esportazione dei dati); gli errori di Authelia nel [log della piattaforma](logs.md).

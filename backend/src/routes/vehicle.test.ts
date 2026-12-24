@@ -401,6 +401,41 @@ describe("statistics, trip log, car", { skip: !process.env.TEST_DATABASE_URL && 
 		assert.equal(await pending(), 0);
 	});
 
+	test("the tag of a trip follows it: period starting halfway, start moved by late points, no trip", async () => {
+		const [car] = await h.sql<{ id: number }[]>`
+			INSERT INTO devices (kind, name, model, registered_at) VALUES ('vehicle', 'Tags', 'car', now() - interval '20 days') RETURNING id`;
+		const id = car!.id, start = Date.parse(`${iso(Date.now() - 6 * DAY)}T10:00:00Z`), minute = (n: number) => new Date(start + n * 60e3);
+		await h.sql`INSERT INTO device_users (device_id, user_id, role) VALUES (${id}, ${anna.id}, 'owner')`;
+		const drive = (from: number, to: number) => h.sql`INSERT INTO positions ${h.sql(Array.from({ length: to - from + 1 }, (_, i) => from + i).map(n => ({
+			time: minute(n), device_id: id, lat: 45 + n * 0.005, lon: 9, speed: n === 30 ? 0 : 33, status: n === 30 ? 1 : 0, stale: false, events: 0 })))}`;
+		await drive(5, 30);
+		const trips = async (from: Date, to: Date) =>
+			(await h.api("GET", `/api/devices/${id}/trips?from=${from.toISOString()}&to=${to.toISOString()}`, { token: anna.token })).body.trips;
+		const tag = (body: object) => h.api("PUT", `/api/devices/${id}/trips/tag`, { token: anna.token, body });
+		// Of the period where it starts, whole
+		assert.equal((await trips(minute(10), minute(600))).length, 0);
+		assert.equal((await trips(minute(0), minute(10)))[0].end, minute(30).toISOString());
+
+		// Marked with a moment inside it: kept on its start
+		assert.equal((await tag({ start: minute(12), purpose: "business", note: "Client" })).status, 200);
+		const saved = await h.sql<{ start: Date }[]>`SELECT start FROM trip_tags WHERE device_id = ${id}`;
+		assert.deepEqual(saved.map(row => row.start.getTime()), [minute(5).getTime()]);
+		// Late points: it started earlier, the tag stays with it everywhere
+		await drive(0, 4);
+		const [moved] = await trips(minute(-60), minute(600));
+		assert.deepEqual([moved.start, moved.purpose, moved.note], [minute(0).toISOString(), "business", "Client"]);
+		assert.equal((await tag({ start: moved.start, purpose: "business", note: "Client 2" })).status, 200);
+		assert.equal((await h.sql`SELECT 1 FROM trip_tags WHERE device_id = ${id}`).length, 1);
+		const month = minute(0).toLocaleDateString("sv-SE", { timeZone: h.server.ctx.config.TIMEZONE }).slice(0, 7);
+		const csv = await h.api("GET", `/api/devices/${id}/logbook?month=${month}`, { token: anna.token });
+		assert.match(JSON.stringify(csv.body), /Client 2/);
+
+		// Parked: nothing to mark
+		assert.deepEqual([(await tag({ start: minute(300), purpose: "personal", note: "" })).body.error], ["trip_not_found"]);
+		assert.equal((await tag({ start: moved.start, purpose: null, note: "" })).status, 200);
+		assert.equal((await h.sql`SELECT 1 FROM trip_tags WHERE device_id = ${id}`).length, 0);
+	});
+
 	for (const [name, minutes, step] of [["30 minutes", 30, 1], ["20 hours", 20 * 60, 2]] as const) {
 	test(`a trip across midnight belongs whole to the day it starts in, with its tag (${name})`, async () => {
 		const [car] = await h.sql<{ id: number }[]>`

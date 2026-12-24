@@ -9,9 +9,14 @@ storico). Solo nell'app Android (il browser non può inviare la posizione in bac
 - Servizio in primo piano con notifica fissa, in un isolate separato: continua con l'app
   chiusa e, con la posizione consentita «Sempre», riparte dopo un riavvio.
 - Un punto ogni 15 s o 20 m; da fermo l'ultima posizione ogni 5 minuti; livello della batteria
-  del telefono visibile agli amici; *Pausa 1 ora* dall'app o dalla notifica.
+  del telefono visibile agli amici; *Pausa 1 ora* dall'app o dalla notifica, che continua anche
+  se il telefono o il servizio si riavvia.
+- Si ferma con l'uscita dall'account, quando la sessione è scaduta o chiusa altrove (all'apertura
+  dell'app) e cambiando server; riparte con l'accesso. Senza rete invece continua: i punti
+  aspettano in coda.
 - Invio con un **token di caricamento** del telefono, non con la sessione: vale solo per le
-  posizioni di quel telefono, cambia a ogni avvio della condivisione e sta nello storage
+  posizioni di quel telefono, cambia a ogni avvio della condivisione, finisce con la
+  sessione che l'ha chiesto quando la chiudi e sta nello storage
   cifrato del sistema; né il token né la coda finiscono nei backup di Android. I punti senza
   rete restano in coda (fino a 2000, anche in un file dell'app: non si perdono se il telefono si
   riavvia, l'app si aggiorna o il sistema chiude il servizio) e partono a lotti; un invio senza

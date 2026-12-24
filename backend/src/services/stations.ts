@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { Sql } from "../db.ts";
+import { readBody } from "./download.ts";
 
 // Fuel stations of Italy and their prices: open data of the Ministry of Enterprises and Made in
 // Italy (MIMIT, "Osservaprezzi carburanti"), two files extracted every morning:
@@ -25,6 +26,8 @@ const MAX_PRICE = 5;
 const ITALY = { minLat: 35, maxLat: 48, minLon: 6, maxLon: 19 };
 // Rows per INSERT: 7 values each, well below the 65,535 parameters of a statement
 const CHUNK = 5000;
+// The files are a few MB
+const MAX_FILE_BYTES = 32 * 1024 * 1024;
 
 export interface Station {
 	id: number;
@@ -68,31 +71,42 @@ export function parseStations (csv: string): { extracted: string | null; station
 	return { extracted, stations };
 }
 
+// A formatter costs far more than its use, and a file has 100,000 times: one for all of them
+const ROME = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Rome", timeZoneName: "shortOffset" });
+
+/** Offset of Rome at a moment (+1 or +2 hours); it changes only at the start of an hour */
+function romeOffset (time: number, known: Map<number, number>): number {
+	const hour = Math.floor(time / 3600e3);
+	let offset = known.get(hour);
+	if (offset === undefined) {
+		const name = ROME.formatToParts(new Date(time)).find(part => part.type === "timeZoneName")!.value;
+		offset = Number(/GMT([+-]\d+)/.exec(name)?.[1] ?? 0) * 3600e3;
+		known.set(hour, offset);
+	}
+	return offset;
+}
+
 /** "18/12/2026 20:00:06", Italian time → the instant */
-export function italianTime (text: string): Date | null {
+export function italianTime (text: string, offsets = new Map<number, number>()): Date | null {
 	const match = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(text);
 	if (!match) return null;
 	const [, day, month, year, hour, minute, second] = match.map(Number) as number[];
 	const asUtc = Date.UTC(year!, month! - 1, day!, hour!, minute!, second!);
-	// The offset of Rome at that moment (+1 or +2 hours)
-	const offset = (time: number) => {
-		const name = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Rome", timeZoneName: "shortOffset" })
-			.formatToParts(new Date(time)).find(part => part.type === "timeZoneName")!.value;
-		return Number(/GMT([+-]\d+)/.exec(name)?.[1] ?? 0) * 3600e3;
-	};
-	return new Date(asUtc - offset(asUtc - offset(asUtc)));
+	return new Date(asUtc - romeOffset(asUtc - romeOffset(asUtc, offsets), offsets));
 }
 
 /** Prices of the vehicle fuels, the last one communicated for each station, fuel and service */
 export function parsePrices (csv: string): StationPrice[] {
 	const latest = new Map<string, StationPrice>();
+	const offsets = new Map<number, number>();
 	for (const row of rowsOf(csv).rows) {
 		if (row.length < 5) continue;
 		const fuel = FUELS[row[1]!];
 		const stationId = Number(row[0]);
 		const price = Number(row[2]);
-		const updatedAt = italianTime(row[4]!);
-		if (!fuel || !Number.isInteger(stationId) || stationId <= 0 || !(price >= MIN_PRICE && price <= MAX_PRICE) || !updatedAt) continue;
+		if (!fuel || !Number.isInteger(stationId) || stationId <= 0 || !(price >= MIN_PRICE && price <= MAX_PRICE)) continue;
+		const updatedAt = italianTime(row[4]!, offsets);
+		if (!updatedAt) continue;
 		const item = { stationId, fuel, self: row[3] === "1", price, updatedAt };
 		const key = `${stationId}/${fuel}/${item.self}`;
 		const before = latest.get(key);
@@ -147,7 +161,7 @@ export class FuelStations {
 		const download = async (name: string) => {
 			const response = await fetch(new URL(name, this.#url), { signal: AbortSignal.timeout(60e3) });
 			if (!response.ok) throw new Error(`Fuel stations ${name}: HTTP ${response.status}`);
-			return new TextDecoder("utf-8").decode(await response.arrayBuffer());
+			return new TextDecoder("utf-8").decode(await readBody(response, MAX_FILE_BYTES));
 		};
 		const { extracted, stations } = parseStations(await download("anagrafica_impianti_attivi.csv"));
 		const known = new Set(stations.map(station => station.id));

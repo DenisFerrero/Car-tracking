@@ -1,6 +1,7 @@
 #include "connections.h"
 #include "configurations.h"
 #include "modem.h"
+#include "options.h"
 #include "protocol.h"
 #include "settings.h"
 #include <WiFi.h>
@@ -17,6 +18,9 @@ static WiFiClientSecure wifiNet;
 #else
 static WiFiClient wifiNet;
 #endif
+
+// Longest wait for the answer to the WebSocket handshake
+static const unsigned long HANDSHAKE_TIMEOUT_MS = 10000;
 
 // Minimal WebSocket client (RFC 6455): binary messages without fragmentation (the frames
 // of the protocol are small), pings for the keepalive
@@ -55,6 +59,23 @@ private:
       _outgoing[headerSize + i] = payload[i] ^ maskKey[i % 4];
     }
     return _client->write(_outgoing, headerSize + size) == headerSize + size;
+  }
+
+  // A line of the handshake, without its \n: the server or the network can take seconds
+  bool readLine(String &line, unsigned long start) {
+    line = "";
+    while (millis() - start < HANDSHAKE_TIMEOUT_MS) {
+      if (_client->available() > 0) {
+        int c = _client->read();
+        if (c == '\n') return true;
+        if (c >= 0 && line.length() < 200) line += (char)c;
+      } else if (!_client->connected()) {
+        return false;
+      } else {
+        delay(10);
+      }
+    }
+    return false;
   }
 
   bool readExact(uint8_t *buffer, size_t size) {
@@ -144,13 +165,14 @@ public:
 
     bool statusOk = false;
     unsigned long start = millis();
-    while (_client->connected() && millis() - start < 10000) {
-      String line = _client->readStringUntil('\n');
+    bool complete = false;
+    String line;
+    while (!complete && readLine(line, start)) {
       if (line.startsWith("HTTP/1.1 101")) statusOk = true;
-      if (line == "\r" || line.length() == 0) break;  // End of the headers
+      complete = line == "\r" || line.length() == 0;  // End of the headers
     }
 
-    _connected = statusOk;
+    _connected = statusOk && complete;
     if (!_connected) _client->stop();
     _lastReceived = _lastPing = millis();
     return _connected;
@@ -198,6 +220,18 @@ static WebSocketLink wsGsm(&modemClient(), "/tracker");
 static WebSocketLink *activeLink = nullptr;
 static FrameHandler frameHandler = nullptr;
 
+#if CONNECTION_MODE == 3
+// WiFi connected but the server out of reach (home line down): only the SIM for a while
+static const unsigned long WIFI_SKIP_MS = 600000;
+static unsigned long wifiFailedAt = 0;
+
+static bool wifiUsable() {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  if (wifiFailedAt != 0 && millis() - wifiFailedAt >= WIFI_SKIP_MS) wifiFailedAt = 0;
+  return wifiFailedAt == 0;
+}
+#endif
+
 void printVariables() {
 #if START_UP_PRINT_ENV == 1
   Serial.println("--- Configuration ---");
@@ -220,20 +254,22 @@ void printVariables() {
                 KEEP_ALIVE_SEC);
   Serial.printf("Sampling %dms, batch %d points, threshold %dm, stationary %ds\n",
                 SAMPLE_INTERVAL_MS, BATCH_SIZE, THRESHOLD_DISTANCE, STATIONARY_INTERVAL_SEC);
-  Serial.printf("Ignition pin %d (active %s), heartbeat %ds\n", PIN_IGNITION_SENSE,
-                IGNITION_ACTIVE_LEVEL == HIGH ? "HIGH" : "LOW", HEARTBEAT_PERIOD_SEC);
-  Serial.printf("Accelerometer pin %d, arm delay %ds, cooldown %ds, tilt %d degrees\n", PIN_ACCEL_INT,
+  const HardwareOptions &options = hardwareOptions();
+  Serial.printf("Hardware options %s\n", hardwareOptionsSaved() ? "saved in the tracker" : "NOT saved in the tracker");
+  Serial.printf("Ignition pin %d (active %s), heartbeat %ds\n", options.pinIgnition,
+                options.ignitionLow ? "LOW" : "HIGH", HEARTBEAT_PERIOD_SEC);
+  Serial.printf("Accelerometer pin %d, arm delay %ds, cooldown %ds, tilt %d degrees\n", options.pinAccel,
                 ALARM_ARM_DELAY_SEC, ALARM_COOLDOWN_SEC, TILT_THRESHOLD_DEG);
   Serial.printf("Adaptive sampling %s (%dm, max %ds), environment every %ds\n", ADAPTIVE_SAMPLING ? "on" : "off",
                 ADAPTIVE_TOLERANCE_METERS, ADAPTIVE_MAX_INTERVAL_SEC, ENVIRONMENT_INTERVAL_SEC);
   Serial.printf("GNSS: %s, vehicle voltage %s, power good %s, cell location %s\n",
                 GNSS_SOURCE == GNSS_SOURCE_MODEM ? "modem" : "external",
-                VEHICLE_VOLTAGE_SENSE ? "on" : "off", POWER_GOOD_SENSE ? "on" : "off",
+                options.voltageSense ? "on" : "off", options.powerGood ? "on" : "off",
                 CELL_LOCATION ? "on" : "off");
-#if ALARM_INPUT_SENSE
-  Serial.printf("Car alarm input pin %d, pulses from %dms, over after %ds\n", PIN_ALARM_INPUT,
-                ALARM_INPUT_MIN_PULSE_MS, ALARM_INPUT_END_SEC);
-#endif
+  if (options.alarmInput) {
+    Serial.printf("Car alarm input pin %d, pulses from %dms, over after %ds\n", options.pinAlarm,
+                  options.alarmMinPulseMs, options.alarmEndSec);
+  }
   Serial.println();
 #endif
 }
@@ -284,22 +320,41 @@ void serverBegin(FrameHandler onFrame) {
 #endif
 }
 
+static bool openLink(WebSocketLink &link) {
+  activeLink = &link;
+  if (&link == &wsGsm) modemLoadCertificates();
+  Serial.printf("Connecting to %s...", networkSettings().serverHost.c_str());
+  bool connected = link.connect();
+  Serial.println(connected ? " OK" : " FAILED");
+  return connected;
+}
+
 bool serverConnect() {
   if (serverConnected()) return true;
   if (!networkConnected() && !startNetwork()) return false;
 
 #if CONNECTION_MODE == 1
-  activeLink = &wsWifi;
+  return openLink(wsWifi);
 #elif CONNECTION_MODE == 2
-  activeLink = &wsGsm;
+  return openLink(wsGsm);
 #else
-  activeLink = WiFi.status() == WL_CONNECTED ? &wsWifi : &wsGsm;
+  if (wifiUsable()) {
+    if (openLink(wsWifi)) return true;
+    serverFailed();
+  }
+  // Without WiFi, or with one that doesn't reach the server: an alarm can't wait for the home line
+  return (modemAttached() || modemAttach()) && openLink(wsGsm);
 #endif
+}
 
-  Serial.printf("Connecting to %s...", networkSettings().serverHost.c_str());
-  bool connected = activeLink->connect();
-  Serial.println(connected ? " OK" : " FAILED");
-  return connected;
+void serverFailed() {
+  serverDisconnect();
+#if CONNECTION_MODE == 3
+  if (activeLink == &wsWifi) {
+    wifiFailedAt = millis() ? millis() : 1;
+    Serial.println("[NET] No server through the WiFi, SIM for the next 10 minutes");
+  }
+#endif
 }
 
 bool serverConnected() {
@@ -320,7 +375,7 @@ void serverDisconnect() {
 
 int signalDbm() {
 #if CONNECTION_MODE == 1 || CONNECTION_MODE == 3
-  if (WiFi.status() == WL_CONNECTED) return WiFi.RSSI();
+  if (WiFi.status() == WL_CONNECTED && activeLink != &wsGsm) return WiFi.RSSI();
 #endif
   return modemSignalDbm();
 }

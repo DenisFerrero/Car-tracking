@@ -181,10 +181,9 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 			SELECT count(*)::int AS count FROM sessions
 			WHERE user_id = ${login.user_id} AND expires_at > now() AND token_hash IS DISTINCT FROM ${previous}`;
 		// Without auth_time from the provider the sensitive actions ask for a fresh login
-		const token = await ctx.sessions.create(request, reply, login.user_id, body.client, login.authenticated_at ?? new Date(0));
-		if (previous) await ctx.sessions.destroyOne(login.user_id, previous);
+		const token = await ctx.sessions.create(request, reply, login.user_id, body.client, login.authenticated_at ?? new Date(0), previous);
 		// Someone else with the password and the second factor would show up here
-		else if (others!.count > 0) await ctx.notifier.notifyLogin(login.user_id, body.client, shortAgent(request.headers["user-agent"]));
+		if (!previous && others!.count > 0) await ctx.notifier.notifyLogin(login.user_id, body.client, shortAgent(request.headers["user-agent"]));
 		// The app keeps the token, the browser has the cookie
 		return { stage: "full", ...(body.client === "app" ? { token } : {}) };
 	});
@@ -201,9 +200,16 @@ export function registerAuthRoutes (app: FastifyInstance, ctx: Context): void {
 	});
 }
 
+/** Within the last day of OIDC_RELINK_UNTIL, in UTC (empty: never) */
+export function relinkAllowed (until: string, now = Date.now()): boolean {
+	return until !== "" && now < Date.parse(`${until}T00:00:00Z`) + 86400e3;
+}
+
 /**
- * Account of the identity: by subject; by email when the subject is new (Authelia database
- * created again); otherwise a new account. null when the email belongs to another account.
+ * Account of the identity: by subject; by email when the account has no subject yet, or until
+ * OIDC_RELINK_UNTIL (Authelia database created again: new subjects for everybody); otherwise a new
+ * account. null when the email belongs to another account: an address given to someone else in
+ * lldap must not open the account of who had it before.
  */
 async function linkAccount (ctx: Context, identity: OidcIdentity, email: string, request: FastifyRequest): Promise<UserRow | null> {
 	const { sql } = ctx;
@@ -217,7 +223,15 @@ async function linkAccount (ctx: Context, identity: OidcIdentity, email: string,
 		return bySubject;
 	}
 	if (byEmail) {
-		if (byEmail.oidc_subject) ctx.log.child({ component: "login" }).warn({ userId: byEmail.id }, "Account linked to a new subject of the provider");
+		if (byEmail.oidc_subject) {
+			const log = ctx.log.child({ component: "login" });
+			if (!relinkAllowed(ctx.config.OIDC_RELINK_UNTIL)) {
+				log.warn({ userId: byEmail.id }, "Login refused: the account of this email has another subject of the provider (OIDC_RELINK_UNTIL)");
+				await logAuthEvent(ctx, "login_denied", { userId: byEmail.id, ...meta(request) });
+				return null;
+			}
+			log.warn({ userId: byEmail.id }, "Account linked to a new subject of the provider");
+		}
 		await logAuthEvent(ctx, "account_linked", { userId: byEmail.id, ...meta(request) });
 		return byEmail;
 	}

@@ -43,6 +43,8 @@ size_t uplinkSend(const proto::Point *points, size_t count);
 bool uplinkWindowFull();
 // Points confirmed by the server since the last call: they leave the head of the queue
 size_t uplinkTakeConfirmed();
+// The server confirmed a frame since the last call: it works, not only answers
+bool uplinkTakeServerSaves();
 // Points sent on this connection and not confirmed: the first ones of the queue after the
 // confirmed ones (call uplinkTakeConfirmed() first)
 size_t uplinkInFlight();

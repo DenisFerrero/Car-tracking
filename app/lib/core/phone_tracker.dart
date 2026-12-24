@@ -72,8 +72,8 @@ const phonePause = Duration(hours: 1);
 /// user (POST /api/phones) with its own upload token: the background service sends the
 /// positions with it, without the app (PhoneUploader).
 ///
-/// The choice is kept per user on the phone: the logout stops the service, the login
-/// starts it again.
+/// The choice is kept per user on the phone: the logout, or a session that the server says is
+/// over, stops the service, the login starts it again. A server that doesn't answer doesn't.
 class PhoneTracker extends ChangeNotifier {
   PhoneTracker(this._api, this._session, this._service) {
     _session.addListener(_onSession);
@@ -85,6 +85,9 @@ class PhoneTracker extends ChangeNotifier {
   final PhoneService _service;
 
   int? _userId;
+
+  /// The server of [_userId], null until the session is known
+  String? _server;
   int? deviceId;
   bool sharing = false;
   PhoneStatus status = const PhoneStatus();
@@ -134,37 +137,42 @@ class PhoneTracker extends ChangeNotifier {
   Map<String, int> get _bluetoothVehicles => {for (final link in bluetoothLinks) link.address: link.vehicleId};
 
   Future<void> _onSession() async {
+    if (!supported || !_session.ready || _session.unreachable) return;
     final user = _session.loggedIn ? _session.user?.id : null;
-    if (user == _userId || !supported) return;
+    final server = _api.baseUrl;
+    if (user == _userId && server == _server) return;
     _userId = user;
+    _server = server;
     deviceId = null;
     sharing = false;
     status = const PhoneStatus();
     final config = await _service.config();
     if (user == null) {
-      // Logout: the service stops, the choice stays for the next login
-      if (await _service.running()) await _service.stop();
+      // Logout: the service stops, the choice stays for the next login. Also with the service
+      // not running: its token would start it again after a reboot of the phone
+      await _service.stop();
       notifyListeners();
       return;
     }
     final prefs = await SharedPreferences.getInstance();
     deviceId = prefs.getInt(_deviceKey);
+    final same = config != null && config.server == server && config.userId == user && config.deviceId == deviceId;
     vehicleId = prefs.getInt(_vehicleKey);
     carVehicleId = prefs.getInt(_carKey);
     bluetoothLinks = _readLinks(prefs.getString(_bluetoothKey));
     onlyInCar = prefs.getBool(_onlyInCarKey) ?? false;
     if (await _service.running()) {
-      if (config?.userId == user && config?.deviceId == deviceId) {
+      if (same) {
         sharing = true;
         _service.refresh();
       } else {
-        // Started by another user of this phone
+        // Started by another user of this phone, or for another server
         await _service.stop();
       }
     }
     if (!sharing && deviceId != null && prefs.getBool(_sharingKey) == true && await _service.requestPermissions() == null) {
       try {
-        await _start(config?.userId == user && config?.deviceId == deviceId ? config!.token : null);
+        await _start(same ? config.token : null);
       } on ApiException catch (error) {
         if (error.status == 404) await _gone();
       }

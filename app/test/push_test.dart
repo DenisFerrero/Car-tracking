@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:car_tracking/core/api.dart';
 import 'package:car_tracking/core/models.dart';
 import 'package:car_tracking/core/push.dart';
 import 'package:flutter/material.dart';
@@ -122,6 +123,21 @@ void main() {
   });
 
   group('account', () {
+    testWidgets('logout without network: nothing arrives here any more', (tester) async {
+      final backend = fullBackend();
+      final device = FakePushDevice();
+      final app = TestApp(backend, pushDevice: device, web: false, token: 't');
+      await app.start(tester);
+      expect(device.unsubscriptions, 0);
+      backend.offline = true;
+      await app.session.logout();
+      await settle(tester);
+      expect(device.unsubscriptions, 1);
+      backend.offline = false;
+      await tester.pump(const Duration(seconds: 6));
+      expect(backend.calls('/api/auth/logout', 'POST'), isNotEmpty);
+    });
+
     testWidgets('switch of this device', (tester) async {
       var on = true;
       final backend = accountBackend()
@@ -160,6 +176,35 @@ void main() {
       device.refuse = false;
       await tapAndSettle(tester, find.byKey(const Key('push')));
       expect(tester.widget<SwitchListTile>(find.byKey(const Key('push'))).value, isTrue);
+    });
+
+    testWidgets('off with an old login: on until confirmed; a registration on its way does not turn it on again', (tester) async {
+      final requests = <String>[];
+      var recent = false;
+      final backend = accountBackend()
+        ..on('PUT', '/api/account/push', (_) {
+          requests.add('PUT');
+          return {'ok': true};
+        })
+        ..on('DELETE', '/api/account/push', (_) {
+          requests.add('DELETE');
+          return recent ? {'ok': true} : Reply.error(401, 'step_up_required');
+        });
+      final device = FakePushDevice();
+      final app = TestApp(backend, pushDevice: device);
+      await app.start(tester);
+      await expectLater(app.push!.setEnabled(false, _config, 'it'), throwsA(isA<ApiException>()));
+      expect(await app.push!.wanted(), isTrue);
+      expect(device.unsubscriptions, 0);
+
+      recent = true;
+      requests.clear();
+      final registering = app.push!.sync(_config, 'it');
+      final off = app.push!.setEnabled(false, _config, 'it');
+      final late = app.push!.sync(_config, 'it');
+      expect([await registering, await off, await late], [true, false, false]);
+      expect(requests, ['PUT', 'DELETE']);
+      expect(await app.push!.wanted(), isFalse);
     });
 
     testWidgets('no switch where not supported', (tester) async {

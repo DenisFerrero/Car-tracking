@@ -1,9 +1,11 @@
-#include "configurations.h"
-
-#if ALARM_INPUT_SENSE
-
 #include <Arduino.h>
 #include "car_alarm.h"
+#include "options.h"
+
+// Copied from the options: the interrupt reads nothing else
+static uint8_t alarmPin = 0;
+static unsigned long minPulseMs = 0;
+static bool enabled = false;
 
 // millis() when the line became active, 0 at rest
 static volatile unsigned long activeSince = 0;
@@ -11,23 +13,28 @@ static volatile bool pulseSeen = false;
 
 static void IRAM_ATTR onAlarmLine() {
   unsigned long now = millis();
-  if (digitalRead(PIN_ALARM_INPUT) == HIGH) {
+  if (digitalRead(alarmPin) == HIGH) {
     if (activeSince == 0) activeSince = now ? now : 1;
   } else {
-    if (activeSince != 0 && now - activeSince >= ALARM_INPUT_MIN_PULSE_MS) pulseSeen = true;
+    if (activeSince != 0 && now - activeSince >= minPulseMs) pulseSeen = true;
     activeSince = 0;
   }
 }
 
 void carAlarmInit() {
+  const HardwareOptions &options = hardwareOptions();
+  if (!options.alarmInput) return;
+  enabled = true;
+  alarmPin = options.pinAlarm;
+  minPulseMs = options.alarmMinPulseMs;
   // External pull-down of the circuit (GPIO 34-39 have no internal ones)
-  pinMode(PIN_ALARM_INPUT, INPUT);
-  if (digitalRead(PIN_ALARM_INPUT) == HIGH) activeSince = millis() ? millis() : 1;
-  attachInterrupt(digitalPinToInterrupt(PIN_ALARM_INPUT), onAlarmLine, CHANGE);
+  pinMode(alarmPin, INPUT);
+  if (digitalRead(alarmPin) == HIGH) activeSince = millis() ? millis() : 1;
+  attachInterrupt(digitalPinToInterrupt(alarmPin), onAlarmLine, CHANGE);
 }
 
 bool carAlarmLineActive() {
-  return digitalRead(PIN_ALARM_INPUT) == HIGH;
+  return enabled && digitalRead(alarmPin) == HIGH;
 }
 
 static bool pending(bool consume) {
@@ -36,7 +43,7 @@ static bool pending(bool consume) {
   if (consume) pulseSeen = false;
   unsigned long since = activeSince;
   interrupts();
-  return seen || (since != 0 && millis() - since >= ALARM_INPUT_MIN_PULSE_MS);
+  return seen || (since != 0 && millis() - since >= minPulseMs);
 }
 
 bool carAlarmTakePulse() {
@@ -55,5 +62,3 @@ bool carAlarmWaitIdle(unsigned long timeoutMs) {
   }
   return true;
 }
-
-#endif

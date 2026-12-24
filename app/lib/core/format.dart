@@ -141,8 +141,10 @@ String costText(AppLocalizations l, Map<String, dynamic> cost) {
 }
 
 /// Text of a notification: the backend sends kind and data, the app the words
-({String title, String body}) notificationText(AppLocalizations l, String kind, NotificationData data) {
-  final time = formatTime(data.time);
+/// told: when the server stored it. An event of another day (a tracker without a network) has its date too
+({String title, String body}) notificationText(AppLocalizations l, String kind, NotificationData data, {DateTime? told}) {
+  final late = told != null && !DateUtils.isSameDay(told, data.time);
+  final time = late ? l.timeOnDay(formatTime(data.time), DateFormat('d MMMM').format(data.time)) : formatTime(data.time);
   return switch (kind) {
     'geofence_enter' => (title: l.kindGeofenceEnter(data.device), body: l.notificationBodyEnter(data.area ?? '', time)),
     'geofence_exit' => (title: l.kindGeofenceExit(data.device), body: l.notificationBodyExit(data.area ?? '', time)),
@@ -215,6 +217,7 @@ String errorText(AppLocalizations l, Object error) {
     'parking_past' => l.errParkingPast,
     'parking_too_long' => l.errParkingTooLong,
     'too_many_links' => l.errTooManyLinks,
+    'trip_not_found' => l.errTripNotFound,
     'polygon_invalid' => l.errPolygonInvalid,
     'polygon_too_large' => l.errPolygonTooLarge,
     'friend_self' => l.errFriendSelf,
@@ -222,7 +225,7 @@ String errorText(AppLocalizations l, Object error) {
     'too_many_requests' => l.errTooManyRequests,
     'email_mismatch' => l.errEmailMismatch,
     'last_admin' => l.errLastAdmin,
-    'wrong_variant' || 'not_newer' => l.errFirmware,
+    'wrong_variant' || 'not_newer' || 'options_lost' => l.errFirmware,
     'live_too_long' => l.errLiveTooLong,
     'period_too_long' => l.errPeriodTooLong,
     'rate_limited' => l.errRateLimited,

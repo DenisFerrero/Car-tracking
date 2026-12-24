@@ -13,6 +13,10 @@ export const scheduleSchema = z.strictObject({
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
 
+/** The same hours of the same days (the database keeps the keys in its own order) */
+export const sameSchedule = (a: Schedule | null, b: Schedule | null): boolean =>
+	a === b || (a !== null && b !== null && a.from === b.from && a.to === b.to && a.days.join() === b.days.join());
+
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Day of the week (Monday = 1) and minutes since midnight of an instant in a time zone */

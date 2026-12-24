@@ -1,5 +1,6 @@
 import type { WebSocket } from "ws";
 import type { Context } from "../context.ts";
+import type { Tx } from "../db.ts";
 import { IMEI_PATTERN } from "../crypto/device.ts";
 import { EVENT, FW_CHUNK_SIZE, FW_MAX_WINDOW, MAX_FRAME_SIZE, ProtocolError, STATUS, TYPE, decodeCommandResult, decodeFirmwareRequest,
 	decodeFirmwareResult, decodeHello, decodeTelemetry, decryptFrame, encodeFirmwareChunk, parseFrame, plainType } from "../protocol/protocol.ts";
@@ -8,10 +9,10 @@ import { viewerPosition } from "../services/access.ts";
 import type { Cells } from "../services/cells.ts";
 import type { Downlink } from "../services/commands.ts";
 import { alertDriving } from "../services/driving.ts";
-import { carAlarmKinds, kindsOfEvents } from "../services/notifier.ts";
-import type { CarAlarmKind } from "../services/notifier.ts";
+import { Alarms } from "../services/alarms.ts";
 import { promptParking } from "../services/parking.ts";
 import { Throttle, addressKey } from "../services/throttle.ts";
+import { vehiclesAt } from "../services/trackers.ts";
 
 // Gateway of the trackers: one WebSocket per tracker on /tracker (TLS terminated by the
 // proxy), every binary message is one frame of the protocol. No broker in between: the
@@ -127,6 +128,69 @@ export function validPoint (point: Point, now: number, retentionDays: number): b
 	return !(point.lat === 0 && point.lon === 0) || (point.stale && point.cell !== null);
 }
 
+/** A cell the columns can hold: a wrong answer of the modem must not cost the position */
+export function validCell (cell: Point["cell"]): boolean {
+	return cell !== null && cell.mcc <= 999 && cell.mnc <= 999 && cell.area < 2 ** 31 && cell.id <= Number.MAX_SAFE_INTEGER;
+}
+
+/** Class 22 of PostgreSQL (data exception): the value is wrong, trying again doesn't help */
+function isDataError (error: unknown): boolean {
+	const code = (error as { code?: unknown } | null)?.code;
+	return typeof code === "string" && /^22...$/.test(code);
+}
+
+/** Row of the positions, as saved and as sent to the owner */
+function positionRow (deviceId: number, point: Point) {
+	const unknown = point.lat === 0 && point.lon === 0;
+	const cell = validCell(point.cell) ? point.cell : null;
+	return {
+		time: point.time,
+		device_id: deviceId,
+		lat: unknown ? null : point.lat,
+		lon: unknown ? null : point.lon,
+		altitude: point.altitude,
+		speed: point.speed,
+		pressure: point.pressure,
+		temperature: point.temperature,
+		voltage: point.voltage,
+		satellites: point.satellites,
+		signal: point.signal,
+		events: point.events,
+		status: point.status,
+		stale: point.stale,
+		mcc: cell?.mcc ?? null,
+		mnc: cell?.mnc ?? null,
+		cell_area: cell?.area ?? null,
+		cell_id: cell?.id ?? null
+	};
+}
+type PositionRow = ReturnType<typeof positionRow>;
+
+/**
+ * One row per second, the resolution of the points: a siren in the same second of another point
+ * must not get lost. The events of both, the rest from the last one, its place from the one with a fix
+ */
+export function mergeSeconds (rows: PositionRow[]): PositionRow[] {
+	const merged = new Map<number, PositionRow>();
+	for (const row of rows) {
+		const before = merged.get(row.time.getTime());
+		if (!before) {
+			merged.set(row.time.getTime(), row);
+			continue;
+		}
+		const place = (row.lat === null || row.stale) && before.lat !== null && !before.stale
+			? { lat: before.lat, lon: before.lon, altitude: before.altitude, stale: false } : {};
+		merged.set(row.time.getTime(), { ...row, ...place, events: before.events | row.events });
+	}
+	return [...merged.values()];
+}
+
+/** Class of the advisory lock of a device while events join its points */
+const JOIN_LOCK = 0x6a6f696e;
+
+/** The confirmation of a frame waits this much at most for its alarms: they are saved, and told anyway */
+const ALARMS_WAIT_MS = 2000;
+
 export class Gateway implements Downlink {
 	readonly #ctx: Context;
 	readonly #cells: Cells;
@@ -228,7 +292,7 @@ export class Gateway implements Downlink {
 	#fail (session: Session, reason: string): void {
 		this.#settle(session);
 		this.#failures.hit(session.key);
-		this.#ctx.log.warn({ ip: session.ip, reason, component: "tracker" }, "Tracker authentication failed");
+		this.#ctx.log.warn({ reason, component: "tracker" }, "Tracker authentication failed");
 		session.rejected = true;
 		session.socket.close(4001, "unauthorized");
 	}
@@ -315,7 +379,7 @@ export class Gateway implements Downlink {
 
 			if (telemetry) {
 				const points = this.#decodeTelemetry(session.deviceId, plaintext, frame.timestamp);
-				await this.#onTelemetry(session.deviceId, points);
+				await this.#onTelemetry(session.imei, session.deviceId, points);
 				session.telemetry = frame.counter;
 				session.unacked += 1;
 				if (points.some(point => point.status !== STATUS.MOVING)) session.urgent = true;
@@ -495,64 +559,116 @@ export class Gateway implements Downlink {
 		await this.#ctx.firmware.progress(deviceId, offset + length);
 	}
 
-	async #onTelemetry (deviceId: number, decoded: Point[]): Promise<void> {
-		const { sql, hub, notifier, config } = this.#ctx;
+	async #onTelemetry (imei: string, current: number, decoded: Point[]): Promise<void> {
+		const { sql, notifier, config } = this.#ctx;
 		const now = Date.now();
 		const points = decoded.filter(point => validPoint(point, now, config.RETENTION_DAYS));
 		if (points.length === 0) return;
 
-		const rows = points.map(point => {
-			const unknown = point.lat === 0 && point.lon === 0;
-			return {
-				time: point.time,
-				device_id: deviceId,
-				lat: unknown ? null : point.lat,
-				lon: unknown ? null : point.lon,
-				altitude: point.altitude,
-				speed: point.speed,
-				pressure: point.pressure,
-				temperature: point.temperature,
-				voltage: point.voltage,
-				satellites: point.satellites,
-				signal: point.signal,
-				events: point.events,
-				status: point.status,
-				stale: point.stale,
-				mcc: point.cell?.mcc ?? null,
-				mnc: point.cell?.mnc ?? null,
-				cell_area: point.cell?.area ?? null,
-				cell_id: point.cell?.id ?? null
-			};
+		// Kept without a network, the points may be of another car or of the previous owner. The
+		// ones of no vehicle are discarded and confirmed, or the tracker would send them forever
+		const vehicles = await vehiclesAt(sql, imei, current, points.map(point => point.time));
+		const byVehicle = new Map<number, Point[]>();
+		points.forEach((point, i) => {
+			const vehicle = vehicles[i];
+			if (vehicle != null) byVehicle.set(vehicle, [...byVehicle.get(vehicle) ?? [], point]);
 		});
-		// Points sent again (a confirmation lost) or replayed hit the primary key (device_id, time)
-		// and are skipped: the frame is confirmed anyway
-		const inserted = await sql<{ time: Date }[]>`
-			INSERT INTO positions ${sql(rows)} ON CONFLICT (device_id, time) DO NOTHING RETURNING time`;
-		const fresh = new Set(inserted.map(row => row.time.getTime()));
+		// All saved before any notification: a failure there closes the connection
+		const saved: { vehicle: number; rows: PositionRow[]; fresh: Set<number> }[] = [];
+		for (const [vehicle, own] of byVehicle) saved.push({ vehicle, ...await this.#save(vehicle, own) });
 
 		const [state] = await sql<{ offline_notified: boolean }[]>`
 			UPDATE devices SET last_seen_at = now(), offline_notified = false
-			WHERE id = ${deviceId} RETURNING (SELECT offline_notified FROM devices WHERE id = ${deviceId}) AS offline_notified`;
-
+			WHERE id = ${current} RETURNING (SELECT offline_notified FROM devices WHERE id = ${current}) AS offline_notified`;
 		// From here on the points are saved: a failure is logged and the frame is confirmed
 		// anyway (sent again, its points would hit the primary key). Each step on its own: a
 		// notification that fails doesn't stop the alarms of the next points
-		if (state?.offline_notified) await this.#afterSave(deviceId, () => notifier.notifyDevice(deviceId, "online", new Date()));
+		if (state?.offline_notified) await this.#afterSave(current, () => notifier.notifyDevice(current, "online", new Date()));
+		for (const { vehicle, rows, fresh } of saved) await this.#onSaved(vehicle, rows, fresh);
+	}
+
+	/** Points of a vehicle in the database, with the events to tell; fresh: the times of the ones with something new */
+	async #save (deviceId: number, points: Point[]): Promise<{ rows: PositionRow[]; fresh: Set<number> }> {
+		const { sql } = this.#ctx;
+		const rows = mergeSeconds(points.map(point => positionRow(deviceId, point)));
+		const store = (batch: PositionRow[]) => sql.begin(async tx => {
+			// Points sent again (a confirmation lost) or replayed hit the primary key (device_id, time)
+			// and are skipped: the frame is confirmed anyway
+			const inserted = await tx<{ time: Date }[]>`
+				INSERT INTO positions ${tx(batch)} ON CONFLICT (device_id, time) DO NOTHING RETURNING time`;
+			const added = new Map(inserted.map(row => [row.time.getTime(), batch.find(item => item.time.getTime() === row.time.getTime())!.events]));
+			const again = batch.filter(row => !added.has(row.time.getTime()) && (row.events !== 0 || row.status === STATUS.ENGINE_OFF));
+			for (const [time, events] of await this.#join(tx, deviceId, again)) added.set(time, events);
+			await Alarms.queue(tx, deviceId, batch.flatMap(row => added.has(row.time.getTime()) ? [{ ...row, events: added.get(row.time.getTime())! }] : []));
+			return [...added.keys()];
+		});
+		try {
+			return { rows, fresh: new Set(await store(rows)) };
+		} catch (error) {
+			if (!isDataError(error)) throw error;
+			// A value the columns refuse: sent again it would be refused again, and the queue of the
+			// tracker (alarms included) would never move. Only that point is discarded
+			const fresh = new Set<number>();
+			for (const row of rows) {
+				try {
+					for (const time of await store([row])) fresh.add(time);
+				} catch (reason) {
+					if (!isDataError(reason)) throw reason;
+					this.#ctx.log.warn({ err: reason, deviceId, component: "tracker" }, "Point refused by the database, discarded");
+				}
+			}
+			return { rows, fresh };
+		}
+	}
+
+	/**
+	 * Points whose second is already taken by another one: the events that weren't there and the
+	 * engine off are added to it. The new events by time (0: only the engine off); nothing for a
+	 * point sent again
+	 */
+	async #join (tx: Tx, deviceId: number, points: PositionRow[]): Promise<Map<number, number>> {
+		const added = new Map<number, number>();
+		if (points.length === 0) return added;
+		// Two connections of the same tracker for a moment: one at a time, or both would tell the event
+		await tx`SELECT pg_advisory_xact_lock(${JOIN_LOCK}, ${deviceId})`;
+		const stored = await tx<{ time: Date; events: number; status: number }[]>`
+			SELECT time, events, status FROM positions WHERE device_id = ${deviceId} AND time = ANY (${points.map(point => point.time)}::timestamptz[])`;
+		const known = new Map(stored.map(row => [row.time.getTime(), row]));
+		for (const { time, events, status } of points) {
+			const before = known.get(time.getTime());
+			if (!before) continue;
+			const missing = events & ~before.events;
+			const off = status === STATUS.ENGINE_OFF && before.status === STATUS.MOVING;
+			if (missing === 0 && !off) continue;
+			await tx`
+				UPDATE positions SET events = events | ${missing}::smallint, status = ${off ? status : before.status}
+				WHERE device_id = ${deviceId} AND time = ${time}`;
+			// The day may be summarized already
+			await tx`
+				INSERT INTO daily_pending (device_id, since) SELECT ${deviceId}, ${time} WHERE ${time} < now() - interval '2 days'
+				ON CONFLICT (device_id) DO UPDATE SET since = LEAST(daily_pending.since, excluded.since)`;
+			added.set(time.getTime(), missing);
+		}
+		return added;
+	}
+
+	/** Realtime, notifications, areas, parking and widgets of the points just saved of a vehicle */
+	async #onSaved (deviceId: number, rows: PositionRow[], fresh: Set<number>): Promise<void> {
+		const { hub, alarms } = this.#ctx;
 		for (const row of rows) {
 			if (!fresh.has(row.time.getTime())) continue;
-			hub.toDevice(deviceId, { type: "position", deviceId, position: row }, { type: "position", deviceId, position: viewerPosition(row) });
+			hub.toDevice(deviceId, { type: "position", deviceId, position: row }, { type: "position", deviceId, position: viewerPosition(row) }, row.time);
 			// With a GNSS fix the cell only tells the country (cells of OpenCelliD to download)
 			if (row.cell_id !== null && row.stale) this.#cells.resolve({ mcc: row.mcc!, mnc: row.mnc!, area: row.cell_area!, id: row.cell_id });
 			else if (row.cell_id !== null) this.#cells.seen(row.mcc!);
-			for (const kind of kindsOfEvents(row.events)) {
-				await this.#afterSave(deviceId, () => notifier.notifyDevice(deviceId, kind, row.time, { lat: row.lat, lon: row.lon }));
-			}
-			for (const kind of carAlarmKinds(row.events)) {
-				await this.#afterSave(deviceId, () => this.#onCarAlarm(deviceId, kind, row.time, { lat: row.lat, lon: row.lon }));
-			}
-			if (row.events & EVENT.CRASH) {
-				await this.#afterSave(deviceId, () => notifier.notifyCrash(deviceId, row.time, { lat: row.lat, lon: row.lon }));
-			}
+		}
+		// In the background when it takes long (addresses, many people): the tracker waits for the
+		// confirmation awake, and what is still to be told is in the database
+		// A point sent again too: its alarm may be still there, after a stop of the server
+		if (rows.some(row => row.events !== 0)) {
+			let timer: NodeJS.Timeout | undefined;
+			await Promise.race([alarms.run(deviceId), new Promise(resolve => { timer = setTimeout(resolve, ALARMS_WAIT_MS); })]);
+			clearTimeout(timer);
 		}
 		// Every point of the frame, not only the new ones: the areas go on from the last point
 		// they checked (checked_at), so a frame sent again after a failure is evaluated, and the
@@ -567,24 +683,6 @@ export class Gateway implements Downlink {
 			const urgent = added.some(row => row.status === STATUS.ENGINE_OFF || (row.events & (EVENT.CAR_ALARM | EVENT.CAR_ALARM_END | EVENT.CRASH)) !== 0);
 			this.#ctx.widgets.touch(deviceId, urgent);
 		}
-	}
-
-	/** Start or end of an alarm of the car: state of the device for the apps, then the notifications */
-	async #onCarAlarm (deviceId: number, kind: CarAlarmKind, time: Date, position: { lat: number | null; lon: number | null }): Promise<void> {
-		const { sql, hub, notifier } = this.#ctx;
-		// A late point (offline spool) doesn't move the state back
-		const [state] = kind === "car_alarm"
-			? await sql<{ since: Date | null }[]>`
-				UPDATE devices SET car_alarm_since = ${time} WHERE id = ${deviceId}
-					AND (car_alarm_since IS NULL OR car_alarm_since < ${time}) RETURNING car_alarm_since AS since`
-			: await sql<{ since: Date | null }[]>`
-				UPDATE devices SET car_alarm_since = NULL WHERE id = ${deviceId} AND car_alarm_since <= ${time}
-				RETURNING car_alarm_since AS since`;
-		if (state) {
-			const event = { type: "car_alarm", deviceId, since: state.since };
-			hub.toDevice(deviceId, event, event);
-		}
-		await notifier.notifyCarAlarm(deviceId, kind, time, position);
 	}
 
 	/** Work after the points are saved: a failure goes to the log, the frame stays confirmed */

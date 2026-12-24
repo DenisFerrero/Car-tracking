@@ -46,16 +46,22 @@
   route trovata dal router, mai sull'indirizzo grezzo della richiesta: il router decodifica il
   percorso, quindi `/%61pi/admin/...` arriva alla route di `/api/admin/...` con tutti i suoi
   controlli.
-- **Azioni delicate**: pausa dell'antifurto, allarmi spenti, rimozione di un veicolo o del suo
-  tracker, condivisioni (nuove o cambiate), link pubblici, chiusura di altre sessioni ed
-  eliminazione dell'account (anche di un altro utente o di un firmware dall'amministrazione)
+- **Azioni delicate**: pausa dell'antifurto, allarmi e avvisi spenti o resi meno severi, aree
+  con notifica eliminate, spostate o silenziate, rimozione di un veicolo o del suo tracker,
+  condivisioni (nuove, cambiate, tolte o a cui si rinuncia, anche togliendo un amico), link pubblici, chiusura di altre sessioni,
+  spostamento del tracker, installazione di un firmware, notifiche push spente ed eliminazione
+  dell'account (dall'amministrazione anche blocco o eliminazione di un utente ed eliminazione di
+  un firmware)
   chiedono un'autenticazione ad Authelia degli ultimi 15 minuti (`step_up_required`): l'app fa
   ripetere l'accesso, con il secondo fattore. Conta il momento dell'autenticazione vera
   (`auth_time` dell'id_token), non quello della sessione: un accesso silenzioso, con Authelia
   che ricorda ancora l'utente, non vale come recente. Una sessione rubata (telefono lasciato
   sbloccato, token copiato) non spegne la protezione dell'auto, non chiude la sessione del
   proprietario (e con lei gli allarmi sul suo telefono) né dà la posizione ad altri. Sul telefono
-  l'app può anche chiedere impronta o PIN all'apertura.
+  l'app può anche chiedere impronta o PIN all'apertura. Fa eccezione il **rinnovo**
+  dell'iscrizione alle notifiche, che l'app fa da sola quando Google cambia l'indirizzo del
+  telefono: resta libero, ma con un accesso non recente il vecchio indirizzo riceve l'avviso
+  *Notifiche spostate su un altro dispositivo*.
 - **Fine di una sessione**: logout, chiusura da **Account → Sessioni**, chiusura delle altre
   sessioni e blocco chiudono subito anche il suo canale realtime; scadenza e mancato accesso
   per `OIDC_REAUTH_DAYS` giorni (utente tolto dal gruppo in lldap) lo chiudono entro 30
@@ -71,9 +77,10 @@
 - **Link temporanei alla posizione**: token di 32 byte casuali, nel database solo l'hash;
   durata 1-24 ore, al massimo 5 attivi per dispositivo, revocabili. La pagina pubblica legge
   solo nome, colore, tipo e ultima posizione (niente storico, IMEI o account) con un rate
-  limit dedicato; link scaduti, revocati o inesistenti rispondono tutti 404.
+  limit dedicato; link scaduti, revocati, inesistenti o di un utente bloccato rispondono tutti 404.
 - **Telefoni**: le posizioni si caricano con un token valido solo per quel telefono,
-  rinnovato a ogni avvio della condivisione e conservato nello storage cifrato del sistema
+  rinnovato a ogni avvio della condivisione, annullato quando si chiude la sessione che l'ha
+  chiesto o si blocca l'utente e conservato nello storage cifrato del sistema
   (come la sessione); l'app è esclusa dai backup di Android e dal trasferimento a un nuovo
   telefono, coda delle posizioni compresa. Un punto può indicare solo un veicolo del
   proprietario del telefono, gli altri vengono scartati.

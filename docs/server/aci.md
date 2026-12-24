@@ -41,7 +41,7 @@ comprese, sono *ibride*.
 3. **Caricali tutti insieme** (le marche lette in un file aiutano a separare marca e modello
    negli altri):
    ```sh
-   docker compose cp ./tabelle backend:/tmp/aci
+   tar -C ./tabelle -cf - . | docker compose exec -T backend sh -c 'mkdir -p /tmp/aci && tar -xf - -C /tmp/aci'
    docker compose exec backend sh -c 'node scripts/aci.ts 2027 /tmp/aci/*.txt'
    ```
 

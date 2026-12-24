@@ -1,6 +1,7 @@
 // Unit tests of the plain C++ modules of the firmware: adaptive sampling, NMEA and AT+CPSI
 // parsers, signature and versions of the firmware images, window of the telemetry
-// confirmations, rules of the clock, session of the car alarm, harsh manoeuvres.
+// confirmations, rules of the clock, session of the car alarm, harsh manoeuvres, times of the
+// points, retries of an alarm not delivered.
 //
 // Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/driving_events.cpp firmware/nmea.cpp
 // firmware/cell.cpp firmware/signature.cpp -lmbedcrypto (libmbedtls-dev). Exit code 0 when every
@@ -12,6 +13,10 @@
 #include "../ack_window.h"
 #include "../car_alarm.h"
 #include "../clock.h"
+#include "../point_clock.h"
+#include "../retry.h"
+#include "../options.h"
+#include "../sim_pin.h"
 #include "../track_filter.h"
 #include "../driving_events.h"
 #include "../nmea.h"
@@ -324,6 +329,88 @@ static void testHarsh() {
   check(!any, "harsh: disabled");
 }
 
+static void testPointClock() {
+  check(nextPointTime(1000, 0) == 1000, "point clock: the first point");
+  check(nextPointTime(1005, 1000) == 1005, "point clock: a later second");
+  check(nextPointTime(1000, 1000) == 1001, "point clock: the same second moves on");
+  check(nextPointTime(1000, 1002) == 1003, "point clock: after the points moved on");
+  check(nextPointTime(1000, 5000) == 1000, "point clock: a clock set back is right");
+}
+
+static void testRetry() {
+  RetryPlan plan = {0, 0, 0};
+  time_t now = 1000;
+  const int minutes[] = {1, 2, 5, 15, 30};
+  bool waits = true;
+  for (int i = 0; i < 5; i++) {
+    retrySchedule(plan, now);
+    waits = waits && plan.due == now + minutes[i] * 60;
+    now = plan.due;
+  }
+  check(waits, "retry: 1, 2, 5, 15 and 30 minutes");
+  retrySchedule(plan, now);
+  check(plan.due == 0, "retry: then the heartbeat");
+
+  // Another wake up before the attempt: its time stays
+  RetryPlan waiting = {0, 0, 0};
+  retrySchedule(waiting, 1000);
+  retrySchedule(waiting, 1010);
+  check(waiting.due == 1060 && waiting.step == 1, "retry: an attempt already planned stays");
+
+  // New alarms start again from the short waits, within the total
+  int attempts = 5;
+  for (int alarm = 0; alarm < 10; alarm++) {
+    retryNewAlarm(plan);
+    retrySchedule(plan, now);
+    if (plan.due != 0) attempts++;
+    now += 3600;
+  }
+  check(attempts == RETRY_MAX_TOTAL, "retry: a limit whatever the alarms");
+  retryDelivered(plan);
+  retrySchedule(plan, now);
+  check(plan.due == now + 60, "retry: after a delivery from the start");
+}
+
+static void testSimPin() {
+  check(simPinMaySend(false, 3) && simPinMaySend(false, -1), "sim pin: sent the first time");
+  check(!simPinMaySend(true, 3) && !simPinMaySend(true, -1), "sim pin: refused once, never again");
+  check(!simPinMaySend(false, 1), "sim pin: the last attempt is left");
+  check(simPinRefused(3, 2) && simPinRefused(-1, 2), "sim pin: an attempt used is a refusal");
+  check(!simPinRefused(3, 3), "sim pin: SIM busy, tried again");
+  check(simPinRefused(-1, -1), "sim pin: without the counter, never risked");
+}
+
+static void testOptions() {
+  HardwareOptions wired = {true, true, true, true, 32, 33, 35, 34, 36, 5.7f, 1.03f, 11900, 11500, 300, 30};
+  uint8_t data[OPTIONS_MAX_SIZE] = {0};
+  encodeOptions(wired, data);
+  HardwareOptions read = {};
+  check(decodeOptions(data, OPTIONS_SIZE, read), "options: read back");
+  uint8_t again[OPTIONS_SIZE];
+  encodeOptions(read, again);
+  check(memcmp(data, again, OPTIONS_SIZE) == 0, "options: every field kept");
+  check(read.ignitionLow && read.pinAlarm == 36 && read.voltageCalibration == 1.03f && read.alarmEndSec == 30, "options: values");
+  check(decodeOptions(data, OPTIONS_SIZE + 5, read), "options: fields of a later version ignored");
+
+  // Refused, with what was there left alone
+  HardwareOptions defaults = {false, false, false, false, 32, 33, 35, 34, 36, 5.7f, 1.0f, 11900, 11500, 300, 30};
+  read = defaults;
+  check(!decodeOptions(data, 0, read) && !decodeOptions(data, OPTIONS_SIZE - 1, read), "options: none or cut");
+  data[2] = 5;
+  check(!decodeOptions(data, OPTIONS_SIZE, read), "options: ignition on a pin that can't wake up");
+  data[2] = 32;
+  data[4] = 25;
+  check(!decodeOptions(data, OPTIONS_SIZE, read), "options: voltage on ADC2");
+  data[4] = 35;
+  memset(data + 7, 0xff, 4);
+  check(!decodeOptions(data, OPTIONS_SIZE, read) && !read.ignitionLow, "options: a divider that isn't a number");
+  // The pin of a circuit not fitted doesn't matter
+  HardwareOptions bare = defaults;
+  bare.pinAlarm = bare.pinVoltage = bare.pinPowerGood = 255;
+  encodeOptions(bare, data);
+  check(decodeOptions(data, OPTIONS_SIZE, read) && !read.alarmInput, "options: circuits not fitted");
+}
+
 int main() {
   testStraightRoad();
   testTurn();
@@ -337,6 +424,10 @@ int main() {
   testClock();
   testCarAlarm();
   testHarsh();
+  testPointClock();
+  testRetry();
+  testSimPin();
+  testOptions();
   printf(failures == 0 ? "ALL PASSED\n" : "%d FAILED\n", failures);
   return failures == 0 ? 0 : 1;
 }

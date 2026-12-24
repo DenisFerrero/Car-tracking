@@ -67,11 +67,20 @@ export function looksLikeApi (url: string): boolean {
 	return decoded === "/api" || decoded.startsWith("/api/");
 }
 
+/**
+ * A request in the logs: method and route pattern. The address holds the tokens of the public
+ * links, coordinates and login codes, the client its IP
+ */
+export function loggedRequest (request: { method?: string; routeOptions?: { url?: string | undefined } }) {
+	return { method: request.method, route: request.routeOptions?.url ?? "(none)" };
+}
+
 export function createLogger (level: string) {
 	return {
 		level,
 		// Tokens and cookies never end up in the logs
-		redact: ["req.headers.authorization", "req.headers.cookie", "res.headers[\"set-cookie\"]"]
+		redact: ["req.headers.authorization", "req.headers.cookie", "res.headers[\"set-cookie\"]"],
+		serializers: { req: loggedRequest }
 	};
 }
 
@@ -240,11 +249,12 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 				reply.header("cache-control", "no-cache");
 			}
 		});
-		app.setNotFoundHandler((request, reply) => {
-			if (request.method === "GET" && !looksLikeApi(request.url)) return reply.sendFile("index.html");
-			return reply.status(404).send({ error: "not_found", message: "Not found" });
-		});
 	}
+	// Always ours: the default one writes the whole address in the log
+	app.setNotFoundHandler((request, reply) => {
+		if (config.WEB_ROOT && request.method === "GET" && !looksLikeApi(request.url)) return reply.sendFile("index.html");
+		return reply.status(404).send({ error: "not_found", message: "Not found" });
+	});
 
 	return app;
 }

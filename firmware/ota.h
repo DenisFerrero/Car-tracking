@@ -9,9 +9,9 @@
 // uplink.cpp with the versions older or equal to the installed one refused) arrives after the
 // ACK; otaRun() downloads
 // the image in windows into the other OTA partition and activates it only if the SHA-256
-// matches, then reboots. The new firmware is confirmed at its first ACK: if it never
-// reaches the server, the bootloader goes back to the previous one (when the rollback is
-// enabled in the bootloader).
+// matches; otaRestart() reboots. The new firmware is confirmed at its first ACK: if after
+// OTA_ROLLBACK_ATTEMPTS connections it never reached the server, it goes back by itself to the
+// previous one, still in the other partition.
 
 typedef bool (*ConnectFunction)();
 
@@ -25,11 +25,23 @@ void otaRefuse();
 bool otaPending();
 
 // Downloads and installs the offered image within budgetMs, reconnecting with connect when
-// the connection drops (the server offers the image again, the download resumes). Reboots
-// on success, otherwise it reports the failure to the server and returns.
-void otaRun(unsigned long budgetMs, ConnectFunction connect);
+// the connection drops (the server offers the image again, the download resumes). True when
+// installed: call otaRestart(). Otherwise it reports the failure to the server; stopped by
+// interrupted (an alarm, the ignition) it reports nothing and the server offers it again.
+bool otaRun(unsigned long budgetMs, ConnectFunction connect, bool (*interrupted)());
+
+// Reboots with the new firmware. pauseSec: what is left of the anti-theft pause of the owner,
+// the RTC memory is lost
+void otaRestart(uint32_t pauseSec);
+// The pause saved by otaRestart(), once
+uint32_t otaTakePause();
 
 // First ACK of this firmware: it works, no rollback
 void otaConfirm();
+// Just installed and never connected yet
+bool otaUnconfirmed();
+// A connection of the new firmware failed: after OTA_ROLLBACK_ATTEMPTS back to the previous one
+#define OTA_ROLLBACK_ATTEMPTS 6
+void otaAttemptFailed();
 
 #endif

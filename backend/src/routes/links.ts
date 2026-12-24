@@ -12,7 +12,7 @@ import { idParams } from "./devices.ts";
 // way"): created by the owner for 1-24 hours, revocable, listed while active. The page of
 // the link (web app, /#/l/<token>) reads only name, color and latest position: no history,
 // no data of the tracker, no account. The token (32 random bytes) is stored as its hash;
-// an expired, revoked or unknown token gets the same 404.
+// an expired, revoked or unknown token, or one of a blocked user, gets the same 404.
 
 export const MAX_ACTIVE_LINKS = 5;
 const KEEP_ENDED = "7 days";
@@ -76,11 +76,13 @@ export function registerLinkRoutes (app: FastifyInstance, ctx: Context): void {
 		const [link] = await sql<{ id: number; device_id: number; expires_at: Date; name: string; imei: string | null; color: string; kind: string }[]>`
 			UPDATE live_links l SET last_viewed_at = now()
 			FROM devices d WHERE d.id = l.device_id AND l.token_hash = ${hashToken(token)} AND l.revoked_at IS NULL AND l.expires_at > now()
+				AND l.user_id IN (SELECT id FROM users WHERE NOT disabled)
 				AND (l.last_viewed_at IS NULL OR l.last_viewed_at < now() - ${VIEW_EVERY}::interval)
 			RETURNING l.id, l.device_id, l.expires_at, d.name, d.imei, d.color, d.kind`;
 		const found = link ?? (await sql<NonNullable<typeof link>[]>`
 			SELECT l.id, l.device_id, l.expires_at, d.name, d.imei, d.color, d.kind FROM live_links l JOIN devices d ON d.id = l.device_id
-			WHERE l.token_hash = ${hashToken(token)} AND l.revoked_at IS NULL AND l.expires_at > now()`)[0];
+			WHERE l.token_hash = ${hashToken(token)} AND l.revoked_at IS NULL AND l.expires_at > now()
+				AND l.user_id IN (SELECT id FROM users WHERE NOT disabled)`)[0];
 		if (!found) throw notFound("Link not found");
 		const [position] = await sql<{ lat: number; lon: number; time: Date; speed: number | null; moving: boolean }[]>`
 			SELECT lat, lon, time, speed, status = 0 AS moving FROM positions
