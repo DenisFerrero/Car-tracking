@@ -120,7 +120,7 @@ class ColoringLegend extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(low, style: const TextStyle(fontSize: 11)),
+          Flexible(child: Text(low, style: const TextStyle(fontSize: 12))),
           const SizedBox(width: 6),
           Container(
             width: 80,
@@ -128,7 +128,7 @@ class ColoringLegend extends StatelessWidget {
             decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.green, Colors.amber, Colors.red])),
           ),
           const SizedBox(width: 6),
-          Text(high, style: const TextStyle(fontSize: 11)),
+          Flexible(child: Text(high, style: const TextStyle(fontSize: 12))),
         ]),
       ),
     );

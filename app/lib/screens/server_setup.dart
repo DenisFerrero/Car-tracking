@@ -56,9 +56,9 @@ class _ServerSetupScreenState extends ConsumerState<ServerSetupScreen> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
-                const Icon(Icons.location_on, size: 64),
+                Image.asset('assets/images/logo.png', height: 96, excludeFromSemantics: true),
                 const SizedBox(height: 16),
-                Text(l.appTitle, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+                Text(l.appTitle, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 Text(l.serverAddress, textAlign: TextAlign.center),
                 const SizedBox(height: 24),

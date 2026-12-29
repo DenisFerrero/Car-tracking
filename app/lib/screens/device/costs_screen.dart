@@ -9,6 +9,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme.dart';
 import '../../widgets/charts.dart';
 
 final vehicleProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int>(
@@ -39,11 +40,17 @@ String fuelTypeLabel(AppLocalizations l, String? type) => switch (type) {
 /// One of the values over time: price of the fuel (or of the kWh), consumption, wear, mileage
 /// allowance
 class _Rate {
-  const _Rate(this.kind, this.icon, this.color);
+  const _Rate(this.kind, this.icon);
 
   final String kind;
   final IconData icon;
-  final Color color;
+
+  Color color(AppColors colors) => switch (kind) {
+        'price' => colors.warning,
+        'consumption' => colors.blue,
+        'reimbursement' => colors.teal,
+        _ => colors.purple,
+      };
 
   String title(AppLocalizations l, [String energy = 'l']) => switch (kind) {
         'price' => energy == 'kWh' ? l.energyPrices : l.fuelPrices,
@@ -77,10 +84,10 @@ class _Rate {
 }
 
 const _rates = [
-  _Rate('price', Icons.local_gas_station, Colors.orange),
-  _Rate('consumption', Icons.speed, Colors.blue),
-  _Rate('wear', Icons.tire_repair, Colors.purple),
-  _Rate('reimbursement', Icons.work, Colors.teal),
+  _Rate('price', Icons.local_gas_station),
+  _Rate('consumption', Icons.speed),
+  _Rate('wear', Icons.tire_repair),
+  _Rate('reimbursement', Icons.work),
 ];
 
 /// Costs of the trips: price of the fuel, consumption (l/100 km or km/l) and wear per km,
@@ -286,7 +293,7 @@ class _CostsFormState extends ConsumerState<_CostsForm> {
       for (final rate in _rates) ...[
         const SizedBox(height: 16),
         Row(children: [
-          Icon(rate.icon, color: rate.color),
+          Icon(rate.icon, color: rate.color(context.appColors)),
           const SizedBox(width: 8),
           Expanded(child: Text(rate.title(l, _energy), style: theme.textTheme.titleMedium)),
           TextButton.icon(
@@ -362,7 +369,7 @@ class _RateChart extends StatelessWidget {
         from: DateTime.parse(oldest.first['validFrom'] as String),
         to: last.isBefore(now) ? now : last,
         unit: ' ${rate.unit(unit, energy)}',
-        series: [Series(rate.title(context.l10n, energy), rate.color, spots)],
+        series: [Series(rate.title(context.l10n, energy), rate.color(context.appColors), spots)],
       ),
     );
   }

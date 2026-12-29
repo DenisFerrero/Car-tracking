@@ -1,3 +1,12 @@
+/* Typeface of the app (SIL Open Font License, fonts/OFL.txt), served by the site: no Google */
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url("fonts/Barlow-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url("fonts/Barlow-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Barlow"; font-weight: 700; font-display: swap; src: url("fonts/Barlow-Bold.ttf") format("truetype"); }
+
+:root {
+  --md-text-font: "Barlow";
+}
+
 /* Colors of the app ("night road"): petrol bars, amber accents, squared shapes */
 :root,
 [data-md-color-scheme="default"] {

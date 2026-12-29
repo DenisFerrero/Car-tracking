@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
+import '../../theme.dart';
 
 /// Parking of a vehicle: the current one (or null), the latest position and the proposal at
 /// the ignition off
@@ -38,7 +39,7 @@ class ParkingChip extends ConsumerWidget {
                 : l.parkingUntil(formatTime(end));
     return ActionChip(
       key: const Key('parkingChip'),
-      avatar: Icon(Icons.local_parking, size: 18, color: end != null && end.isBefore(DateTime.now()) ? Colors.red : null),
+      avatar: Icon(Icons.local_parking, size: 18, color: end != null && end.isBefore(DateTime.now()) ? context.appColors.bad : null),
       label: Text(label),
       onPressed: () => editParking(context, ref, deviceId, state),
     );

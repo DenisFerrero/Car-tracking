@@ -6,17 +6,23 @@ Android dallo stesso codice Flutter. Tutto open source, senza servizi a pagament
 OpenStreetMap, nessun token Google.
 
 ```text
-[Tracker ESP32] --wss /tracker (frame binari cifrati)--+
-[Telefono Android] --HTTPS (posizioni del telefono)-----+
-                                                        v
-[App Android / Browser] --HTTPS + WebSocket--> [Traefik, porta 443] --> [backend Node.js] --> [TimescaleDB]
-                                                    |  accesso (OpenID Connect)
-                                                    v
-                                          [Authelia + lldap]
-                                                                                 API REST, realtime,
-                                                                                 gateway dei tracker,
-                                                                                 app web
+Tracker ESP32   Telefono    App, browser
+      |            |            |
+     WSS         HTTPS     HTTPS + WSS
+      +------------+------------+
+                   v
+          Traefik (porta 443)
+                   |
+         +---------+---------+
+         v                   v
+  Authelia + lldap    Backend Node.js
+  (OpenID Connect)           |
+                             v
+                        TimescaleDB
 ```
+
+Il tracker manda frame binari cifrati su `/tracker`, il telefono le sue posizioni. Il backend è
+insieme API REST, canale in tempo reale, gateway dei tracker e web app.
 
 ## Cosa fa
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
+import '../../theme.dart';
 
 final maintenanceProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int>(
   (ref, id) async => await ref.watch(apiProvider).get('/api/devices/$id/maintenance') as Map<String, dynamic>,
@@ -79,7 +80,7 @@ class MaintenanceScreen extends ConsumerWidget {
                     key: Key('deadline${item['id']}'),
                     leading: Icon(
                       Icons.event,
-                      color: switch (item['state']) { 'due' => Colors.red, 'soon' => Colors.orange, _ => Colors.green },
+                      color: switch (item['state']) { 'due' => context.appColors.bad, 'soon' => context.appColors.warning, _ => context.appColors.good },
                     ),
                     title: Text(deadlineName(context, item)),
                     subtitle: Text([

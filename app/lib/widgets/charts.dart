@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../core/format.dart';
+import '../theme.dart';
+
+/// Size of the texts of the charts
+const _textSize = 12.0;
 
 /// Card with a title and a chart
 class ChartCard extends StatelessWidget {
@@ -104,7 +108,7 @@ class TimeChart extends StatelessWidget {
                 label: HorizontalLineLabel(
                   show: true,
                   alignment: Alignment.topRight,
-                  style: TextStyle(color: t.color, fontSize: 10),
+                  style: TextStyle(color: t.color, fontSize: _textSize),
                   labelResolver: (_) => t.label,
                 ),
               ),
@@ -113,18 +117,18 @@ class TimeChart extends StatelessWidget {
             topTitles: const AxisTitles(),
             rightTitles: const AxisTitles(),
             leftTitles: AxisTitles(
-              axisNameWidget: unit.trim().isEmpty ? null : Text(unit.trim(), style: const TextStyle(fontSize: 10)),
-              axisNameSize: unit.trim().isEmpty ? 0 : 14,
+              axisNameWidget: unit.trim().isEmpty ? null : Text(unit.trim(), style: const TextStyle(fontSize: _textSize)),
+              axisNameSize: unit.trim().isEmpty ? 0 : 18,
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 40,
+                reservedSize: 46,
                 getTitlesWidget: _axisLabel,
               ),
             ),
             bottomTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 24,
+                reservedSize: 28,
                 // Days on the axis: at least one day apart, or the same day comes back
                 interval: math.max(span.inMilliseconds / 5, span.inHours <= 26 ? 60000 : 86400000).toDouble(),
                 getTitlesWidget: (value, meta) => value == meta.min || value == meta.max
@@ -132,19 +136,20 @@ class TimeChart extends StatelessWidget {
                     : SideTitleWidget(
                         meta: meta,
                         child: Text(format.format(DateTime.fromMillisecondsSinceEpoch(value.round())),
-                            style: const TextStyle(fontSize: 10)),
+                            style: const TextStyle(fontSize: _textSize)),
                       ),
               ),
             ),
           ),
           lineTouchData: LineTouchData(
             touchTooltipData: LineTouchTooltipData(
+              getTooltipColor: (_) => petrolDeep,
               getTooltipItems: (spots) => [
                 for (final spot in spots)
                   LineTooltipItem(
                     '${series[spot.barIndex].label}: ${_number(spot.y, digits)}$unit\n'
                     '${DateFormat('d/M HH:mm', 'it').format(DateTime.fromMillisecondsSinceEpoch(spot.x.round()))}',
-                    TextStyle(color: series[spot.barIndex].color, fontSize: 11),
+                    const TextStyle(color: Colors.white, fontSize: _textSize),
                   ),
               ],
             ),
@@ -174,8 +179,17 @@ Widget _axisLabel(double value, TitleMeta meta) {
   final onGrid = (value / meta.appliedInterval - (value / meta.appliedInterval).round()).abs() < 1e-6;
   if (!onGrid && (value == meta.min || value == meta.max)) return const SizedBox.shrink();
   final interval = meta.appliedInterval;
-  final text = interval >= 1 ? _number(value) : formatDecimal(value, interval >= 0.1 ? 1 : 2);
-  return SideTitleWidget(meta: meta, child: Text(text, style: const TextStyle(fontSize: 10)));
+  final text = interval >= 1 ? _number(value) : formatDecimal(value, _decimals(interval));
+  return SideTitleWidget(meta: meta, child: Text(text, style: const TextStyle(fontSize: _textSize)));
+}
+
+/// Decimals that tell apart the values of an axis with this interval: 0.5 -> 1, 0.005 -> 3
+int _decimals(double interval) {
+  for (var digits = 1; digits < 4; digits++) {
+    final scaled = interval * math.pow(10, digits);
+    if ((scaled - scaled.round()).abs() < 1e-6) return digits;
+  }
+  return 4;
 }
 
 /// Value in a tooltip; with [digits] always with those decimals (a price per litre)
@@ -199,7 +213,7 @@ class Legend extends StatelessWidget {
           Row(mainAxisSize: MainAxisSize.min, children: [
             Container(width: 12, height: 12, decoration: BoxDecoration(color: item.color, shape: BoxShape.circle)),
             const SizedBox(width: 4),
-            Text(item.label, style: const TextStyle(fontSize: 11)),
+            Text(item.label, style: const TextStyle(fontSize: _textSize)),
           ]),
       ]),
     );
@@ -251,13 +265,13 @@ class Bars extends StatelessWidget {
           : ExtraLinesData(horizontalLines: [
               HorizontalLine(
                 y: limit!,
-                color: Colors.red,
+                color: context.appColors.bad,
                 strokeWidth: 1,
                 dashArray: [6, 4],
                 label: HorizontalLineLabel(
                   show: limitLabel != null,
                   alignment: Alignment.topRight,
-                  style: const TextStyle(color: Colors.red, fontSize: 10),
+                  style: TextStyle(color: context.appColors.bad, fontSize: _textSize),
                   labelResolver: (_) => limitLabel ?? '',
                 ),
               ),
@@ -266,31 +280,32 @@ class Bars extends StatelessWidget {
         topTitles: const AxisTitles(),
         rightTitles: const AxisTitles(),
         leftTitles: AxisTitles(
-          axisNameWidget: unit.trim().isEmpty ? null : Text(unit.trim(), style: const TextStyle(fontSize: 10)),
-          axisNameSize: unit.trim().isEmpty ? 0 : 14,
+          axisNameWidget: unit.trim().isEmpty ? null : Text(unit.trim(), style: const TextStyle(fontSize: _textSize)),
+          axisNameSize: unit.trim().isEmpty ? 0 : 18,
           sideTitles: SideTitles(
             showTitles: true,
-            reservedSize: 40,
+            reservedSize: 46,
             getTitlesWidget: _axisLabel,
           ),
         ),
         bottomTitles: AxisTitles(
           sideTitles: SideTitles(
             showTitles: true,
-            reservedSize: 24,
+            reservedSize: 28,
             getTitlesWidget: (value, meta) {
               final index = value.round();
               if (index < 0 || index >= labels.length || index % step != 0) return const SizedBox.shrink();
-              return SideTitleWidget(meta: meta, child: Text(labels[index], style: const TextStyle(fontSize: 10)));
+              return SideTitleWidget(meta: meta, child: Text(labels[index], style: const TextStyle(fontSize: _textSize)));
             },
           ),
         ),
       ),
       barTouchData: BarTouchData(
         touchTooltipData: BarTouchTooltipData(
+          getTooltipColor: (_) => petrolDeep,
           getTooltipItem: (group, groupIndex, rod, rodIndex) => BarTooltipItem(
             '${labels[group.x]}: ${_number(rod.toY, digits)}$unit',
-            const TextStyle(fontSize: 11, color: Colors.white),
+            const TextStyle(fontSize: _textSize, color: Colors.white),
           ),
         ),
       ),
@@ -343,27 +358,28 @@ class GroupedBars extends StatelessWidget {
             topTitles: const AxisTitles(),
             rightTitles: const AxisTitles(),
             leftTitles: AxisTitles(
-              axisNameWidget: unit.trim().isEmpty ? null : Text(unit.trim(), style: const TextStyle(fontSize: 10)),
-              axisNameSize: unit.trim().isEmpty ? 0 : 14,
-              sideTitles: SideTitles(showTitles: true, reservedSize: 40, getTitlesWidget: _axisLabel),
+              axisNameWidget: unit.trim().isEmpty ? null : Text(unit.trim(), style: const TextStyle(fontSize: _textSize)),
+              axisNameSize: unit.trim().isEmpty ? 0 : 18,
+              sideTitles: SideTitles(showTitles: true, reservedSize: 46, getTitlesWidget: _axisLabel),
             ),
             bottomTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 24,
+                reservedSize: 28,
                 getTitlesWidget: (value, meta) {
                   final index = value.round();
                   if (index < 0 || index >= labels.length || index % step != 0) return const SizedBox.shrink();
-                  return SideTitleWidget(meta: meta, child: Text(labels[index], style: const TextStyle(fontSize: 10)));
+                  return SideTitleWidget(meta: meta, child: Text(labels[index], style: const TextStyle(fontSize: _textSize)));
                 },
               ),
             ),
           ),
           barTouchData: BarTouchData(
             touchTooltipData: BarTouchTooltipData(
+          getTooltipColor: (_) => petrolDeep,
               getTooltipItem: (group, groupIndex, rod, rodIndex) => BarTooltipItem(
                 '${series[rodIndex].label} · ${labels[group.x]}: ${_number(rod.toY, digits)}$unit',
-                const TextStyle(fontSize: 11, color: Colors.white),
+                const TextStyle(fontSize: _textSize, color: Colors.white),
               ),
             ),
           ),
@@ -409,7 +425,11 @@ class Donut extends StatelessWidget {
                   color: item.color,
                   radius: 36,
                   title: '${(item.value / total * 100).round()}%',
-                  titleStyle: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold),
+                  titleStyle: TextStyle(
+                    fontSize: _textSize,
+                    color: ThemeData.estimateBrightnessForColor(item.color) == Brightness.dark ? Colors.white : petrolDeep,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
           ],
         )),
@@ -421,7 +441,7 @@ class Donut extends StatelessWidget {
             child: Row(children: [
               Container(width: 12, height: 12, color: item.color),
               const SizedBox(width: 6),
-              Text('${item.label} (${item.value.round()})', style: const TextStyle(fontSize: 12)),
+              Text('${item.label} (${item.value.round()})', style: const TextStyle(fontSize: _textSize)),
             ]),
           ),
       ]),

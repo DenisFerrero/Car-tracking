@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/providers.dart';
 import '../core/recent_login.dart';
 import '../l10n/app_localizations.dart';
+import '../theme.dart';
 import 'summary_screen.dart';
 
 final _accountProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
@@ -171,8 +172,8 @@ class AccountScreen extends ConsumerWidget {
                 onTap: session.changeServer,
               ),
             ListTile(
-              leading: const Icon(Icons.logout, color: Colors.red),
-              title: Text(l.logout, style: const TextStyle(color: Colors.red)),
+              leading: Icon(Icons.logout, color: context.appColors.bad),
+              title: Text(l.logout, style: TextStyle(color: context.appColors.bad)),
               onTap: session.logout,
             ),
             _header(context, l.yourData),

@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart' show parseColor;
 import '../core/providers.dart';
+import '../theme.dart';
 
 /// Summary of a month (YYYY-MM) of the devices of the user
 final summaryProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>(
@@ -145,7 +146,7 @@ class _Summary extends StatelessWidget {
         Padding(padding: const EdgeInsets.fromLTRB(8, 16, 8, 4), child: Text(l.maintenance, style: theme.textTheme.titleMedium)),
         for (final item in deadlines)
           ListTile(
-            leading: Icon(Icons.build, color: item['state'] == 'due' ? theme.colorScheme.error : Colors.orange),
+            leading: Icon(Icons.build, color: item['state'] == 'due' ? theme.colorScheme.error : context.appColors.warning),
             title: Text('${names[item['deviceId']] ?? ''}: ${(item['title'] as String).isNotEmpty ? item['title'] : maintenanceKindLabel(l, item['kind'] as String)}'),
             subtitle: Text(remainingText(l, item['remainingDays'] as int?, item['remainingKm'] as int?, item['expectedDate'] as String?)),
             onTap: () => context.push('/devices/${item['deviceId']}/maintenance'),

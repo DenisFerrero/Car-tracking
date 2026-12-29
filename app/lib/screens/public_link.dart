@@ -104,6 +104,8 @@ class _PublicLinkScreenState extends ConsumerState<PublicLinkScreen> {
           controller: _map,
           center: point,
           zoom: 15,
+          // The card covers the bottom of the map
+          attributionAlignment: Alignment.topLeft,
           linkToken: widget.token,
           onReady: () => _mapReady = true,
           layers: [

@@ -8,7 +8,8 @@ import '../core/models.dart';
 import '../core/phone_tracker.dart';
 import '../core/providers.dart';
 import '../l10n/app_localizations.dart';
-import 'add_device.dart' show deviceColors;
+import '../theme.dart';
+import 'add_device.dart' show deviceColors, freeDeviceColor;
 import 'vehicle_dialog.dart';
 
 /// Text of a refused location permission
@@ -31,7 +32,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
   // "All the time" is granted in the settings of the system: checked when back
   late final _lifecycle = AppLifecycleListener(onResume: _phone.checkBackground);
   final _name = TextEditingController();
-  Color _color = deviceColors[2];
+  late Color _color = freeDeviceColor(ref.read(devicesProvider).value ?? const [], deviceColors[2]);
   bool _busy = false;
 
   @override
@@ -157,7 +158,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
               return ListTile(
                 key: Key('bluetooth_${link.address}'),
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(now ? Icons.bluetooth_connected : Icons.bluetooth, color: now ? Colors.green : null),
+                leading: Icon(now ? Icons.bluetooth_connected : Icons.bluetooth, color: now ? context.appColors.good : null),
                 title: Text(vehicle),
                 subtitle: Text(now ? l.bluetoothConnectedNow(link.name) : l.bluetoothDevice(link.name)),
                 trailing: IconButton(
@@ -293,7 +294,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                         subtitle: Text([l.phoneWaitingCarSub, if (queued > 0) l.phoneQueued(queued)].join('\n')),
                       )
                     : ListTile(
-                        leading: Icon(paused ? Icons.pause_circle : Icons.share_location, color: paused ? Colors.orange : Colors.green),
+                        leading: Icon(paused ? Icons.pause_circle : Icons.share_location, color: paused ? context.appColors.warning : context.appColors.good),
                         title: Text(paused ? l.phonePausedUntil(formatTime(_phone.status.pausedUntil!)) : l.phoneSharing),
                         subtitle: Text([
                           fix == null ? l.phoneWaitingFix : l.phoneLastFix(formatTime(fix.time), '${fix.accuracy.round()}'),

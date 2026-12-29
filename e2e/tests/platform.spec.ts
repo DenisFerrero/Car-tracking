@@ -72,7 +72,7 @@ test("polygon area drawn on the map", async () => {
 	await press(page.getByRole("button", { name: t("areaPolygon") }));
 	await expect(page.getByText(t("tapMapToDraw"))).toBeVisible();
 	// Four corners on the map, around its center
-	const map = (await page.locator('[aria-label="flutter_map"]').boundingBox())!;
+	const map = (await page.locator(`[aria-label="${t("navMap")}"]`).boundingBox())!;
 	const center = { x: map.x + map.width / 2, y: map.y + map.height / 2 };
 	await clickCanvas(page, [[-80, -50], [80, -50], [60, 60], [-60, 60]].map(([dx, dy]) => ({ x: center.x + dx!, y: center.y + dy! })));
 	await expect(page.getByText(t("areaVertices", { n: 4 }))).toBeVisible();

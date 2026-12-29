@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
+import '../theme.dart';
 import 'vehicle_dialog.dart';
 
 /// Tracker with its label, vehicle without a tracker, or this phone (Android app only)
@@ -97,11 +98,11 @@ class DeviceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final p = device.lastPosition;
-    final signal = signalQuality(l, p?.signal);
-    final satellites = satelliteQuality(l, p?.satellites);
+    final signal = signalQuality(l, p?.signal, context.appColors);
+    final satellites = satelliteQuality(l, p?.satellites, context.appColors);
     return ListTile(
       leading: Badge(
-        backgroundColor: device.connected ? Colors.green : Colors.grey,
+        backgroundColor: device.connected ? context.appColors.good : context.appColors.neutral,
         smallSize: 12,
         child: CircleAvatar(
           backgroundColor: device.carAlarmActive ? Colors.red.shade700 : device.color,

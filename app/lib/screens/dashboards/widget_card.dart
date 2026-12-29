@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../theme.dart';
 import '../../widgets/base_map.dart';
 import '../../widgets/charts.dart';
 import 'catalog.dart';
@@ -52,6 +53,19 @@ List<({int column, int row, int width, int height})> packGrid(List<DashWidget> w
 /// Columns of the grid for a width: 2 on a phone, up to 8 on a wide screen
 int gridColumns(double width) => (width / 190).floor().clamp(2, 8);
 
+/// Columns that leave the fewest holes, from half of the ones that fit up to all of them (the
+/// widgets get wider): with the same holes the most columns
+int denseColumns(List<DashWidget> widgets, int most) {
+  var best = most, fewest = 1 << 30;
+  for (var columns = most; columns >= math.max(2, (most / 2).ceil()); columns--) {
+    final places = packGrid(widgets, columns);
+    final rows = places.fold<int>(0, (max, p) => math.max(max, p.row + p.height));
+    final holes = rows * columns - places.fold<int>(0, (sum, p) => sum + p.width * p.height);
+    if (holes < fewest) (best, fewest) = (columns, holes);
+  }
+  return best;
+}
+
 /// The widgets of a dashboard on a grid that follows the width of the screen
 class DashboardGrid extends ConsumerWidget {
   const DashboardGrid({super.key, required this.period, required this.widgets});
@@ -63,10 +77,10 @@ class DashboardGrid extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(dashboardDataProvider(dataRequest(period, widgets)));
     return LayoutBuilder(builder: (context, constraints) {
-      final columns = gridColumns(constraints.maxWidth);
+      final columns = denseColumns(widgets, gridColumns(constraints.maxWidth));
       final cell = (constraints.maxWidth - gap * (columns - 1)) / columns;
       final places = packGrid(widgets, columns);
-      final rows = places.fold(0, (max, p) => math.max(max, p.row + p.height));
+      final rows = places.fold<int>(0, (max, p) => math.max(max, p.row + p.height));
       return SizedBox(
         height: rows * (rowHeight + gap),
         child: Stack(children: [
@@ -166,9 +180,9 @@ class WidgetCard extends ConsumerWidget {
               dense: true,
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.circle, size: 12, color: switch (item['state']) {
-                'due' => Colors.red,
-                'soon' => Colors.orange,
-                _ => Colors.green,
+                'due' => context.appColors.bad,
+                'soon' => context.appColors.warning,
+                _ => context.appColors.good,
               }),
               title: Text('${names[item['deviceId']]} · ${(item['title'] as String).isEmpty ? maintenanceKindLabel(l, item['kind'] as String) : item['title']}'),
               subtitle: Text(remainingText(l, item['remainingDays'] as int?, item['remainingKm'] as int?)),

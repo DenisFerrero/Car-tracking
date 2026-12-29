@@ -109,6 +109,8 @@ flutter:
 
   # Barlow (SIL Open Font License, assets/fonts/OFL.txt), google/fonts commit 6cdf0186
   assets:
+    # Logo of the access screens, drawn by tool/app_icon.py
+    - assets/images/logo.png
     - assets/fonts/OFL.txt
     - assets/fonts/Roboto-LICENSE.txt
   fonts:

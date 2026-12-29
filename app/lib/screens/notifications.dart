@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
+import '../theme.dart';
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
@@ -24,7 +25,7 @@ class NotificationsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l.notificationsTitle),
         actions: [
-          if ((data.value?.unread ?? 0) > 0) TextButton(onPressed: markAll, child: Text(l.markAllRead)),
+          if ((data.value?.unread ?? 0) > 0) TextButton(style: barButtonStyle, onPressed: markAll, child: Text(l.markAllRead)),
         ],
       ),
       body: RefreshIndicator(
@@ -46,13 +47,13 @@ class NotificationsScreen extends ConsumerWidget {
                     final unread = n.readAt == null;
                     final text = notificationText(l, n.kind, n.data, told: n.createdAt);
                     return ListTile(
-                      leading: CircleAvatar(backgroundColor: device?.color ?? Colors.grey, child: Icon(n.icon, color: Colors.white)),
+                      leading: CircleAvatar(backgroundColor: device?.color ?? context.appColors.neutral, child: Icon(n.icon, color: Colors.white)),
                       title: Text(text.title, style: TextStyle(fontWeight: unread ? FontWeight.bold : FontWeight.normal)),
                       subtitle: Text([
                         '${text.body} · ${formatAgo(l, n.createdAt)}',
                         if (n.data.address != null) n.data.address!,
                       ].join('\n')),
-                      trailing: unread ? const Icon(Icons.circle, size: 10, color: Colors.blue) : null,
+                      trailing: unread ? Icon(Icons.circle, size: 10, color: context.appColors.blue) : null,
                       onTap: () async {
                         if (unread) {
                           await ref.read(apiProvider).post('/api/notifications/read', {'ids': [n.id]});

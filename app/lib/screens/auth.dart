@@ -25,9 +25,9 @@ class AuthLayout extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
-                const Icon(Icons.location_on, size: 56),
-                const SizedBox(height: 12),
-                Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
+                Image.asset('assets/images/logo.png', height: 96, excludeFromSemantics: true),
+                const SizedBox(height: 16),
+                Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
                 if (subtitle != null) ...[
                   const SizedBox(height: 8),
                   Text(subtitle!, textAlign: TextAlign.center),

@@ -10,6 +10,7 @@ import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/recent_login.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme.dart';
 import '../../widgets/base_map.dart';
 
 /// Radius steps of the editor, 50 m to 50 km as the backend accepts
@@ -230,7 +231,7 @@ class _AreaEditorState extends ConsumerState<AreaEditor> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.area == null ? l.addArea : l.editArea),
-        actions: [TextButton(key: const Key('saveArea'), onPressed: _busy ? null : _save, child: Text(l.save))],
+        actions: [TextButton(key: const Key('saveArea'), style: barButtonStyle, onPressed: _busy ? null : _save, child: Text(l.save))],
       ),
       body: Column(children: [
         Expanded(

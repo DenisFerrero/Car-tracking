@@ -30,6 +30,7 @@ class LiveTab extends ConsumerStatefulWidget {
 
 class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClientMixin {
   final _map = MapController();
+  final _panelKey = GlobalKey();
   final _trail = <Position>[];
   StreamSubscription<Map<String, dynamic>>? _events;
   StreamSubscription<Map<String, dynamic>>? _resync;
@@ -95,7 +96,7 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
           if (device.lastPosition == null || !position.time.isBefore(device.lastPosition!.time)) device.lastPosition = position;
           device.lastSeenAt = DateTime.now();
         });
-        if (_follow && _mapReady && position.point != null) _map.move(position.point!, _map.camera.zoom);
+        _center();
       case 'device':
         setState(() => device.applyEvent(event));
       case 'car_alarm':
@@ -104,6 +105,18 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         ref.invalidate(deviceProvider(device.id));
     }
   }
+
+  /// Followed: in the middle of the map left free by the panel, which on a phone covers the
+  /// center of the whole map
+  void _center() {
+    final point = device.lastPosition?.point;
+    if (!mounted || !_follow || !_mapReady || point == null) return;
+    final panel = _panelKey.currentContext?.size?.height ?? 0;
+    _map.move(point, _map.camera.zoom, offset: Offset(0, -(panel + 8) / 2));
+  }
+
+  /// The panel has its height only once laid out
+  void _centerAfterLayout() => WidgetsBinding.instance.addPostFrameCallback((_) => _center());
 
   Future<void> _command(String type, [int seconds = 0]) async {
     final l = context.l10n;
@@ -133,7 +146,13 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         controller: _map,
         center: p?.point,
         zoom: 16,
-        onReady: () => _mapReady = true,
+        // The panel covers the bottom of the map; on the left on top the banner of the car alarm
+        attributionAlignment: device.carAlarmActive ? Alignment.topRight : Alignment.topLeft,
+        attributionPadding: device.carAlarmActive ? const EdgeInsets.fromLTRB(4, 64, 4, 4) : const EdgeInsets.all(4),
+        onReady: () {
+          _mapReady = true;
+          _centerAfterLayout();
+        },
         layers: [
           if (trail.length > 1) PolylineLayer(polylines: [Polyline(points: trail, color: device.color, strokeWidth: 4)]),
           if (p?.fromCell == true && p?.cellAccuracy != null)
@@ -169,7 +188,7 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
           tooltip: _follow ? l.followOn : l.followOff,
           onPressed: () {
             setState(() => _follow = !_follow);
-            if (_follow && _mapReady && p?.point != null) _map.move(p!.point!, _map.camera.zoom);
+            _center();
           },
           child: Icon(_follow ? Icons.gps_fixed : Icons.gps_not_fixed),
         ),
@@ -187,7 +206,16 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         bottom: 8,
         child: Align(
           alignment: Alignment.bottomLeft,
-          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: _panel(context, p)),
+          child: NotificationListener<SizeChangedLayoutNotification>(
+            onNotification: (_) {
+              _centerAfterLayout();
+              return true;
+            },
+            child: SizeChangedLayoutNotifier(
+              key: _panelKey,
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: _panel(context, p)),
+            ),
+          ),
         ),
       ),
     ]);
@@ -220,8 +248,8 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
 
   Widget _panel(BuildContext context, Position? p) {
     final l = context.l10n;
-    final signal = signalQuality(l, p?.signal);
-    final satellites = satelliteQuality(l, p?.satellites);
+    final signal = signalQuality(l, p?.signal, context.appColors);
+    final satellites = satelliteQuality(l, p?.satellites, context.appColors);
     final theme = Theme.of(context);
     // Walking directions to the car or to a friend (not to one's own phone)
     final walk = p?.point == null || (device.isPhone && device.isOwner)
@@ -248,7 +276,7 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
             const SizedBox(height: 6),
           ],
           Row(children: [
-            Icon(Icons.circle, size: 12, color: device.connected ? Colors.green : Colors.grey),
+            Icon(Icons.circle, size: 12, color: device.connected ? context.appColors.good : context.appColors.neutral),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -293,10 +321,10 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
             Wrap(spacing: 8, runSpacing: 4, children: [
               _chip(Icons.signal_cellular_alt, p.signal == null ? signal.label : '${p.signal} dBm', signal.color),
               _chip(Icons.satellite_alt, p.satellites == null ? satellites.label : '${p.satellites} sat', satellites.color),
-              if (p.voltage != null) _chip(Icons.battery_std, '${formatDecimal(p.voltage!, 1)} V', p.voltage! < 11.8 ? Colors.red : null),
+              if (p.voltage != null) _chip(Icons.battery_std, '${formatDecimal(p.voltage!, 1)} V', p.voltage! < 11.8 ? context.appColors.bad : null),
               if (p.temperature != null) _chip(Icons.thermostat, '${formatDecimal(p.temperature!, 1)} °C', null),
               if (p.altitude != null) _chip(Icons.terrain, '${p.altitude} m', null),
-              for (final event in eventLabels(l, p.events)) _chip(Icons.warning_amber, event, Colors.red),
+              for (final event in eventLabels(l, p.events)) _chip(Icons.warning_amber, event, context.appColors.bad),
             ]),
           ],
           if (walk != null && !(device.isOwner && device.isTracker) && !(device.isOwner && device.isVehicle)) ...[
@@ -376,6 +404,8 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
 
   Widget _chip(IconData icon, String label, Color? color) => Chip(
         visualDensity: VisualDensity.compact,
+        // Not a button: no room for the finger around it
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         avatar: Icon(icon, size: 16, color: color),
         label: Text(label, style: const TextStyle(fontSize: 12)),
       );

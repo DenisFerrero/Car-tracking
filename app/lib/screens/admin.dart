@@ -6,6 +6,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/providers.dart';
 import '../core/recent_login.dart';
+import '../theme.dart';
 
 final _usersProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>(
   (ref) async => (await ref.watch(apiProvider).get('/api/admin/users') as List).cast<Map<String, dynamic>>(),
@@ -69,7 +70,7 @@ class AdminScreen extends ConsumerWidget {
               ListTile(
                 leading: Icon(
                   user['disabled'] == true ? Icons.block : (user['isAdmin'] == true ? Icons.admin_panel_settings : Icons.person),
-                  color: user['disabled'] == true ? Colors.red : null,
+                  color: user['disabled'] == true ? context.appColors.bad : null,
                 ),
                 title: Text('${user['name']}${user['id'] == me?.id ? ' (${l.you})' : ''}'),
                 subtitle: Text([
@@ -192,7 +193,7 @@ class _BackupCard extends StatelessWidget {
       key: const Key('backupCard'),
       margin: const EdgeInsets.fromLTRB(8, 12, 8, 0),
       child: ListTile(
-        leading: Icon(stale ? Icons.warning_amber : Icons.backup, color: stale ? Colors.red : Colors.green),
+        leading: Icon(stale ? Icons.warning_amber : Icons.backup, color: stale ? context.appColors.bad : context.appColors.good),
         title: Text(l.backups),
         subtitle: Text([
           l.backupByEdge,

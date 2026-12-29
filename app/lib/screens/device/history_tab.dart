@@ -53,6 +53,8 @@ class _HistoryTabState extends ConsumerState<HistoryTab> with AutomaticKeepAlive
                 // New period or coloring: new map framed on the track
                 key: ValueKey(widget.period),
                 fit: [for (final p in located) p.point!],
+                // The colorings are over the top of the map
+                fitPadding: const EdgeInsets.fromLTRB(48, 88, 48, 48),
                 zoom: 15,
                 layers: [
                   PolylineLayer(polylines: trackPolylines(positions, _coloring, widget.device.color)),
@@ -73,17 +75,26 @@ class _HistoryTabState extends ConsumerState<HistoryTab> with AutomaticKeepAlive
                 left: 8,
                 right: 8,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<TrackColoring>(
-                      segments: [
-                        for (final c in TrackColoring.values) ButtonSegment(value: c, label: Text(c.label(l))),
-                      ],
-                      selected: {_coloring},
-                      onSelectionChanged: (value) => setState(() => _coloring = value.first),
-                      style: SegmentedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.surface),
-                    ),
-                  ),
+                  // Phones: as wide as the map, no coloring is cut at the edge
+                  LayoutBuilder(builder: (context, constraints) {
+                    final narrow = constraints.maxWidth < 520;
+                    return SizedBox(
+                      width: narrow ? double.infinity : null,
+                      child: SegmentedButton<TrackColoring>(
+                        segments: [
+                          for (final c in TrackColoring.values)
+                            ButtonSegment(value: c, label: FittedBox(fit: BoxFit.scaleDown, child: Text(c.label(l), maxLines: 1))),
+                        ],
+                        selected: {_coloring},
+                        showSelectedIcon: !narrow,
+                        onSelectionChanged: (value) => setState(() => _coloring = value.first),
+                        style: SegmentedButton.styleFrom(
+                          backgroundColor: Theme.of(context).colorScheme.surface,
+                          padding: narrow ? const EdgeInsets.symmetric(horizontal: 4) : null,
+                        ),
+                      ),
+                    );
+                  }),
                   const SizedBox(height: 4),
                   ColoringLegend(coloring: _coloring),
                   if (result.truncated)

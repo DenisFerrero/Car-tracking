@@ -53,7 +53,7 @@ chi conosce solo l'IMEI non può aggiungerlo.
 
 1. **Etichetta**: inquadra il QR code o scrivi IMEI e codice, poi *Verifica*.
 2. **Veicolo**: scegli dove lo installi.
-    - *Nuovo veicolo*: nome e colore sulla mappa.
+    - *Nuovo veicolo*: nome e colore sulla mappa (proposto il primo non ancora usato).
     - Un **veicolo che hai già** senza tracker (ad esempio uno creato per il
       [telefono](../app/phone-vehicles.md)): storico, km, scadenze, costi e condivisioni
       restano e d'ora in poi li alimenta il tracker.

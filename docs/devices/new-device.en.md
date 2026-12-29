@@ -53,7 +53,7 @@ the IMEI isn't enough to add it.
 
 1. **Label**: scan the QR code or type IMEI and code, then *Verify*.
 2. **Vehicle**: choose where you install it.
-    - *New vehicle*: name and color on the map.
+    - *New vehicle*: name and color on the map (the first one not used yet is proposed).
     - A **vehicle you already have** without a tracker (for example one created for the
       [phone](../app/phone-vehicles.md)): history, km, deadlines, costs and shares stay and
       from now on the tracker feeds them.

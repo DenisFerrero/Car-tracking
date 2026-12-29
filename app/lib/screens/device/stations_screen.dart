@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme.dart';
 
 /// Stations near the car: fuel and radius of the search
 typedef StationsQuery = ({int deviceId, String? fuel, int radius});
@@ -97,7 +98,7 @@ class _StationsScreenState extends ConsumerState<StationsScreen> {
               Card(
                 child: ListTile(
                   key: Key('station_${station['id']}'),
-                  leading: Icon(Icons.local_gas_station, color: price(station) == cheapest ? Colors.green : null),
+                  leading: Icon(Icons.local_gas_station, color: price(station) == cheapest ? context.appColors.good : null),
                   title: Text('${station['brand']} · ${station['name']}'),
                   subtitle: Text([
                     '${station['address']}, ${station['city']} · ${l.stationDistance(formatDecimal((station['distanceKm'] as num).toDouble(), 1))}',

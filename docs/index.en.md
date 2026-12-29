@@ -6,17 +6,23 @@ Web and Android app from the same Flutter code. Everything open source, no paid 
 OpenStreetMap maps, no Google token.
 
 ```text
-[ESP32 tracker] --wss /tracker (encrypted binary frames)--+
-[Android phone] --HTTPS (positions of the phone)----------+
-                                                          v
-[Android app / Browser] --HTTPS + WebSocket--> [Traefik, port 443] --> [Node.js backend] --> [TimescaleDB]
-                                                    |  login (OpenID Connect)
-                                                    v
-                                          [Authelia + lldap]
-                                                                                  REST API, realtime,
-                                                                                  tracker gateway,
-                                                                                  web app
+ESP32 tracker   Phone       App, browser
+      |            |            |
+     WSS         HTTPS     HTTPS + WSS
+      +------------+------------+
+                   v
+          Traefik (port 443)
+                   |
+         +---------+---------+
+         v                   v
+  Authelia + lldap    Node.js backend
+  (OpenID Connect)           |
+                             v
+                        TimescaleDB
 ```
+
+The tracker sends encrypted binary frames to `/tracker`, the phone its positions. The backend is
+the REST API, the realtime channel, the gateway of the trackers and the web app.
 
 ## What it does
 

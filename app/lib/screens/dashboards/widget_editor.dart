@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
+import '../../theme.dart';
 import 'catalog.dart';
 import 'widget_card.dart';
 
@@ -117,7 +118,7 @@ class _WidgetEditorState extends ConsumerState<WidgetEditor> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.widget == null ? l.widgetAdd : l.widgetEdit),
-        actions: [TextButton(key: const Key('widgetSave'), onPressed: _save, child: Text(l.save))],
+        actions: [TextButton(key: const Key('widgetSave'), style: barButtonStyle, onPressed: _save, child: Text(l.save))],
       ),
       body: ListView(padding: readable(context, const EdgeInsets.all(16)), children: [
         DropdownButtonFormField<String>(

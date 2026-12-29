@@ -587,7 +587,8 @@ void main() {
 
       backend.on('POST', '/api/phones', (_) => {'id': 3, 'uploadToken': 'upload-1'});
       await tapAndSettle(tester, find.byKey(const Key('phoneStart')));
-      expect(backend.lastBody('/api/phones'), {'name': 'Pixel', 'color': '#43A047'});
+      // Green is of another device: the first free color
+      expect(backend.lastBody('/api/phones'), {'name': 'Pixel', 'color': '#1E88E5'});
       expect(find.text(it.phoneSharing), findsOneWidget);
       expect(find.textContaining(it.phoneWaitingFix), findsOneWidget);
       expect(service.titles, [it.phoneNotificationTitle]);

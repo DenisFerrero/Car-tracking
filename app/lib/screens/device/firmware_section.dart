@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../core/recent_login.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme.dart';
 
 /// Firmware of a tracker: version, newer images of its variant, state of the update
 final firmwareProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int>(
@@ -103,7 +104,7 @@ class FirmwareSection extends ConsumerWidget {
                 ),
               if (!pending && available.isNotEmpty)
                 ListTile(
-                  leading: const Icon(Icons.new_releases, color: Colors.orange),
+                  leading: Icon(Icons.new_releases, color: context.appColors.warning),
                   title: Text(l.firmwareAvailable(available.first['version'] as String)),
                   subtitle: (available.first['notes'] as String).isEmpty ? null : Text(available.first['notes'] as String),
                   trailing: FilledButton(onPressed: () => install(available.first), child: Text(l.firmwareInstall)),

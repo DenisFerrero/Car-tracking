@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
+import '../../theme.dart';
 import '../device/maintenance_screen.dart' show confirmDelete;
 import 'catalog.dart';
 import 'sharing.dart';
@@ -343,7 +344,7 @@ class _DashboardsScreenState extends ConsumerState<DashboardsScreen> {
       leading: IconButton(key: const Key('editCancel'), icon: const Icon(Icons.close), onPressed: _cancelEditing),
       title: Text('${l.dashboardEdit} · ${dashboard.name}'),
       actions: [
-        TextButton(key: const Key('editSave'), onPressed: _busy ? null : () => _saveEditing(dashboard), child: Text(l.save)),
+        TextButton(key: const Key('editSave'), style: barButtonStyle, onPressed: _busy ? null : () => _saveEditing(dashboard), child: Text(l.save)),
       ],
     );
   }

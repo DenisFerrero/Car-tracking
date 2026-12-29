@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme.dart';
 import 'api.dart';
 import 'models.dart';
 
@@ -39,21 +40,21 @@ String formatBytes(num bytes) {
 String formatMeters(num meters) => meters < 1000 ? '${meters.round()} m' : '${formatDecimal(meters / 1000, meters < 10000 ? 1 : 0)} km';
 
 /// Quality of the LTE signal (RSSI in dBm reported by the modem)
-({String label, Color color}) signalQuality(AppLocalizations l, int? dbm) {
-  if (dbm == null) return (label: l.notAvailable, color: Colors.grey);
-  if (dbm >= -75) return (label: l.qualityExcellent, color: Colors.green);
-  if (dbm >= -90) return (label: l.qualityGood, color: Colors.lightGreen);
-  if (dbm >= -105) return (label: l.qualityPoor, color: Colors.orange);
-  return (label: l.qualityBad, color: Colors.red);
+({String label, Color color}) signalQuality(AppLocalizations l, int? dbm, [AppColors colors = AppColors.light]) {
+  if (dbm == null) return (label: l.notAvailable, color: colors.neutral);
+  if (dbm >= -75) return (label: l.qualityExcellent, color: colors.good);
+  if (dbm >= -90) return (label: l.qualityGood, color: colors.fair);
+  if (dbm >= -105) return (label: l.qualityPoor, color: colors.warning);
+  return (label: l.qualityBad, color: colors.bad);
 }
 
 /// Quality of the GNSS fix from the satellites in use
-({String label, Color color}) satelliteQuality(AppLocalizations l, int? count) {
-  if (count == null) return (label: l.notAvailable, color: Colors.grey);
-  if (count >= 9) return (label: l.qualityExcellent, color: Colors.green);
-  if (count >= 6) return (label: l.qualityGood, color: Colors.lightGreen);
-  if (count >= 4) return (label: l.qualityWeak, color: Colors.orange);
-  return (label: l.qualityNone, color: Colors.red);
+({String label, Color color}) satelliteQuality(AppLocalizations l, int? count, [AppColors colors = AppColors.light]) {
+  if (count == null) return (label: l.notAvailable, color: colors.neutral);
+  if (count >= 9) return (label: l.qualityExcellent, color: colors.good);
+  if (count >= 6) return (label: l.qualityGood, color: colors.fair);
+  if (count >= 4) return (label: l.qualityWeak, color: colors.warning);
+  return (label: l.qualityNone, color: colors.bad);
 }
 
 /// Color scale green -> yellow -> red for a value in [good, bad]

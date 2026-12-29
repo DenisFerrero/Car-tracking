@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/format.dart';
 import '../../core/providers.dart';
+import '../../theme.dart';
 import '../../widgets/charts.dart';
 
 final trendsProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int>(
@@ -79,11 +80,11 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
       ),
       ChartCard(
         title: l.trendsDriving,
-        child: Bars(labels: labels, values: values('drivingMin', 60), unit: ' h', color: Colors.teal),
+        child: Bars(labels: labels, values: values('drivingMin', 60), unit: ' h', color: context.appColors.teal),
       ),
       ChartCard(
         title: l.trendsTrips,
-        child: Bars(labels: labels, values: values('trips'), color: Colors.indigo),
+        child: Bars(labels: labels, values: values('trips'), color: context.appColors.indigo),
       ),
       // Driving style: score of the trips of the period (0 without trips)
       if (rows.any((row) => row['drivingScore'] != null))
@@ -91,7 +92,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
           key: const Key('trendsDrivingScore'),
           title: l.chartDrivingScore,
           subtitle: l.drivingStyleHint,
-          child: Bars(labels: labels, values: [for (final row in rows) ((row['drivingScore'] as num?) ?? 0).toDouble()], unit: '/100', color: Colors.green),
+          child: Bars(labels: labels, values: [for (final row in rows) ((row['drivingScore'] as num?) ?? 0).toDouble()], unit: '/100', color: context.appColors.good),
         ),
       if (budget != null) ...[
         ChartCard(
@@ -100,7 +101,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
             labels: labels,
             values: values('trafficBytes', 1024 * 1024),
             unit: ' MB',
-            color: Colors.purple,
+            color: context.appColors.purple,
             // Weeks: a quarter of the monthly plan, about
             limit: _weeks ? budget / 1024 / 1024 * 7 / 30 : budget / 1024 / 1024,
             limitLabel: l.budget,
@@ -108,7 +109,7 @@ class _TrendsScreenState extends ConsumerState<TrendsScreen> {
         ),
         ChartCard(
           title: l.trendsAlarms,
-          child: Bars(labels: labels, values: values('alarms'), color: Colors.red),
+          child: Bars(labels: labels, values: values('alarms'), color: context.appColors.bad),
         ),
       ],
     ]);
@@ -128,10 +129,10 @@ class _BatteryCard extends StatelessWidget {
     final trend = battery['trendPerMonth'] as num?;
     final value = average == null ? '' : formatDecimal(average.toDouble(), 2);
     final (text, color, icon) = switch (battery['state']) {
-      'good' => (l.batteryGood(value), Colors.green, Icons.battery_full),
-      'fair' => (l.batteryFair(value), Colors.orange, Icons.battery_4_bar),
-      'low' => (l.batteryLow(value), Colors.red, Icons.battery_1_bar),
-      _ => (l.batteryUnknown, Colors.grey, Icons.battery_unknown),
+      'good' => (l.batteryGood(value), context.appColors.good, Icons.battery_full),
+      'fair' => (l.batteryFair(value), context.appColors.warning, Icons.battery_4_bar),
+      'low' => (l.batteryLow(value), context.appColors.bad, Icons.battery_1_bar),
+      _ => (l.batteryUnknown, context.appColors.neutral, Icons.battery_unknown),
     };
     final days = (battery['days'] as List).cast<Map<String, dynamic>>();
     final spots = [
@@ -155,10 +156,10 @@ class _BatteryCard extends StatelessWidget {
             from: DateTime.parse(days.first['day'] as String),
             to: DateTime.parse(days.last['day'] as String),
             unit: ' V',
-            series: [Series(l.trendsVoltage, Colors.teal, spots)],
+            series: [Series(l.trendsVoltage, context.appColors.teal, spots)],
             thresholds: [
-              (y: _num(battery['good']), label: '${battery['good']} V', color: Colors.green),
-              (y: _num(battery['low']), label: '${battery['low']} V', color: Colors.red),
+              (y: _num(battery['good']), label: '${battery['good']} V', color: context.appColors.good),
+              (y: _num(battery['low']), label: '${battery['low']} V', color: context.appColors.bad),
             ],
           ),
         ),

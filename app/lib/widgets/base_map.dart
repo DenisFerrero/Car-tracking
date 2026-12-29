@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
 import '../theme.dart';
@@ -19,6 +20,9 @@ class BaseMap extends ConsumerWidget {
     this.center,
     this.zoom = 13,
     this.fit,
+    this.fitPadding = const EdgeInsets.all(48),
+    this.attributionAlignment = Alignment.bottomRight,
+    this.attributionPadding = const EdgeInsets.all(4),
     this.onTap,
     this.onReady,
     this.linkToken,
@@ -34,6 +38,14 @@ class BaseMap extends ConsumerWidget {
 
   /// Points to frame at the start
   final List<LatLng>? fit;
+
+  /// Room around the framed points, for what covers the map
+  final EdgeInsets fitPadding;
+
+  /// Where the attribution goes: always visible (licence of OpenStreetMap), never under the
+  /// panels and the buttons over the map
+  final Alignment attributionAlignment;
+  final EdgeInsets attributionPadding;
   final void Function(LatLng point)? onTap;
 
   /// The controller can move the camera from now on
@@ -54,13 +66,13 @@ class BaseMap extends ConsumerWidget {
     final link = linkToken;
     final points = fit ?? const <LatLng>[];
     final filter = Theme.of(context).brightness == Brightness.dark ? darkMapFilter : lightMapFilter;
-    return FlutterMap(
+    final map = FlutterMap(
       mapController: controller,
       options: MapOptions(
         initialCenter: center ?? (points.isNotEmpty ? points.first : const LatLng(41.9, 12.5)),
         initialZoom: center == null && points.isEmpty ? 5 : zoom,
         initialCameraFit: points.length > 1
-            ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(points), padding: const EdgeInsets.all(48), maxZoom: 16)
+            ? CameraFit.bounds(bounds: LatLngBounds.fromPoints(points), padding: fitPadding, maxZoom: 16)
             : null,
         interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
         onTap: onTap == null ? null : (_, point) => onTap!(point),
@@ -76,11 +88,27 @@ class BaseMap extends ConsumerWidget {
           tileBuilder: (context, tile, _) => ColorFiltered(colorFilter: filter, child: tile),
         ),
         ...layers,
-        RichAttributionWidget(
-          attributions: [TextSourceAttribution(config?.mapAttribution ?? '© OpenStreetMap contributors')],
+        Align(
+          alignment: attributionAlignment,
+          child: Padding(
+            padding: attributionPadding,
+            child: ColoredBox(
+              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                child: Text(
+                  config?.mapAttribution ?? '© OpenStreetMap contributors',
+                  key: const Key('mapAttribution'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(letterSpacing: 0),
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
+    // A name for the screen readers, apart from its markers and the attribution
+    return Semantics(container: true, explicitChildNodes: true, label: context.l10n.navMap, child: map);
   }
 }
 

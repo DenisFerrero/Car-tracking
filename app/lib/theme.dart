@@ -122,11 +122,76 @@ ThemeData buildTheme(Brightness brightness) {
   );
 }
 
+/// Text buttons on the petrol bars: the primary color of the theme would be invisible there
+final barButtonStyle = TextButton.styleFrom(foregroundColor: Colors.white, disabledForegroundColor: Colors.white54);
+
+/// Colors of the states and of the charts, readable on the surfaces of each theme (at least
+/// 3:1 for icons and lines, 4.5:1 for good, warning and bad, also used for texts)
+class AppColors {
+  const AppColors._({
+    required this.good,
+    required this.fair,
+    required this.warning,
+    required this.bad,
+    required this.neutral,
+    required this.blue,
+    required this.teal,
+    required this.indigo,
+    required this.purple,
+    required this.brown,
+    required this.rust,
+  });
+
+  static const light = AppColors._(
+    good: Color(0xFF2E7D32),
+    fair: Color(0xFF558B2F),
+    warning: Color(0xFF8A5A00),
+    bad: Color(0xFFC62828),
+    neutral: Color(0xFF5F6F70),
+    blue: Color(0xFF1565C0),
+    teal: Color(0xFF00796B),
+    indigo: Color(0xFF3949AB),
+    purple: Color(0xFF7B1FA2),
+    brown: Color(0xFF6D4C41),
+    rust: Color(0xFFBF360C),
+  );
+
+  static const dark = AppColors._(
+    good: Color(0xFF66BB6A),
+    fair: Color(0xFFAED581),
+    warning: Color(0xFFFFB74D),
+    bad: Color(0xFFF2837B),
+    neutral: Color(0xFF9AA8A8),
+    blue: Color(0xFF64B5F6),
+    teal: Color(0xFF4DB6AC),
+    indigo: Color(0xFF9FA8DA),
+    purple: Color(0xFFCE93D8),
+    brown: Color(0xFFBCAAA4),
+    rust: Color(0xFFFF8A65),
+  );
+
+  final Color good;
+  final Color fair;
+  final Color warning;
+  final Color bad;
+  final Color neutral;
+  final Color blue;
+  final Color teal;
+  final Color indigo;
+  final Color purple;
+  final Color brown;
+  final Color rust;
+}
+
+extension AppColorsContext on BuildContext {
+  AppColors get appColors => Theme.of(this).brightness == Brightness.dark ? AppColors.dark : AppColors.light;
+}
+
 /// Map tiles in the colors of the app: desaturated with a petrol tint, dark at night
 const lightMapFilter = ColorFilter.matrix([
-  0.55, 0.30, 0.08, 0, 4, //
-  0.20, 0.62, 0.10, 0, 8,
-  0.20, 0.30, 0.48, 0, 10,
+  0.52, 0.30, 0.08, 0, 10, //
+  0.20, 0.62, 0.10, 0, 10,
+  0.18, 0.34, 0.38, 0, 12,
   0, 0, 0, 1, 0,
 ]);
 

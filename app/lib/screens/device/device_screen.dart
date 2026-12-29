@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/recent_login.dart';
+import '../../theme.dart';
 import '../dashboards/vehicle_analysis.dart';
 import 'alerts.dart';
 import 'areas_tab.dart';
@@ -158,6 +159,9 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
     final period = _currentPeriod(context);
     final key = (deviceId: device.id, from: period.from, to: period.to);
     final owner = device.isOwner;
+    // Phones: the tabs share the width, none is cut at the edge
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    Tab tab(IconData icon, String label) => Tab(icon: Icon(icon), child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)));
     return Scaffold(
       appBar: AppBar(
         title: Text(device.name),
@@ -166,7 +170,12 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
             ListenableBuilder(
               listenable: _tabs,
               builder: (context, _) => _pages[_tabs.index] == _Page.history || _pages[_tabs.index] == _Page.analysis
-                  ? TextButton.icon(onPressed: _choosePeriod, icon: const Icon(Icons.date_range), label: Text(period.label))
+                  ? TextButton.icon(
+                      style: barButtonStyle,
+                      onPressed: _choosePeriod,
+                      icon: const Icon(Icons.date_range),
+                      label: Text(period.label),
+                    )
                   : const SizedBox.shrink(),
             )
           else
@@ -207,16 +216,18 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
         ],
         bottom: TabBar(
           controller: _tabs,
-          isScrollable: owner,
-          tabAlignment: owner ? TabAlignment.center : null,
+          isScrollable: owner && !narrow,
+          tabAlignment: owner && !narrow ? TabAlignment.center : null,
+          labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 4) : null,
+          labelStyle: narrow ? Theme.of(context).tabBarTheme.labelStyle?.copyWith(fontSize: 12, letterSpacing: 0.2) : null,
           tabs: [
             for (final page in _pages)
               switch (page) {
-                _Page.live => Tab(icon: const Icon(Icons.my_location), text: l.tabLive),
-                _Page.history => Tab(icon: const Icon(Icons.history), text: l.tabHistory),
-                _Page.analysis => Tab(icon: const Icon(Icons.insights), text: l.tabAnalysis),
-                _Page.areas => Tab(icon: const Icon(Icons.place), text: l.tabAreas),
-                _Page.settings => Tab(icon: const Icon(Icons.settings), text: l.tabSettings),
+                _Page.live => tab(Icons.my_location, l.tabLive),
+                _Page.history => tab(Icons.history, l.tabHistory),
+                _Page.analysis => tab(Icons.insights, l.tabAnalysis),
+                _Page.areas => tab(Icons.place, l.tabAreas),
+                _Page.settings => tab(Icons.settings, l.tabSettings),
               },
           ],
         ),

@@ -108,16 +108,18 @@ class _MapOverviewScreenState extends ConsumerState<MapOverviewScreen> {
     );
   }
 
+  /// Room for the filters on top and the buttons at the bottom
+  static const _framePadding = EdgeInsets.fromLTRB(48, 160, 64, 120);
+
   void _frame(List<LatLng> points) {
     if (points.isEmpty) return;
     if (points.length == 1) {
       _controller.move(points.first, 15);
       return;
     }
-    // Room for the filters on top and the buttons at the bottom
     _controller.fitCamera(CameraFit.bounds(
       bounds: LatLngBounds.fromPoints(points),
-      padding: const EdgeInsets.fromLTRB(48, 160, 64, 120),
+      padding: _framePadding,
       maxZoom: 16,
     ));
   }
@@ -175,6 +177,10 @@ class _MapOverviewScreenState extends ConsumerState<MapOverviewScreen> {
             BaseMap(
               controller: _controller,
               fit: points,
+              fitPadding: _framePadding,
+              attributionAlignment: Alignment.bottomLeft,
+              // Above the card of the selected device
+              attributionPadding: _selected == null ? const EdgeInsets.all(4) : const EdgeInsets.fromLTRB(12, 4, 4, 100),
               center: points.length == 1 ? points.first : null,
               zoom: 15,
               layers: [

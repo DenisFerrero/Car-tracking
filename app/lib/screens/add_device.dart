@@ -10,6 +10,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
+import '../theme.dart';
 
 /// Content of the QR code on the label of the tracker: `CT1:<IMEI>:<pairing code>`
 ({String imei, String code})? parseLabel(String value) {
@@ -22,6 +23,13 @@ const deviceColors = [
   Color(0xFF1E88E5), Color(0xFFE53935), Color(0xFF43A047), Color(0xFFFB8C00),
   Color(0xFF8E24AA), Color(0xFF00ACC1), Color(0xFF6D4C41), Color(0xFF546E7A),
 ];
+
+/// Color proposed for a new device: [preferred], or the first one no other device has (maps
+/// and charts tell the devices apart by it)
+Color freeDeviceColor(Iterable<Device> devices, Color preferred) {
+  final used = {for (final device in devices) if (!device.archived) device.color.toARGB32()};
+  return [preferred, ...deviceColors].firstWhere((color) => !used.contains(color.toARGB32()), orElse: () => preferred);
+}
 
 /// Guided procedure to add a tracker:
 /// 1. label: QR code or IMEI + pairing code (proof of physical possession)
@@ -39,7 +47,10 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
   final _imei = TextEditingController();
   final _code = TextEditingController();
   final _name = TextEditingController();
-  Color _color = deviceColors.first;
+
+  /// Chosen by the user, null = the first free one
+  Color? _picked;
+  Color get _color => _picked ?? freeDeviceColor(ref.read(devicesProvider).value ?? const [], deviceColors.first);
   int _step = 0;
   bool _busy = false;
   bool _scanning = false;
@@ -281,7 +292,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final color in deviceColors)
             InkWell(
-              onTap: () => setState(() => _color = color),
+              onTap: () => setState(() => _picked = color),
               customBorder: const CircleBorder(),
               child: CircleAvatar(
                 backgroundColor: color,
@@ -339,7 +350,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
         container: true,
         liveRegion: true,
         child: Row(children: [
-          const Icon(Icons.check_circle, color: Colors.green, size: 32),
+          Icon(Icons.check_circle, color: context.appColors.good, size: 32),
           const SizedBox(width: 12),
           Expanded(child: Text(l.trackerConnected)),
         ]),

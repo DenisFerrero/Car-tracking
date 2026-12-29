@@ -10,6 +10,7 @@ import '../../core/providers.dart';
 import '../../core/recent_login.dart';
 import '../vehicle_dialog.dart' show deviceIcon;
 import '../../l10n/app_localizations.dart';
+import '../../theme.dart';
 import '../add_device.dart' show deviceColors;
 import 'alerts.dart';
 import 'firmware_section.dart';
@@ -494,9 +495,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       LiveLinksSection(deviceId: device.id),
       _header(context, l.dangerZone),
       ListTile(
-        leading: const Icon(Icons.delete_forever, color: Colors.red),
+        leading: Icon(Icons.delete_forever, color: context.appColors.bad),
         title: Text(switch (device.kind) { 'phone' => l.removePhone, 'vehicle' => l.removeVehicle, _ => l.removeTracker },
-            style: const TextStyle(color: Colors.red)),
+            style: TextStyle(color: context.appColors.bad)),
         subtitle: Text(switch (device.kind) { 'phone' => l.removePhoneSub, 'vehicle' => l.removeVehicleSub, _ => l.removeTrackerSub }),
         onTap: _release,
       ),

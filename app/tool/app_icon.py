@@ -1,6 +1,6 @@
 """Draws the app icon and writes every size of it: Android launcher (also adaptive and monochrome, for the themed
-icons), launch screen colour, web icons and favicon, badge of the browser notifications, logo and favicon of the
-documentation site.
+icons), launch screen colour, web icons and favicon, badge of the browser notifications, logo of the access
+screens, logo and favicon of the documentation site.
 
 The drawing uses the "night road" palette of the app (lib/theme.dart): a light car seen from the front on deep
 petrol, with amber headlights and two amber signal arcs above it. Run it from the repository root after changing the drawing:
@@ -140,6 +140,8 @@ if __name__ == '__main__':
         save(icon(size, 0.76, 'full'), f'app/web/icons/Icon-maskable-{size}.png')
     save(icon(64, 0.92, 'rounded'), 'app/web/favicon.png')
     save(icon(96, 1.0, 'mono'), 'app/web/icons/badge-96.png')
+    # Access screens of the app.
+    save(icon(288, 0.86, 'rounded'), 'app/assets/images/logo.png')
     # Documentation site.
     save(icon(256, 0.86, 'rounded'), 'docs/assets/images/logo.png')
     save(icon(64, 0.92, 'rounded'), 'docs/assets/images/favicon.png')

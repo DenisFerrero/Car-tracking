@@ -10,6 +10,7 @@ import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme.dart';
 import '../../widgets/base_map.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/track_layers.dart';
@@ -168,7 +169,7 @@ class AnalysisTab extends ConsumerWidget {
             labels: [for (final d in days) (d['day'] as String).substring(5).split('-').reversed.join('/')],
             values: [for (final d in days) (d['drivingMin'] as int).toDouble()],
             unit: ' min',
-            color: Colors.teal,
+            color: context.appColors.teal,
           ),
         ),
       if (trips.isNotEmpty)
@@ -293,8 +294,8 @@ class AnalysisTab extends ConsumerWidget {
         title: l.chartSpeed,
         subtitle: l.chartSpeedSub(bucket),
         child: TimeChart(from: from, to: to, unit: ' km/h', minY: 0, series: [
-          Series(l.seriesMax, Colors.red, spots('max_speed')),
-          Series(l.seriesAvgMoving, Colors.blue, spots('avg_speed'), area: true),
+          Series(l.seriesMax, context.appColors.bad, spots('max_speed')),
+          Series(l.seriesAvgMoving, context.appColors.blue, spots('avg_speed'), area: true),
         ]),
       ),
       ChartCard(
@@ -305,10 +306,10 @@ class AnalysisTab extends ConsumerWidget {
           to: to,
           unit: ' dBm',
           series: [
-            Series(l.seriesAvg, Colors.indigo, spots('avg_signal')),
-            Series(l.seriesMin, Colors.orange, spots('min_signal'), dashed: true),
+            Series(l.seriesAvg, context.appColors.indigo, spots('avg_signal')),
+            Series(l.seriesMin, context.appColors.warning, spots('min_signal'), dashed: true),
           ],
-          thresholds: [(y: -105, label: l.thresholdPoor, color: Colors.red)],
+          thresholds: [(y: -105, label: l.thresholdPoor, color: context.appColors.bad)],
         ),
       ),
       ChartCard(
@@ -319,15 +320,15 @@ class AnalysisTab extends ConsumerWidget {
           to: to,
           minY: 0,
           series: [
-            Series(l.seriesAvg, Colors.green, spots('avg_satellites')),
-            Series(l.seriesMin, Colors.orange, spots('min_satellites'), dashed: true),
+            Series(l.seriesAvg, context.appColors.good, spots('avg_satellites')),
+            Series(l.seriesMin, context.appColors.warning, spots('min_satellites'), dashed: true),
           ],
-          thresholds: [(y: 6, label: l.thresholdWeakFix, color: Colors.orange)],
+          thresholds: [(y: 6, label: l.thresholdWeakFix, color: context.appColors.warning)],
         ),
       ),
       ChartCard(
         title: l.chartAltitude,
-        child: TimeChart(from: from, to: to, unit: ' m', series: [Series(l.chartAltitude, Colors.brown, spots('altitude'), area: true)]),
+        child: TimeChart(from: from, to: to, unit: ' m', series: [Series(l.chartAltitude, context.appColors.brown, spots('altitude'), area: true)]),
       ),
       if (hasVoltage)
         ChartCard(
@@ -338,28 +339,28 @@ class AnalysisTab extends ConsumerWidget {
             to: to,
             unit: ' V',
             series: [
-              Series(l.seriesAvg, Colors.teal, spots('voltage')),
-              Series(l.seriesMin, Colors.red, spots('min_voltage'), dashed: true),
+              Series(l.seriesAvg, context.appColors.teal, spots('voltage')),
+              Series(l.seriesMin, context.appColors.bad, spots('min_voltage'), dashed: true),
             ],
-            thresholds: const [(y: 11.8, label: '11.8 V', color: Colors.red)],
+            thresholds: [(y: 11.8, label: '11.8 V', color: context.appColors.bad)],
           ),
         ),
       if (hasClimate)
         ChartCard(
           title: l.chartTemperature,
-          child: TimeChart(from: from, to: to, unit: ' °C', series: [Series(l.chartTemperature, Colors.deepOrange, spots('temperature'))]),
+          child: TimeChart(from: from, to: to, unit: ' °C', series: [Series(l.chartTemperature, context.appColors.rust, spots('temperature'))]),
         ),
       if (rows.any((row) => row['pressure'] != null))
         ChartCard(
           title: l.chartPressure,
-          child: TimeChart(from: from, to: to, unit: ' hPa', series: [Series(l.chartPressure, Colors.blueGrey, spots('pressure'))]),
+          child: TimeChart(from: from, to: to, unit: ' hPa', series: [Series(l.chartPressure, context.appColors.neutral, spots('pressure'))]),
         ),
       ChartCard(
         title: l.chartPoints,
         subtitle: l.chartPointsSub,
         child: TimeChart(from: from, to: to, minY: 0, series: [
-          Series(l.seriesPoints, Colors.blue, spots('points'), area: true),
-          Series(l.seriesNoFix, Colors.red, spots('stale_points')),
+          Series(l.seriesPoints, context.appColors.blue, spots('points'), area: true),
+          Series(l.seriesNoFix, context.appColors.bad, spots('stale_points')),
         ]),
       ),
     ];
@@ -381,9 +382,9 @@ class AnalysisTab extends ConsumerWidget {
         title: l.chartFixQuality,
         height: 150,
         child: Donut(items: [
-          (label: l.fixGood, value: total - stale - weakFix, color: Colors.green),
-          (label: l.fixWeak, value: weakFix, color: Colors.orange),
-          (label: l.seriesNoFix, value: stale, color: Colors.red),
+          (label: l.fixGood, value: total - stale - weakFix, color: context.appColors.good),
+          (label: l.fixWeak, value: weakFix, color: context.appColors.warning),
+          (label: l.seriesNoFix, value: stale, color: context.appColors.bad),
         ]),
       ),
       ChartCard(
@@ -392,7 +393,7 @@ class AnalysisTab extends ConsumerWidget {
         child: Bars(
           labels: [for (final row in signal) '${row['value']}'],
           values: [for (final row in signal) (row['count'] as int).toDouble()],
-          colors: [for (final row in signal) signalQuality(l, row['value'] as int).color],
+          colors: [for (final row in signal) signalQuality(l, row['value'] as int, context.appColors).color],
         ),
       ),
       ChartCard(
@@ -400,7 +401,7 @@ class AnalysisTab extends ConsumerWidget {
         child: Bars(
           labels: [for (final row in satellites) '${row['value']}'],
           values: [for (final row in satellites) (row['count'] as int).toDouble()],
-          colors: [for (final row in satellites) satelliteQuality(l, row['value'] as int).color],
+          colors: [for (final row in satellites) satelliteQuality(l, row['value'] as int, context.appColors).color],
         ),
       ),
       if (speed.isNotEmpty)
@@ -410,7 +411,7 @@ class AnalysisTab extends ConsumerWidget {
           child: Bars(
             labels: [for (final row in speed) '${row['value']}'],
             values: [for (final row in speed) (row['count'] as int).toDouble()],
-            color: Colors.blue,
+            color: context.appColors.blue,
           ),
         ),
     ];
@@ -437,8 +438,8 @@ class AnalysisTab extends ConsumerWidget {
                   radius: 60,
                   useRadiusInMeter: true,
                   color: (c['avg_signal'] == null
-                          ? Colors.grey
-                          : signalQuality(l, c['avg_signal'] as int).color)
+                          ? context.appColors.neutral
+                          : signalQuality(l, c['avg_signal'] as int, context.appColors).color)
                       .withValues(alpha: 0.55),
                 ),
             ]),
@@ -467,7 +468,7 @@ class AnalysisTab extends ConsumerWidget {
             LinearProgressIndicator(
               value: (used / budget).clamp(0, 1),
               minHeight: 10,
-              color: ratio > 1 ? Colors.red : (ratio > 0.8 ? Colors.orange : Colors.green),
+              color: ratio > 1 ? context.appColors.bad : (ratio > 0.8 ? context.appColors.warning : context.appColors.good),
               borderRadius: BorderRadius.circular(5),
             ),
             const SizedBox(height: 8),
@@ -484,7 +485,7 @@ class AnalysisTab extends ConsumerWidget {
             labels: [for (final d in daily) (d['day'] as String).substring(5).split('-').reversed.join('/')],
             values: [for (final d in daily) _num(d['estimatedBytes'])! / 1024],
             unit: ' KB',
-            color: Colors.purple,
+            color: context.appColors.purple,
             limit: budget / 30 / 1024,
             limitLabel: l.budget,
           ),
@@ -501,9 +502,14 @@ class _KpiGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
-        final columns = (constraints.maxWidth / 190).floor().clamp(2, 6);
-        return Wrap(children: [
-          for (final child in children) SizedBox(width: constraints.maxWidth / columns, child: child),
+        final most = (constraints.maxWidth / 190).floor().clamp(2, 6);
+        // As many rows as needed, the tiles spread over them: none is left alone after a full row
+        final columns = (children.length / (children.length / most).ceil()).ceil();
+        return Column(children: [
+          for (var i = 0; i < children.length; i += columns)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final child in children.skip(i).take(columns)) Expanded(child: child),
+            ]),
         ]);
       });
 }
@@ -699,8 +705,8 @@ class _TripMap extends ConsumerWidget {
                   layers: [
                     PolylineLayer(polylines: trackPolylines(data.positions, TrackColoring.plain, color)),
                     MarkerLayer(markers: [
-                      Marker(point: points.first, child: const Icon(Icons.trip_origin, color: Colors.green)),
-                      Marker(point: points.last, child: const Icon(Icons.flag, color: Colors.red)),
+                      Marker(point: points.first, child: Icon(Icons.trip_origin, color: context.appColors.good)),
+                      Marker(point: points.last, child: Icon(Icons.flag, color: context.appColors.bad)),
                     ]),
                   ],
                 ),

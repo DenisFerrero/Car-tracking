@@ -5,7 +5,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
-import 'add_device.dart' show deviceColors;
+import 'add_device.dart' show deviceColors, freeDeviceColor;
 import 'device/costs_screen.dart' show fuelTypeLabel, fuelTypes;
 
 /// Icon of a device: the phone of a person, a car with a tracker or fed by a phone
@@ -34,7 +34,7 @@ class _VehicleDialogState extends ConsumerState<_VehicleDialog> {
   final _name = TextEditingController();
   final _model = TextEditingController();
   String? _fuel;
-  Color _color = deviceColors[3];
+  late Color _color = freeDeviceColor(ref.read(devicesProvider).value ?? const [], deviceColors[3]);
   bool _busy = false;
 
   @override
