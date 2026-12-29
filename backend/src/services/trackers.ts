@@ -4,6 +4,7 @@ import type { Sql, Tx } from "../db.ts";
 import { badRequest, notFound } from "../http/errors.ts";
 import { COMMAND, RESULT } from "../protocol/protocol.ts";
 import { FUEL_TYPES } from "./costs.ts";
+import { dropIncidents } from "./incidents.ts";
 
 // Vehicles and the trackers installed in them. A vehicle is what the user sees (map,
 // history, km, deadlines, costs, areas, shares); a tracker is hardware installed in a
@@ -69,8 +70,9 @@ async function takeHardware (tx: Tx, id: number): Promise<Hardware> {
 	await tx`
 		UPDATE devices SET kind = 'vehicle', imei = NULL, manufacturer = '', model = 'vehicle', revision = '', firmware = '',
 			registered_at = NULL, offline_notified = false, downlink_counter = 0, auto_update = true, update_checked_at = NULL,
-			car_alarm_since = NULL
+			car_alarm_since = NULL, link_lost_at = NULL, towed_at = NULL
 		WHERE id = ${id}`;
+	await dropIncidents(tx, id);
 	// Commands and updates were for that tracker
 	await tx`UPDATE commands SET superseded = true WHERE device_id = ${id} AND result IS NULL`;
 	await tx`DELETE FROM firmware_updates WHERE device_id = ${id}`;
@@ -148,7 +150,7 @@ export async function clearFreeTracker (tx: Tx, id: number): Promise<void> {
 	await tx`DELETE FROM daily_stats WHERE device_id = ${id}`;
 	await tx`DELETE FROM daily_pending WHERE device_id = ${id}`;
 	await tx`DELETE FROM pending_events WHERE device_id = ${id}`;
-	await tx`UPDATE devices SET car_alarm_since = NULL WHERE id = ${id}`;
+	await tx`UPDATE devices SET car_alarm_since = NULL, link_lost_at = NULL WHERE id = ${id}`;
 }
 
 /**

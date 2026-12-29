@@ -47,6 +47,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- "Seen it" on the notification of an alarm, without opening the app -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false" />
         <!-- Service of the phone sharing: the name is fixed by flutter_foreground_task -->
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"

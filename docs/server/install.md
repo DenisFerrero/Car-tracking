@@ -21,6 +21,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `POSTGRES_HOST`, `DATABASE_NETWORK` | Host e rete interna del database condiviso (predefiniti `homelab-db`) |
 | `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | [Limiti delle connessioni](#limiti-delle-connessioni) al database in millisecondi (default 30000, 10000, 60000; 0 = nessuno) |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Conservazione dei dati, piano dati della SIM (grafico del traffico), avviso di tracker non raggiungibile |
+| `SILENCE_TRIP_MINUTES`, `SILENCE_ALARM_MINUTES` | Minuti senza risposta dopo cui parte l'avviso di [tracker muto](../app/features.md#tracker-muto), in viaggio (default 15) e dopo un allarme (10) |
 | `PHONE_RETENTION_DAYS` | Conservazione delle posizioni personali dei telefoni (default 30), più breve di quella dei veicoli |
 | `TRUST_PROXY` | Proxy davanti al backend, l'unico creduto per l'indirizzo di chi chiama (limiti di richieste, tentativi di accesso): nomi, IP o reti separati da virgole. Predefinito `traefik`, il container di homelab-edge: cambialo solo con un altro proxy, mai con un'intera rete condivisa |
 | `TIMEZONE` | Fuso dei giorni delle statistiche e degli orari delle aree |
@@ -33,6 +34,7 @@ segreti: stanno in file, vedi [Segreti](#segreti).
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Tasselli della mappa (OpenStreetMap di default, vedi sotto) |
 | `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache dei tasselli](#mappe) sul server (predefinita nel volume `tiles`, 2048 MB, 600 tasselli al minuto per indirizzo, 300 scaricati al minuto dal fornitore per tutto il server); `MAP_TILE_CACHE_DIR` vuota per spegnerla |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Posizione stimata dalla cella](opencellid.md) senza fix GNSS: paesi di OpenCelliD scaricati sempre (predefinito `222`, Italia), giorni per cui si tengono quelli dove sono stati i tracker (90) e API per le celle mancanti, es. `https://api.beacondb.net/v1/geolocate` |
+| `DOCUMENTS_DIR` | Cartella dei [documenti](#documenti) nel container (predefinita `/documents`, cioè `./documents` sul server); vuota = funzione spenta e nascosta nell'app |
 | `BACKEND_IMAGE` | Immagine delle release (`ghcr.io/<proprietario>/<repository>:1`, vedi [Avvio](#3-avvio) e [Aggiornamenti](updates.md)); vuota = compilata sul server |
 
 I file con segreti (`.env`, `secrets/`, `firmware/secrets.h`, keystore Android) sono esclusi
@@ -134,6 +136,20 @@ di `edge/service.toml`).
 I segreti della pipeline di GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) non vanno nel `.env`: vedi
 [Release e pipeline](../development/releases.md#segreti-e-variabili).
+
+## Documenti
+
+I [documenti e le ricevute](../app/features.md#documenti-e-ricevute) dei veicoli stanno cifrati in
+`documents/`, accanto al compose. Da creare una volta, per l'utente del backend (uid 1000):
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 700 documents
+```
+
+Se manca, Docker la crea di root: il server parte lo stesso, ma i documenti restano spenti e il
+[log della piattaforma](logs.md) lo segnala. Basta correggere il proprietario
+(`sudo chown 1000:1000 documents`) e riavviare il backend. Anche questa cartella va nella
+[copia fuori dal server](backup.md#copia-fuori-dal-server).
 
 ## 2. Esposizione: una sola porta sul router
 

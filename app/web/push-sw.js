@@ -18,7 +18,8 @@ self.addEventListener("push", event => {
 	event.waitUntil(self.registration.showNotification(message.title, {
 		body: message.body,
 		tag: carAlarm ? `car_alarm_${message.deviceId}` : String(message.id),
-		renotify: carAlarm,
+		// An alarm nobody has seen arrives again
+		renotify: carAlarm || message.incident != null,
 		icon: "icons/Icon-192.png",
 		badge: "icons/badge-96.png",
 		// The alarms of the anti-theft stay until a click

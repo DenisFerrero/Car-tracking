@@ -65,6 +65,9 @@ On top of these values:
 | Reconnections with poor coverage, 10 a day | ~2 MB |
 | Alarms: ~8.7 KB each (connection, 7 points in 60 seconds, a confirmation per point). Worst case: a false alarm at the end of every pause (10 minutes) for the whole month, about 3,750 | up to ~33 MB |
 | Alarms of the car's own anti-theft (`ALARM_INPUT_SENSE`, optional): ~10-15 KB each (connection, a point every 10 seconds while it sounds and for 60 seconds after, the end point), up to ~40 KB if it sounds for 15 minutes. No byte more without alarms: start and end travel in the events byte, the HELLO grows by 1 byte | ~0.1 MB with 10 alarms |
+| Car carried away after an alarm: a point with its confirmation every 30 seconds, ~34 KB per hour, 6 hours at most | ~0.2 MB each |
+| **Stolen car** (`THEFT`), parked: a connection every 15 minutes, ~29 KB per hour (half on the backup battery alone) | ~21 MB if it lasts all month |
+| **Stolen car**, moving: an upload every 15 seconds, ~47 KB per hour with one point, ~53 KB with three | like ordinary driving |
 | Alarm not delivered (no network or server): up to 5 more attempts, ~7 KB each when the server answers; at most 10 between two heartbeats (theoretical worst case, all month: ~13 MB) | ~35 KB per alarm |
 | Daily update check (`AUTO_UPDATE 1`) | ~4 KB |
 | A firmware update (image of ~1.15 MB with the headers) | ~1.3 MB |
@@ -72,7 +75,7 @@ On top of these values:
 Total with `BATCH_SIZE 3` and few alarms: **~4 MB** (A), **~7 MB** (B), **~15 MB** (C).
 
 **Realistic worst case** (profile C, `BATCH_SIZE 1`, continuous false alarms, 10 reconnections
-a day, a firmware update): **~66 MB/month**, below a **100 MB/month** SIM. A `LIVE` session
+a day, a firmware update): **~66 MB/month**, below a **100 MB/month** SIM. With a theft open all month it reaches ~87 MB. A `LIVE` session
 costs like `BATCH_SIZE 1`, ~120 KB per hour.
 
 To use less:

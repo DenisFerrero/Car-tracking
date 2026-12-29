@@ -121,8 +121,14 @@ frame.
 | `LIVE` | secondi (0 = stop) | Ogni campione è registrato e inviato subito |
 | `ANTITHEFT` | secondi (0 = riattiva) | Allarmi sospesi (es. auto dal meccanico) |
 | `LOCATE` | - | Una posizione appena possibile (scade dopo un'ora) |
+| `THEFT` | secondi (0 = fine) | Auto rubata: posizioni più frequenti, anche da ferma; la pausa dell'antifurto è ignorata |
 
 Con l'auto parcheggiata il tracker dorme: un comando arriva al risveglio successivo.
+
+`THEFT` parte solo verso un tracker che nell'HELLO dichiara di conoscerlo (bit `0x40`): un firmware più
+vecchio rifiuterebbe tutto il frame, e riceve `LIVE` al suo posto. Dura 7 giorni e il server lo rinnova 2
+giorni prima della fine. Il tracker lo dimentica se resta senza corrente: il bit `0x80` dell'HELLO dice se
+è attivo, e il server lo manda di nuovo se manca o lo spegne se il furto è chiuso.
 
 **Orologio**: l'ora UTC arriva dal GNSS o, senza fix, dal timestamp autenticato dei frame del
 server. Un frame qualsiasi la sposta solo in avanti (un vecchio frame ripetuto non può
@@ -138,7 +144,8 @@ punti finiscano oltre i 10 minuti nel futuro e il server li scarti.
    (produttore, modello e revisione del modem, versione del firmware e, in un varint finale,
    le opzioni hardware: bit `0x01` = antifurto dell'auto collegato, `0x02` = alimentazione
    staccata, `0x04` = tensione della batteria, `0x08` = quadro attivo basso, `0x10` =
-   opzioni salvate nel tracker, `0x20` = GNSS esterno; i firmware più vecchi non lo mandano o
+   opzioni salvate nel tracker, `0x20` = GNSS esterno, `0x40` = conosce il comando
+   `THEFT`, `0x80` = `THEFT` attivo; i firmware più vecchi non lo mandano o
    mandano solo il primo). A chi ha un'opzione non salvata, o il GNSS esterno, il server non offre
    le immagini ufficiali, che le perderebbero;
    il server deriva la chiave dall'IMEI, verifica il tag e risponde con un ACK con l'id e il

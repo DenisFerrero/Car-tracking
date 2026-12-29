@@ -7,11 +7,13 @@ import { allowDecompression, allowLongStatements, connect, MAINTENANCE_TIMEOUT_M
 import type { Sql } from "./db.ts";
 import { oidcSettings, OidcClient } from "./auth/oidc.ts";
 import { DeviceSecrets } from "./crypto/device.ts";
+import { COMMAND } from "./protocol/protocol.ts";
 import { Sessions, validSessions } from "./http/session.ts";
 import { Alarms } from "./services/alarms.ts";
 import { Cells } from "./services/cells.ts";
 import { Commands } from "./services/commands.ts";
 import { Firmware } from "./services/firmware.ts";
+import { Documents } from "./services/documents.ts";
 import { FuelPrices } from "./services/fuel.ts";
 import { purgePresence } from "./services/drivers.ts";
 import { FuelStations } from "./services/stations.ts";
@@ -27,7 +29,10 @@ import { Push } from "./services/push.ts";
 import { WebPush } from "./services/web-push.ts";
 import { capturing, PlatformLog } from "./services/platform-log.ts";
 import { Releases } from "./services/releases.ts";
+import { runIncidents } from "./services/incidents.ts";
 import { runParkings } from "./services/parking.ts";
+import { runSilence } from "./services/silence.ts";
+import { announceTheft, renewThefts } from "./services/theft.ts";
 import { notifyLongStops } from "./services/stops.ts";
 import { purgeLinks } from "./routes/links.ts";
 import { sendMonthlySummaries } from "./services/summary.ts";
@@ -38,6 +43,8 @@ import type { GatewayOptions } from "./tracker/gateway.ts";
 
 const JOB_INTERVAL = 10 * 60e3;
 const SHARE_JOB_INTERVAL = 60e3;
+/** Alarms without an answer: the waits are of a few minutes */
+const INCIDENT_JOB_INTERVAL = 30e3;
 /** Notifications of new errors to the administrators per hour, the others only in the log */
 const ADMIN_ALERTS_PER_HOUR = 6;
 
@@ -163,6 +170,7 @@ export async function runJobs (ctx: Context): Promise<string[]> {
 		}));
 	});
 	await step("longStops", () => notifyLongStops(ctx));
+	await step("thefts", () => renewThefts(ctx));
 	// Summaries of the days and checks of the cars: every hour is enough
 	if (Date.now() - lastDailyRun >= 3600e3) {
 		lastDailyRun = Date.now();
@@ -178,6 +186,7 @@ export async function runJobs (ctx: Context): Promise<string[]> {
 		void ctx.cells.refreshIfStale().catch(error => ctx.log.warn({ err: error }, "OpenCelliD cells not checked"));
 		await step("slowQueries", () => ctx.platformLog.snapshotQueries(ctx.sql));
 		await step("links", () => purgeLinks(ctx));
+		await step("documents", () => ctx.documents.tidy(ctx.sql));
 		await step("driverPresence", () => purgePresence(ctx.sql, ctx.config.RETENTION_DAYS));
 		await step("places", () => ctx.places.purge(ctx.config.PHONE_RETENTION_DAYS));
 	}
@@ -233,6 +242,8 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 	if (!(config.FCM_SERVICE_ACCOUNT && config.FCM_APP) && (config.FCM_SERVICE_ACCOUNT || config.FCM_APP)) log.warn("Push on Android off: both FCM_SERVICE_ACCOUNT and FCM_APP are needed");
 	const push = new Push(sql, of("push"), android, new WebPush(config.CRYPTO_MASTER_KEY, config.PUBLIC_URL), config.TIMEZONE, config.OIDC_REAUTH_DAYS);
 	const places = new Places(sql, of("places"), config.GEOCODING_URL);
+	const documents = new Documents(of("documents"), config.DOCUMENTS_DIR, config.CRYPTO_MASTER_KEY);
+	await documents.start();
 	const notifier = new Notifier(sql, hub, push, places);
 	const widgets = new WidgetUpdates(push);
 	// Entries recorded so far wait in memory until here
@@ -261,6 +272,7 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		fuel: new FuelPrices(sql, of("fuel"), config.FUEL_PRICES_URL),
 		stations: new FuelStations(sql, of("stations"), config.FUEL_STATIONS_URL),
 		places,
+		documents,
 		widgets,
 		releases: new Releases(sql, of("releases"), firmware, notifier, { repo: config.GITHUB_REPO, apiUrl: config.GITHUB_API_URL, token: config.GITHUB_TOKEN }),
 		cells: new Cells(sql, of("cells"), config.CELL_GEOLOCATION_URL, {
@@ -269,6 +281,12 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 		}),
 		platformLog
 	};
+
+	// The answer of the tracker of a stolen car: "waiting" becomes "active" on the open page
+	commands.onChange((deviceId, row) => {
+		if (row.result === null || !row.payload.some(item => item.id === COMMAND.THEFT)) return;
+		void announceTheft(ctx, deviceId).catch(error => log.warn({ err: error, deviceId }, "State of a theft not told"));
+	});
 
 	const gateway = new Gateway(ctx, ctx.cells, trackerOptions);
 	commands.setDownlink(gateway);
@@ -288,11 +306,14 @@ export async function startServer (config: Config, output: FastifyBaseLogger = p
 			working.add(current);
 		}, ms);
 	};
+	const startedAt = Date.now();
 	const jobs = [
 		every(() => runJobs(ctx), JOB_INTERVAL, "Jobs failed"),
 		every(() => expireShares(ctx), SHARE_JOB_INTERVAL, "Share expiry failed"),
 		// Parking reminders: the minute matters
 		every(() => runParkings(ctx), SHARE_JOB_INTERVAL, "Parking job failed"),
+		every(() => runSilence(ctx, gateway, startedAt), SHARE_JOB_INTERVAL, "Check of the silent trackers failed"),
+		every(() => runIncidents(ctx), INCIDENT_JOB_INTERVAL, "Alarms without an answer not told again"),
 		every(() => resumeDelivery(ctx), SHARE_JOB_INTERVAL, "Alarms waiting not told")
 	];
 	// Alarms and push messages that a stop of the server left behind

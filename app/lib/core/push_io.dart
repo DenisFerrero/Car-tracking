@@ -34,6 +34,9 @@ const _keyKey = 'push.key';
 const _languageKey = 'push.language';
 const _endedKey = 'push.ended.';
 const _icon = 'ic_notification';
+
+/// "Seen it" on a notification: the action carries the alarm
+const _seenAction = 'seen:';
 const _alarmChannel = MethodChannel('car_tracking/alarm');
 
 PushDevice platformPushDevice() =>
@@ -108,11 +111,55 @@ Future<void> _show(FlutterLocalNotificationsPlugin plugin, PushMessage message, 
         category: call != null ? AndroidNotificationCategory.call : (message.kind == 'car_alarm' ? AndroidNotificationCategory.alarm : null),
         fullScreenIntent: call != null,
         silent: silent,
+        actions: [
+          if (message.incident != null)
+            AndroidNotificationAction('$_seenAction${message.incident}', lookupAppLocalizations(Locale(language)).alarmSeenAction),
+        ],
         // The time of the event, not of its arrival
         when: message.at?.millisecondsSinceEpoch,
       ),
     ),
   );
+}
+
+/// An alarm seen on another phone, or by the other person told: its notifications go, the siren stops
+Future<void> _dismiss(FlutterLocalNotificationsPlugin plugin, PushMessage message) async {
+  if (message.deviceId != null) await plugin.cancel(id: _carAlarmId(message.deviceId!));
+  for (final id in message.ids) {
+    await plugin.cancel(id: id & 0x7fffffff);
+  }
+}
+
+/// "Seen it" pressed on a notification, with the app closed too. Not arrived: said, or the user would
+/// believe that nobody else is going to be told
+@pragma('vm:entry-point')
+Future<void> pushNotificationAction(NotificationResponse response) async {
+  final incident = response.actionId?.startsWith(_seenAction) == true ? int.tryParse(response.actionId!.substring(_seenAction.length)) : null;
+  if (incident == null) return;
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await (await ApiClient.create()).post('/api/alarms/$incident/seen');
+  } on ApiException catch (error) {
+    // Too old, or no longer of this user: nothing waits for an answer
+    if (error.status == 404) return;
+    final language = await _storage.read(key: _languageKey) ?? 'en';
+    final l = lookupAppLocalizations(Locale(language));
+    final call = CarAlarmCall.fromPayload(response.payload ?? '');
+    final plugin = FlutterLocalNotificationsPlugin();
+    await plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings(_icon)));
+    await _show(
+      plugin,
+      PushMessage(
+        id: response.id ?? 0,
+        channel: 'alarm',
+        title: l.alarmSeenFailed,
+        body: l.alarmSeenFailedBody,
+        route: call?.route ?? response.payload ?? '/notifications',
+        incident: incident,
+      ),
+      language,
+    );
+  }
 }
 
 /// The message as it must sound now: the end of a car alarm is remembered, Google can bring it
@@ -151,7 +198,11 @@ Future<void> pushBackgroundMessage(RemoteMessage remote) async {
   // The car of the widget of the home screen changed: drawn again, nothing to show
   if (message.kind == 'widget') return _redrawWidget(message);
   final plugin = FlutterLocalNotificationsPlugin();
-  await plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings(_icon)));
+  await plugin.initialize(
+    settings: const InitializationSettings(android: AndroidInitializationSettings(_icon)),
+    onDidReceiveBackgroundNotificationResponse: pushNotificationAction,
+  );
+  if (message.kind == 'alarm_dismiss') return _dismiss(plugin, message);
   await _show(plugin, await _heard(message), await _storage.read(key: _languageKey) ?? 'en');
 }
 
@@ -211,7 +262,7 @@ class AndroidPushDevice implements PushDevice {
   @override
   Future<void> silenceCarAlarm(CarAlarmCall call) async {
     final message = PushMessage(
-        id: 0, channel: 'car_alarm', kind: 'car_alarm', deviceId: call.deviceId, title: call.title, body: call.body, route: call.route);
+        id: 0, channel: 'car_alarm', kind: 'car_alarm', deviceId: call.deviceId, title: call.title, body: call.body, route: call.route, incident: call.incident);
     await _show(_plugin, message, await _storage.read(key: _languageKey) ?? 'en', silent: true);
   }
 
@@ -236,7 +287,9 @@ class AndroidPushDevice implements PushDevice {
     _started = true;
     await _plugin.initialize(
       settings: const InitializationSettings(android: AndroidInitializationSettings(_icon)),
-      onDidReceiveNotificationResponse: (response) => _selected(response.payload),
+      onDidReceiveNotificationResponse: (response) =>
+          response.actionId == null ? _selected(response.payload) : pushNotificationAction(response),
+      onDidReceiveBackgroundNotificationResponse: pushNotificationAction,
     );
     final launch = await _plugin.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp == true) _selected(launch!.notificationResponse?.payload);
@@ -248,6 +301,7 @@ class AndroidPushDevice implements PushDevice {
       final opened = await _open(remote);
       // The widget follows the open app by itself (realtime channel)
       if (opened == null || opened.kind == 'widget') return;
+      if (opened.kind == 'alarm_dismiss') return _dismiss(_plugin, opened);
       final message = await _heard(opened);
       await _show(_plugin, message, await _storage.read(key: _languageKey) ?? 'en');
       if (message.carAlarmCall case final call?) _calls.add(call);

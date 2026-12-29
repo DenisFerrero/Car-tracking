@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { api, fill, open, outside, press, response, reveal, shown, signedIn, t, tap, watching } from "./support.ts";
-import { Tracker, point } from "./tracker.ts";
+import { EVENT, STATUS, Tracker, point } from "./tracker.ts";
 
 // Two people, each in a browser of their own: the administrator and Bea become friends with
 // the personal code, the administrator shares a tracker with her; Bea follows it in real time,
-// view only (the screens and the API refuse the rest); the share revoked takes it away from
+// view only (the screens and the API refuse the rest); an alarm the owner doesn't answer reaches
+// her, and her answer closes it for both; the share revoked takes it away from
 // her page without reloading it.
 
 test.describe.configure({ mode: "serial" });
@@ -83,6 +84,36 @@ test("shared view only: followed in real time, nothing else", async () => {
 		const refused = await bea.request.fetch(path, { method, data, headers: { origin: process.env.BASE_URL! } });
 		expect([403, 404], `${method} ${path}`).toContain(refused.status());
 	}
+});
+
+test("alarm without an answer: told to the contact, who answers for the owner", async () => {
+	// Bea chosen in the settings of the vehicle
+	await open(owner, `/devices/${device}?tab=4`);
+	const contact = owner.getByRole("button", { name: new RegExp(`^${t("followupContact")}`) });
+	await press(await reveal(owner, contact));
+	const saved = response(owner, `/api/devices/${device}/alarm-followup`, "PATCH");
+	await press(owner.getByRole("button", { name: "Bea Bianchi", exact: true }));
+	expect((await saved).ok()).toBe(true);
+
+	// Hit while parked: the owner sees the alarm, Bea doesn't yet
+	await open(bea, `/devices/${device}`);
+	await open(owner, `/devices/${device}`);
+	tracker.send([point(ago(0), 45.071, 7.681, { speed: 0, status: STATUS.ALARM, events: EVENT.CRASH })]);
+	const seen = { name: t("alarmSeenAction"), exact: true };
+	await expect(owner.getByRole("button", seen)).toBeVisible();
+	await expect(bea.getByRole("button", seen)).toHaveCount(0);
+
+	// Seven minutes without an answer (the job runs every 30 seconds)
+	await outside("unanswered");
+	await expect(bea.getByRole("button", seen)).toBeVisible({ timeout: 45_000 });
+	await expect(shown(bea, t("incidentOwnerSilent", { name: "Amministratore" }))).toBeVisible();
+	await expect(shown(owner, t("incidentContactTold"))).toBeVisible();
+
+	await tap(bea, t("alarmSeenAction"));
+	await expect(bea.getByRole("button", seen)).toHaveCount(0);
+	await expect(owner.getByRole("button", seen)).toHaveCount(0);
+	await open(owner, "/notifications");
+	await expect(shown(owner, t("alarmSeenTitle", { name: "Bea Bianchi" }))).toBeVisible();
 });
 
 test("share revoked: gone from her page", async () => {

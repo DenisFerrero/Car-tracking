@@ -1,6 +1,7 @@
 # Secrets: templates in .env.example and the secrets.example.h files; files of the server
 .env
 secrets/
+/documents/
 firmware/secrets.h
 
 # Build outputs and dependencies

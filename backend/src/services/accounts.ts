@@ -27,11 +27,17 @@ export async function releaseDevice (sql: Sql, id: number, kind: DeviceKind): Pr
 		await tx`DELETE FROM notifications WHERE device_id = ${id}`;
 		await tx`DELETE FROM notification_settings WHERE device_id = ${id}`;
 		await tx`DELETE FROM geofences WHERE device_id = ${id}`;
+		await tx`DELETE FROM alarm_incidents WHERE device_id = ${id}`;
+		await tx`DELETE FROM silences WHERE device_id = ${id}`;
+		await tx`DELETE FROM quiet_places WHERE device_id = ${id}`;
+		await tx`DELETE FROM thefts WHERE device_id = ${id}`;
 		await tx`DELETE FROM firmware_updates WHERE device_id = ${id}`;
 		// Car of the previous owner: statistics, trip log, deadlines, odometer, costs
 		await tx`DELETE FROM daily_stats WHERE device_id = ${id}`;
 		await tx`DELETE FROM trip_tags WHERE device_id = ${id}`;
 		await tx`DELETE FROM driver_presence WHERE device_id = ${id}`;
+		await tx`DELETE FROM documents WHERE device_id = ${id}`;
+		await tx`DELETE FROM expenses WHERE device_id = ${id}`;
 		await tx`DELETE FROM maintenance WHERE device_id = ${id}`;
 		await tx`DELETE FROM maintenance_log WHERE device_id = ${id}`;
 		await tx`DELETE FROM vehicle_rates WHERE device_id = ${id}`;
@@ -48,7 +54,7 @@ export async function releaseDevice (sql: Sql, id: number, kind: DeviceKind): Pr
 				UPDATE devices SET name = '', color = '#1E88E5', battery = NULL, paused_until = NULL, odometer_base = NULL,
 					odometer_day = NULL, battery_health_alerted_at = NULL, vehicle_model = '', fuel_unit = 'l_per_100km',
 					fuel_type = NULL, fuel_price_auto = false, rates_from_refuels = true, parking_prompt = false, auto_update = true,
-					archived_at = NULL WHERE id = ${id}`;
+					archived_at = NULL, link_lost_at = NULL, plate = '', vin = '', towed_at = NULL WHERE id = ${id}`;
 		}
 		return removed.map(row => row.user_id);
 	});

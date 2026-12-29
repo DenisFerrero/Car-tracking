@@ -7,11 +7,12 @@ import type { TripCost } from "./costs.ts";
 import { daysOf, today } from "./daily.ts";
 import { eachOf } from "./each.ts";
 import { deviceName } from "./notifier.ts";
+import { loadExpenses, sumAmounts } from "./expenses.ts";
 import { loadRefuels, measure, summary as refuelSummary } from "./refuels.ts";
 import { deadlineState, kmPerDay, odometer } from "./vehicle.ts";
 
 // Summary of a month for a user: for each device owned km, driving time, trips, costs of
-// the trips, mileage allowance of the business km, refuels and bytes on the SIM, the totals
+// the trips, mileage allowance of the business km, refuels, other expenses and bytes on the SIM, the totals
 // with the month before, and the deadlines coming up (by km also when they are expected). At the start of every month (from SUMMARY_HOUR, local time) the
 // users who want it get a notification with the totals of the month just ended; the app
 // opens the summary. One notification per user and month (monthly_summaries).
@@ -36,6 +37,10 @@ export interface DeviceMonth {
 	/** Litres or kWh of the refuels and of the consumption */
 	energyUnit: "l" | "kWh";
 	refuels: { count: number; litres: number; cost: number | null; consumption: number | null };
+	/** Expenses other than the fuel, null without any */
+	expenses: number | null;
+	/** Really spent: refuels and expenses */
+	spent: number | null;
 	/** Trackers: bytes on the SIM */
 	trafficBytes: number | null;
 	alarms: number;
@@ -47,6 +52,8 @@ export interface MonthTotals {
 	trips: number;
 	cost: number | null;
 	refuelCost: number | null;
+	/** Refuels and other expenses */
+	spent: number | null;
 	reimbursement: number | null;
 }
 
@@ -77,6 +84,7 @@ async function devicesMonth (sql: Sql, timeZone: string, devices: { id: number; 
 		const profile = await vehicleProfile(sql, device.id);
 		const refuels = measure(await loadRefuels(sql, device.id)).filter(item => item.day >= from && item.day <= to);
 		const totals = refuelSummary(refuels);
+		const expenses = sumAmounts((await loadExpenses(sql, device.id, { from, to })).map(item => item.amount));
 		const sum = (key: "distanceKm" | "businessKm" | "personalKm" | "drivingMin" | "trips" | "alarms" | "trafficBytes") =>
 			days.reduce((total, item) => total + item[key], 0);
 		return {
@@ -96,6 +104,8 @@ async function devicesMonth (sql: Sql, timeZone: string, devices: { id: number; 
 				: null,
 			energyUnit: energyUnit(profile.fuelType),
 			refuels: { count: totals.count, litres: totals.litres, cost: totals.cost, consumption: totals.averageConsumption },
+			expenses,
+			spent: sumAmounts([totals.cost, expenses]),
 			trafficBytes: device.kind === "tracker" ? sum("trafficBytes") : null,
 			alarms: sum("alarms")
 		};
@@ -109,6 +119,7 @@ function totalsOf (devices: DeviceMonth[]): MonthTotals {
 		trips: devices.reduce((sum, item) => sum + item.trips, 0),
 		cost: sumOrNull(devices.map(item => item.cost?.cost ?? null)),
 		refuelCost: sumOrNull(devices.map(item => item.refuels.cost)),
+		spent: sumOrNull(devices.map(item => item.spent)),
 		reimbursement: sumOrNull(devices.map(item => item.reimbursement))
 	};
 }
@@ -159,14 +170,15 @@ export async function sendMonthlySummaries (ctx: Context, now = new Date()): Pro
 	if (Number(local.hour) < SUMMARY_HOUR) return 0;
 	const month = previousMonth(`${local.year}-${local.month}`);
 	const { from, to } = monthDays(month);
-	// Users with a device that drove or was refuelled in the month, not notified yet
+	// Users with a device that drove, was refuelled or had an expense in the month, not notified yet
 	const users = await sql<{ id: number }[]>`
 		SELECT u.id FROM users u WHERE u.monthly_summary AND NOT u.disabled
 			AND NOT EXISTS (SELECT 1 FROM monthly_summaries s WHERE s.user_id = u.id AND s.month = ${from}::date)
 			AND EXISTS (SELECT 1 FROM device_users du JOIN devices d ON d.id = du.device_id
 				WHERE du.user_id = u.id AND du.role = 'owner' AND d.archived_at IS NULL AND (
 					EXISTS (SELECT 1 FROM daily_stats s WHERE s.device_id = d.id AND s.day BETWEEN ${from}::date AND ${to}::date AND s.distance_km > 0)
-					OR EXISTS (SELECT 1 FROM refuels r WHERE r.device_id = d.id AND r.day BETWEEN ${from}::date AND ${to}::date)))`;
+					OR EXISTS (SELECT 1 FROM refuels r WHERE r.device_id = d.id AND r.day BETWEEN ${from}::date AND ${to}::date)
+					OR EXISTS (SELECT 1 FROM expenses e WHERE e.device_id = d.id AND e.day BETWEEN ${from}::date AND ${to}::date)))`;
 	let sent = 0;
 	await eachOf(users, async user => {
 		const { totals } = await monthSummary(sql, config.TIMEZONE, user.id, month);

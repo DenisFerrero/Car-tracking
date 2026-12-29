@@ -88,8 +88,8 @@ disturbare*):
 | Canale | Notifiche | Priorità |
 | :--- | :--- | :--- |
 | Antifurto dell'auto | allarme dell'antifurto dell'auto collegato al tracker | massima, sveglia il telefono, con la sua sirena |
-| Allarmi antifurto | movimento, inclinazione, alimentazione staccata, possibile incidente | massima, sveglia il telefono |
-| Avvisi | batteria, tracker non raggiungibile, aree, soste, nuovo accesso | alta, sveglia il telefono |
+| Allarmi antifurto | movimento, inclinazione, alimentazione staccata, possibile incidente, auto portata via, tracker muto, allarme a cui il proprietario non risponde | massima, sveglia il telefono |
+| Avvisi | batteria, tracker non raggiungibile, aree, soste, nuovo accesso, allarme visto da un'altra persona | alta, sveglia il telefono |
 | Informazioni | riepilogo del mese, manutenzioni e il resto | normale |
 
 Sulla schermata di blocco il testo resta nascosto finché il telefono non viene sbloccato.
@@ -108,9 +108,10 @@ l'app rilegge lo stato dal server e ridisegna il widget. Solo finché l'utente v
   *Non disturbare* che lascia passare le sveglie. L'app non offre scelte di suono; dalle
   impostazioni di Android si può comunque cambiare.
 - **Proprietario: come una chiamata**. Con il telefono bloccato o lo schermo spento lo schermo
-  si accende con la schermata d'allarme sopra il blocco: veicolo e ora, *Segui in tempo reale*
-  (apre la mappa live e attiva il live per 30 minuti; l'app chiede il suo sblocco) e
-  *Silenzia*. La schermata non mostra la posizione, che resta dietro lo sblocco. Con il
+  si accende con la schermata d'allarme sopra il blocco: veicolo e ora, *Ho visto* (risponde
+  all'allarme e ferma la sirena su tutti i telefoni), *Segui in tempo reale*
+  (risponde, apre la mappa live e attiva il live per 30 minuti; l'app chiede il suo sblocco) e
+  *Silenzia* (solo questo telefono: l'allarme aspetta ancora una risposta). La schermata non mostra la posizione, che resta dietro lo sblocco. Con il
   telefono in uso Android mostra invece la notifica in alto; con l'app aperta la schermata
   d'allarme compare subito.
 - **Allarme vecchio o già finito**: se sono passati più di 10 minuti, o la fine è già arrivata,
@@ -125,6 +126,16 @@ l'app rilegge lo stato dal server e ridisegna il widget. Solo finché l'utente v
   schermo* porta all'impostazione.
 - Nel **browser** la notifica resta finché non viene toccata, senza sirena propria: i browser
   non lo permettono.
+
+### Allarmi che aspettano una risposta
+
+Le notifiche degli [allarmi senza risposta](../app/features.md#se-nessuno-risponde-a-un-allarme)
+hanno il pulsante **Ho visto**, che funziona anche con l'app chiusa. Se la risposta non arriva al
+server (telefono senza rete) una notifica lo dice, perché l'allarme continua. Quando qualcuno
+risponde, il server manda un push silenzioso che toglie le notifiche di quell'allarme dagli altri
+telefoni. Nel browser la notifica apre la mappa live, con lo stesso pulsante nel banner. Le app più
+vecchie del server non conoscono questo push e possono mostrare una notifica vuota: vanno
+aggiornate.
 
 ## Limiti
 

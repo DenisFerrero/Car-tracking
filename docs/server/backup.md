@@ -25,10 +25,16 @@ il controllo è fallito o ha più di 9 giorni. Il backend legge solo i due file 
 Un backup sullo stesso disco non protegge da un guasto o da un furto del server. La copia la fa
 homelab-edge (sua guida *Copia dei backup fuori dal server*): un solo job restic, in un
 repository **cifrato** (S3, Backblaze B2, SFTP, un disco di rete...), copia i dump dei database
-e, per car-tracking, la cartella `secrets/` (campo `backup` di `edge/service.toml`).
+e, per car-tracking, le cartelle `secrets/` e `documents/` (campo `backup` di `edge/service.toml`; su
+un server già in uso rilancia `offsite.py setup` di homelab-edge perché la copia comprenda anche i documenti).
 **Conserva la password di restic e `secrets/crypto_master_key` in un gestore di password fuori
 dal server**: senza la prima il repository non si legge, senza la seconda i tracker non si
-collegano più al server ripristinato.
+collegano più al server ripristinato e i documenti dei veicoli non si aprono più.
+
+I [documenti](install.md#documenti) non sono nei dump: nel database ci sono solo l'elenco e le chiavi. Il file di un
+documento eliminato resta 30 giorni in `documents/removed/`: ripristinando un dump di quei giorni il
+backend lo rimette al suo posto da solo. Su un altro server ripristina dalla copia esterna anche
+`documents/`, con lo stesso proprietario (uid 1000).
 
 ## Ripristino
 

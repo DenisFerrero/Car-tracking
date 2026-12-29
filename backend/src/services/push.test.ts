@@ -8,6 +8,7 @@ import type { NotificationData, NotificationKind } from "../i18n.ts";
 import { Harness, SKIP, waitFor } from "../test/harness.ts";
 import type { User } from "../test/harness.ts";
 import { aboutToken, parseFirebaseApp, parseServiceAccount } from "./fcm.ts";
+import { runIncidents } from "./incidents.ts";
 import { channelOf, sealForPhone, targetRoute } from "./push.ts";
 import { WebPush, allowedEndpoint, encrypt } from "./web-push.ts";
 
@@ -18,7 +19,8 @@ import { WebPush, allowedEndpoint, encrypt } from "./web-push.ts";
 const KINDS: NotificationKind[] = [
 	"motion", "tilt", "power_lost", "low_battery", "car_alarm", "car_alarm_end", "offline", "online", "geofence_enter", "geofence_exit", "phone_battery",
 	"long_stop", "battery_health", "maintenance", "firmware", "monthly_summary", "platform_error", "parking_prompt",
-	"parking_reminder", "parking_expired", "new_login", "speeding", "usage_hours", "crash", "push_moved"
+	"parking_reminder", "parking_expired", "new_login", "speeding", "usage_hours", "crash", "push_moved",
+	"silence", "alarm_contact", "alarm_seen"
 ];
 
 /** A browser: its keys and the decryption of a Web Push body (RFC 8291) */
@@ -57,7 +59,7 @@ test("texts of every kind in both languages", () => {
 	const data: NotificationData = {
 		device: "Panda", area: "Casa", battery: 12, hours: 3, voltage: 12.1, maintenance: "tax", due: "soon", days: 5, km: -1200,
 		expected: "2026-12-20", version: "2.4.0", automatic: true, month: "2026-11", distanceKm: 1234, trips: 1, cost: 56.5,
-		minutes: 10, source: "cells", message: "boom", others: 2, client: "app", agent: "", time: "2026-12-03T10:15:00Z"
+		minutes: 10, by: "Anna", alarm: "power_lost", after: "trip", source: "cells", message: "boom", others: 2, client: "app", agent: "", time: "2026-12-03T10:15:00Z"
 	};
 	const now = new Date("2026-12-03T20:00:00Z");
 	for (const locale of LOCALES) {
@@ -73,6 +75,9 @@ test("texts of every kind in both languages", () => {
 	assert.equal(notificationText("it", "maintenance", { ...data, due: "due", days: 0, km: undefined, expected: undefined }, "UTC", now).title, "Scadenza: Bollo");
 	assert.equal(notificationText("en", "monthly_summary", { ...data, cost: null }, "UTC", now).body, "1,234 km · 1 trip");
 	assert.equal(notificationText("it", "platform_error", { ...data, others: 0 }, "UTC", now).title, "Errore nuovo nel log");
+	assert.deepEqual(notificationText("it", "alarm_contact", data, "Europe/Rome", now),
+		{ title: "Anna non risponde a un allarme", body: "Panda, alimentazione scollegata, ore 11:15: controlla tu" });
+	assert.equal(notificationText("en", "silence", { ...data, after: "alarm" }, "UTC", now).title, "Tracker silent during an alarm");
 	// Another day, in the time zone of the platform: with its date
 	const late = new Date("2026-12-04T08:00:00Z");
 	assert.equal(notificationText("it", "motion", data, "Europe/Rome", late).body, "Panda, ore 11:15 del 3 dicembre");
@@ -88,6 +93,8 @@ test("channels and pages of the notifications", () => {
 	assert.equal(targetRoute("monthly_summary", null, data, false), "/account/summary?month=2026-11");
 	assert.equal(targetRoute("motion", 4, data, true), "/devices/4?tab=1");
 	assert.equal(targetRoute("motion", 4, data, false), "/devices/4?tab=0");
+	assert.deepEqual(["silence", "alarm_contact", "alarm_seen"].map(kind => channelOf(kind as NotificationKind)), ["alarm", "alarm", "alert"]);
+	assert.equal(targetRoute("silence", 4, data, true), "/devices/4?tab=0");
 	assert.equal(targetRoute("parking_reminder", 4, data, true), "/devices/4?tab=0");
 });
 
@@ -378,6 +385,31 @@ describe("push notifications", { skip: SKIP }, () => {
 	};
 	const queued = async (userId: number) => (await h.sql`
 		SELECT 1 FROM push_queue q JOIN push_targets t ON t.id = q.target_id WHERE t.user_id = ${userId}`).length;
+
+	test("an alarm without an answer: told again with the same notification, off every phone once seen", async () => {
+		const { user, key, token } = await withPhone("elena");
+		const car = await h.claim(user, "860000000000641", "Panda");
+		await h.server.ctx.notifier.notifyDevice(car, "power_lost", new Date());
+		await waitFor(() => taken(token, key).length === 1);
+		const [first] = taken(token, key);
+		assert.deepEqual([first.channel, first.deviceId, typeof first.incident], ["alarm", car, "number"]);
+		await h.sql`UPDATE alarm_incidents SET opened_at = now() - interval '4 minutes' WHERE id = ${first.incident}`;
+		await runIncidents(h.server.ctx);
+		await runIncidents(h.server.ctx);
+		await waitFor(() => taken(token, key).length === 2);
+		assert.deepEqual(taken(token, key)[1], first);
+
+		assert.equal((await h.api("POST", `/api/alarms/${first.incident}/seen`, { token: user.token })).status, 200);
+		await waitFor(() => taken(token, key).length === 3);
+		assert.deepEqual(taken(token, key)[2], { id: 0, kind: "alarm_dismiss", deviceId: car, incident: first.incident, ids: [first.id] });
+
+		// A phone Google doesn't know any more: its registration goes; a server that stops is silent
+		await h.server.ctx.notifier.notifyDevice(car, "silence", new Date(), undefined, { after: "trip" });
+		await waitFor(() => taken(token, key).length === 4);
+		unregistered.add(token);
+		await h.server.ctx.push.dismiss(taken(token, key)[3]!.incident, car);
+		assert.equal((await h.sql`SELECT 1 FROM push_targets WHERE user_id = ${user.id}`).length, 0);
+	});
 
 	test("a failure of FCM: the car alarm is sent again; its end cancels a start still waiting", async () => {
 		const { user, taken: messages } = await withPhone("dora");

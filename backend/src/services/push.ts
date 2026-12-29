@@ -32,11 +32,14 @@ export const CALL_MAX_AGE_MS = 10 * 60e3;
  */
 export type Channel = "car_alarm" | "alarm" | "alert" | "info";
 
-const ALARM = new Set<NotificationKind>(["motion", "tilt", "power_lost", "crash"]);
+const ALARM = new Set<NotificationKind>(["motion", "tilt", "power_lost", "crash", "silence", "towed", "alarm_contact"]);
 const ALERT = new Set<NotificationKind>([
 	"low_battery", "offline", "geofence_enter", "geofence_exit", "phone_battery", "long_stop",
-	"parking_prompt", "parking_reminder", "parking_expired", "new_login", "push_moved"
+	"parking_prompt", "parking_reminder", "parking_expired", "new_login", "push_moved", "alarm_seen"
 ]);
+
+/** The live map also for the owner, besides arrivals, parkings and the car alarm */
+const LIVE = new Set<NotificationKind>(["crash", "silence", "towed", "alarm_seen"]);
 
 export function channelOf (kind: NotificationKind): Channel {
 	if (kind === "car_alarm") return "car_alarm";
@@ -52,7 +55,7 @@ export function targetRoute (kind: NotificationKind, deviceId: number | null, da
 	if (kind === "platform_error") return "/account/admin/logs";
 	if (kind === "new_login" || kind === "push_moved") return "/account";
 	if (deviceId === null) return `/account/summary?month=${data.month ?? ""}`;
-	const live = !owner || kind.startsWith("geofence") || kind.startsWith("parking") || kind.startsWith("car_alarm") || kind === "crash";
+	const live = !owner || kind.startsWith("geofence") || kind.startsWith("parking") || kind.startsWith("car_alarm") || LIVE.has(kind);
 	return `/devices/${deviceId}?tab=${live ? 0 : 1}`;
 }
 
@@ -75,6 +78,8 @@ interface Message extends PushNotification {
 	owner: boolean;
 	/** Car alarm: already over (its end is known) */
 	ended: boolean;
+	/** Alarm that waits for a "seen it" (src/services/incidents.ts) */
+	incident: number | null;
 }
 
 interface Queued extends Target {
@@ -87,6 +92,7 @@ interface Queued extends Target {
 	role: string | null;
 	valid: boolean;
 	ended: boolean;
+	incident: string | null;
 }
 
 export interface Target {
@@ -139,11 +145,17 @@ export class Push {
 				WHERE n.id = q.notification_id AND q.attempts > 0 AND n.user_id = ${userId} AND n.device_id = ${notification.deviceId}
 					AND n.kind = 'car_alarm' AND (n.data ->> 'time')::timestamptz <= ${notification.data.time}::timestamptz`;
 		}
+		await this.enqueueAgain(tx, userId, notification.id);
+	}
+
+	/** A notification stored before, sent once more (an alarm without an answer). Then flush(userId) */
+	async enqueueAgain (tx: Tx, userId: number, notificationId: number): Promise<void> {
 		await tx`
 			INSERT INTO push_queue (notification_id, target_id)
-			SELECT ${notification.id}, t.id
+			SELECT ${notificationId}, t.id
 			FROM push_targets t JOIN sessions s ON s.token_hash = t.session_hash JOIN users u ON u.id = t.user_id
-			WHERE t.user_id = ${userId} AND ${validSession(this.#sql, this.#reauthDays)}`;
+			WHERE t.user_id = ${userId} AND ${validSession(this.#sql, this.#reauthDays)}
+			ON CONFLICT DO NOTHING`;
 	}
 
 	/** Sends what waits for the devices of a user, in the background: the trackers don't wait for it */
@@ -212,7 +224,7 @@ export class Push {
 	async #next (targetId: number): Promise<boolean> {
 		const [row] = await this.#sql<Queued[]>`
 			SELECT t.id, t.kind, t.address, t.key, t.auth, t.locale, q.notification_id, q.attempts, n.created_at, n.device_id,
-				n.kind AS notification, n.data, du.role, ${validSession(this.#sql, this.#reauthDays)} AS valid,
+				n.kind AS notification, n.data, n.incident_id AS incident, du.role, ${validSession(this.#sql, this.#reauthDays)} AS valid,
 				n.kind = 'car_alarm' AND EXISTS (
 					SELECT 1 FROM notifications e WHERE e.user_id = n.user_id AND e.device_id = n.device_id AND e.kind = 'car_alarm_end'
 						AND e.created_at > n.created_at - interval '1 day' AND (e.data ->> 'time')::timestamptz >= (n.data ->> 'time')::timestamptz) AS ended
@@ -232,7 +244,8 @@ export class Push {
 			return true;
 		}
 		const result = await this.#sendTo(row, {
-			id: row.notification_id, deviceId: row.device_id, kind: row.notification, data: row.data, owner: row.role === "owner", ended: row.ended
+			id: row.notification_id, deviceId: row.device_id, kind: row.notification, data: row.data, owner: row.role === "owner", ended: row.ended,
+			incident: row.incident === null ? null : Number(row.incident)
 		});
 		if (result === "ok") {
 			await remove();
@@ -252,7 +265,7 @@ export class Push {
 	/** To the address a device had: its notifications went to another one, without a recent login */
 	async tellMoved (target: Target): Promise<void> {
 		await this.#sendTo(target, {
-			id: 0, deviceId: null, kind: "push_moved", data: { device: "", time: new Date().toISOString() }, owner: false, ended: false
+			id: 0, deviceId: null, kind: "push_moved", data: { device: "", time: new Date().toISOString() }, owner: false, ended: false, incident: null
 		});
 	}
 
@@ -280,6 +293,30 @@ export class Push {
 		}
 	}
 
+	/**
+	 * An alarm somebody has seen: its notifications leave the phones where they still are, and
+	 * stop ringing. Once, without trying again: the alarm isn't repeated anyway. Never throws
+	 */
+	async dismiss (incidentId: number, deviceId: number): Promise<void> {
+		try {
+			const fcm = this.#fcm;
+			if (!fcm) return;
+			const targets = await this.#sql<(Target & { ids: string[] })[]>`
+				SELECT t.id, t.kind, t.address, t.key, t.auth, t.locale, array_agg(n.id ORDER BY n.id) AS ids
+				FROM notifications n JOIN push_targets t ON t.user_id = n.user_id AND t.kind = 'fcm'
+				JOIN sessions s ON s.token_hash = t.session_hash JOIN users u ON u.id = t.user_id
+				WHERE n.incident_id = ${incidentId} AND ${validSession(this.#sql, this.#reauthDays)}
+				GROUP BY t.id`;
+			await Promise.all(targets.map(async target => {
+				const payload = JSON.stringify({ id: 0, kind: "alarm_dismiss", deviceId, incident: incidentId, ids: target.ids.map(Number) });
+				const result = await fcm.send(target.address, { c: sealForPhone(payload, target.key) }, true);
+				if (result === "invalid") await this.#sql`DELETE FROM push_targets WHERE id = ${target.id}`;
+			}));
+		} catch (error) {
+			if (!this.#closed) this.#log.warn({ reason: reasonOf(error) }, "Alarm seen not told to the other phones");
+		}
+	}
+
 	async #sendTo (target: Target, message: Message): Promise<PushResult> {
 		const { id, deviceId, kind, data } = message;
 		const text = notificationText(target.locale, kind, data, this.#timeZone);
@@ -296,7 +333,9 @@ export class Push {
 		const carAlarm = kind.startsWith("car_alarm") ? { deviceId, call } : {};
 		// at: a phone turned off gets it hours later, the app doesn't ring for an old alarm
 		const route = targetRoute(kind, deviceId, data, message.owner);
-		const payload = JSON.stringify({ id, kind, channel, title: text.title, body, route, at: data.time, ...carAlarm });
+		const payload = JSON.stringify({ id, kind, channel, title: text.title, body, route, at: data.time, ...carAlarm,
+			// "Seen it" on the notification itself
+			...message.incident !== null ? { deviceId, incident: message.incident } : {} });
 		const urgent = channel !== "info" || kind === "car_alarm_end";
 		try {
 			if (target.kind === "web") {

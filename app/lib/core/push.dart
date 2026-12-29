@@ -24,6 +24,8 @@ class PushMessage {
     this.deviceId,
     this.call = false,
     this.at,
+    this.incident,
+    this.ids = const [],
   });
 
   factory PushMessage.fromJson(Map<String, dynamic> json) => PushMessage(
@@ -36,6 +38,8 @@ class PushMessage {
         deviceId: json['deviceId'] as int?,
         call: json['call'] == true,
         at: DateTime.tryParse(json['at'] as String? ?? ''),
+        incident: json['incident'] as int?,
+        ids: [for (final id in json['ids'] as List? ?? const []) id as int],
       );
 
   final int id;
@@ -53,6 +57,12 @@ class PushMessage {
   /// When it happened: a phone turned off gets its messages hours later. Null: an older server
   final DateTime? at;
 
+  /// Alarm that waits for a "seen it" (POST /api/alarms/:id/seen)
+  final int? incident;
+
+  /// alarm_dismiss: the notifications of an alarm somebody has seen, to take away
+  final List<int> ids;
+
   /// A car alarm older than this doesn't ring any more, as on the server
   static const ringsFor = Duration(minutes: 10);
 
@@ -64,18 +74,20 @@ class PushMessage {
     final old = (now ?? DateTime.now()).difference(at) >= ringsFor;
     final over = ended != null && !ended.isBefore(at);
     if (!old && !over) return this;
-    return PushMessage(id: id, channel: 'alarm', title: title, body: body, route: route, kind: kind, deviceId: deviceId, at: at);
+    return PushMessage(id: id, channel: 'alarm', title: title, body: body, route: route, kind: kind, deviceId: deviceId, at: at, incident: incident);
   }
 
   /// The call of a car alarm, null for every other notification
   CarAlarmCall? get carAlarmCall =>
-      call && kind == 'car_alarm' && deviceId != null ? CarAlarmCall(deviceId: deviceId!, title: title, body: body, route: route) : null;
+      call && kind == 'car_alarm' && deviceId != null
+          ? CarAlarmCall(deviceId: deviceId!, title: title, body: body, route: route, incident: incident)
+          : null;
 }
 
 /// Car alarm of a vehicle of the user: the alarm screen, over the lock of the app, with the
 /// siren of its notification
 class CarAlarmCall {
-  const CarAlarmCall({required this.deviceId, required this.title, required this.body, required this.route});
+  const CarAlarmCall({required this.deviceId, required this.title, required this.body, required this.route, this.incident});
 
   static const prefix = 'call:';
 
@@ -89,6 +101,7 @@ class CarAlarmCall {
         title: json['title'] as String,
         body: json['body'] as String,
         route: json['route'] as String,
+        incident: json['incident'] as int?,
       );
     } catch (_) {
       return null;
@@ -100,7 +113,11 @@ class CarAlarmCall {
   final String body;
   final String route;
 
-  String get payload => '$prefix${jsonEncode({'deviceId': deviceId, 'title': title, 'body': body, 'route': route})}';
+  /// Null: the server is older, or the alarm was seen already
+  final int? incident;
+
+  String get payload =>
+      '$prefix${jsonEncode({'deviceId': deviceId, 'title': title, 'body': body, 'route': route, if (incident != null) 'incident': incident})}';
 }
 
 /// Android: the content travels through Google encrypted with the key of this phone

@@ -9,7 +9,8 @@ export const DEFAULT_LOCALE: Locale = "en";
 export type NotificationKind =
 	"motion" | "tilt" | "power_lost" | "low_battery" | "car_alarm" | "car_alarm_end" | "offline" | "online" | "geofence_enter" | "geofence_exit" |
 	"phone_battery" | "long_stop" | "battery_health" | "maintenance" | "firmware" | "monthly_summary" | "platform_error" |
-	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login" | "speeding" | "usage_hours" | "crash" | "push_moved";
+	"parking_prompt" | "parking_reminder" | "parking_expired" | "new_login" | "speeding" | "usage_hours" | "crash" | "push_moved" |
+	"silence" | "towed" | "alarm_contact" | "alarm_seen";
 
 export interface NotificationData {
 	device: string;
@@ -48,6 +49,11 @@ export interface NotificationData {
 	/** new_login: kind of session and short description of the browser ("Firefox, Windows"), empty for the app */
 	client?: "web" | "app";
 	agent?: string;
+	/** silence: what the tracker was doing */
+	after?: "trip" | "alarm";
+	/** alarm_contact: the owner who doesn't answer; alarm_seen: who saw it. Both: kind of the alarm */
+	by?: string;
+	alarm?: NotificationKind;
 	/** Address of the position (GEOCODING_URL), when known */
 	address?: string;
 	time: string;
@@ -105,6 +111,11 @@ function summaryText (language: Locale, data: NotificationData): { title: string
 	return { title: it ? `Il tuo mese di ${name}` : `Your ${name}`, body: parts.join(" · ") };
 }
 
+/** Alarm named inside the text of another notification */
+function alarmName (language: Locale, { alarm, device, time }: NotificationData): string {
+	return alarm ? TEXTS[language][alarm]({ device, time, clock: "" }).title : device;
+}
+
 type Texts = Record<NotificationKind, (data: NotificationData & { clock: string }) => { title: string; body: string }>;
 
 const TEXTS: Record<Locale, Texts> = {
@@ -154,7 +165,17 @@ const TEXTS: Record<Locale, Texts> = {
 		push_moved: () => ({
 			title: "Notifiche spostate su un altro dispositivo",
 			body: "Questo dispositivo non le riceve più. Se non sei stato tu, apri Account e chiudi le altre sessioni"
-		})
+		}),
+		silence: ({ device, after, clock }) => ({
+			title: after === "alarm" ? "Tracker muto durante un allarme" : "Tracker muto durante un viaggio",
+			body: `${device}, ultima posizione ore ${clock}: può essere un disturbatore, o un posto senza rete`
+		}),
+		towed: ({ device, clock }) => ({ title: "Auto portata via", body: `${device}, a più di 500 m da dove era parcheggiata, ore ${clock}` }),
+		alarm_contact: data => ({
+			title: `${data.by} non risponde a un allarme`,
+			body: `${data.device}, ${alarmName("it", data).toLowerCase()}, ore ${data.clock}: controlla tu`
+		}),
+		alarm_seen: data => ({ title: `${data.by} ha visto l'allarme`, body: `${data.device}, ${alarmName("it", data).toLowerCase()}` })
 	},
 	en: {
 		motion: ({ device, clock }) => ({ title: "Motion detected", body: `${device}, at ${clock}` }),
@@ -202,7 +223,17 @@ const TEXTS: Record<Locale, Texts> = {
 		push_moved: () => ({
 			title: "Notifications moved to another device",
 			body: "This device doesn't get them any more. If it wasn't you, open Account and end the other sessions"
-		})
+		}),
+		silence: ({ device, after, clock }) => ({
+			title: after === "alarm" ? "Tracker silent during an alarm" : "Tracker silent during a trip",
+			body: `${device}, last position at ${clock}: it may be a jammer, or a place without network`
+		}),
+		towed: ({ device, clock }) => ({ title: "Car carried away", body: `${device}, more than 500 m from where it was parked, at ${clock}` }),
+		alarm_contact: data => ({
+			title: `${data.by} isn't answering an alarm`,
+			body: `${data.device}, ${alarmName("en", data).toLowerCase()}, at ${data.clock}: please check`
+		}),
+		alarm_seen: data => ({ title: `${data.by} has seen the alarm`, body: `${data.device}, ${alarmName("en", data).toLowerCase()}` })
 	}
 };
 

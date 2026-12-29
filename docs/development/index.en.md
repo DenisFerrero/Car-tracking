@@ -147,6 +147,10 @@ official image) on the same Docker network. The scenarios, one file per topic in
 - **administration** (`admin.spec.ts`): state of the backups (the files of homelab-edge
   created by `run.sh`), users, a user blocked and unblocked, the platform log without the
   address of the client;
+- **stolen car** (`theft.spec.ts`): theft declared, command to the tracker, link for the police
+  without an account, report, car found;
+- **documents** (`documents.spec.ts`): an expense with its receipt, the registration with its
+  preview, files only for the owner;
 - **English** (`english.spec.ts`): the language chosen in the account, numbers and amounts the
   English way, no Italian text left on the main pages;
 - **restarts** (`restart.spec.ts`, last): the database and then the backend restarted with a

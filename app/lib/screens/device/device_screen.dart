@@ -176,7 +176,14 @@ class _DeviceViewState extends ConsumerState<_DeviceView> with SingleTickerProvi
                       icon: const Icon(Icons.date_range),
                       label: Text(period.label),
                     )
-                  : const SizedBox.shrink(),
+                  : _pages[_tabs.index] == _Page.live && device.isTracker
+                      ? IconButton(
+                          key: const Key('theftOpen'),
+                          tooltip: l.theftOpen,
+                          icon: const Icon(Icons.local_police_outlined),
+                          onPressed: () => context.go('/devices/${device.id}/theft'),
+                        )
+                      : const SizedBox.shrink(),
             )
           else
             // Viewer: own alerts on the device, end of the share

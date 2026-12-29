@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { Sql } from "../db.ts";
 import type { DeviceSecrets } from "../crypto/device.ts";
-import { COMMAND, RESULT, encodeAck, encodeCommand, encodeTelemetryAck } from "../protocol/protocol.ts";
+import { COMMAND, FEATURE, RESULT, encodeAck, encodeCommand, encodeTelemetryAck } from "../protocol/protocol.ts";
 import type { Command } from "../protocol/protocol.ts";
 
 // Commands for the trackers. A tracker is reachable only while it's connected (driving,
@@ -11,9 +11,9 @@ import type { Command } from "../protocol/protocol.ts";
 // relative to the frame timestamp when the frame is sent: a late delivery lasts only the
 // remaining time, an expired command is not sent at all.
 
-export type CommandType = "live" | "antitheft" | "locate";
+export type CommandType = "live" | "antitheft" | "locate" | "theft";
 
-/** until: unix seconds; 0 = stop (LIVE) / resume (ANTITHEFT) */
+/** until: unix seconds; 0 = stop (LIVE, THEFT) / resume (ANTITHEFT) */
 interface StoredCommand {
 	id: number;
 	until: number;
@@ -25,7 +25,7 @@ const LOCATE_TTL = 3600;
 export const LIVE_SECONDS = 600;
 const LIVE_RENEW_BEFORE = 300;
 
-const TYPES: Record<CommandType, number> = { live: COMMAND.LIVE, antitheft: COMMAND.ANTITHEFT, locate: COMMAND.LOCATE };
+const TYPES: Record<CommandType, number> = { live: COMMAND.LIVE, antitheft: COMMAND.ANTITHEFT, locate: COMMAND.LOCATE, theft: COMMAND.THEFT };
 
 export interface Downlink {
 	/** Sends a frame to a connected tracker, false when it's not connected */
@@ -148,7 +148,7 @@ export class Commands {
 	/** Sends the pending frame of a device, if it's listening */
 	async flush (deviceId: number): Promise<void> {
 		if (!this.#downlink) return;
-		const [device] = await this.#sql<{ imei: string }[]>`SELECT imei FROM devices WHERE id = ${deviceId}`;
+		const [device] = await this.#sql<{ imei: string; features: number }[]>`SELECT imei, features FROM devices WHERE id = ${deviceId}`;
 		if (!device || !this.#downlink.isReady(device.imei)) return;
 
 		const [row] = await this.#sql<CommandRow[]>`
@@ -158,7 +158,9 @@ export class Commands {
 
 		const now = Math.floor(Date.now() / 1000);
 		const items: Command[] = [];
-		for (const item of row.payload) {
+		// A firmware that doesn't know THEFT would refuse the commands after it too
+		const payload = row.payload.filter(item => item.id !== COMMAND.THEFT || (device.features & FEATURE.THEFT) !== 0);
+		for (const item of payload) {
 			if (item.until === 0) items.push({ id: item.id, seconds: 0 });
 			else if (item.until > now) items.push(item.id === COMMAND.LOCATE ? { id: item.id } : { id: item.id, seconds: item.until - now });
 		}

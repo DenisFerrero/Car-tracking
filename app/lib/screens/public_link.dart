@@ -11,12 +11,14 @@ import '../core/models.dart' show parseColor;
 import '../core/providers.dart';
 import '../theme.dart';
 import '../widgets/base_map.dart';
+import '../widgets/licence_plate.dart';
 
 /// How often the page reads the position again
 const publicLinkRefresh = Duration(seconds: 15);
 
 /// Page of a temporary link (web, `/#/l/<token>`), without an account: name and latest position
-/// of the device until the link ends. Expired, revoked and unknown links look the same.
+/// of the device until the link ends. The link of a theft shows also the plate and the route of the
+/// car from the theft on. Expired, revoked and unknown links look the same.
 class PublicLinkScreen extends ConsumerStatefulWidget {
   const PublicLinkScreen({super.key, required this.token});
 
@@ -31,6 +33,10 @@ class _PublicLinkScreenState extends ConsumerState<PublicLinkScreen> {
   Timer? _timer;
   Map<String, dynamic>? _data;
   Object? _error;
+
+  /// Route of a stolen car, and the time of its last point
+  final _track = <LatLng>[];
+  String? _trackEnd;
   bool _mapReady = false;
 
   @override
@@ -48,13 +54,21 @@ class _PublicLinkScreenState extends ConsumerState<PublicLinkScreen> {
 
   Future<void> _load() async {
     try {
-      final data = await ref.read(apiProvider).get('/api/public/links/${widget.token}') as Map<String, dynamic>;
+      final data = await ref.read(apiProvider).get('/api/public/links/${widget.token}', _trackEnd == null ? null : {'after': _trackEnd!}) as Map<String, dynamic>;
       if (!mounted) return;
+      final first = _track.isEmpty;
       setState(() {
+        final track = ((data['theft'] as Map<String, dynamic>?)?['track'] as List? ?? const []).cast<Map<String, dynamic>>();
+        for (final item in track) {
+          _track.add(LatLng((item['lat'] as num).toDouble(), (item['lon'] as num).toDouble()));
+          _trackEnd = item['time'] as String;
+        }
         _data = data;
         _error = null;
       });
       final point = _point(data);
+      // The whole route at first, then the car
+      if (first && _track.length > 1) return;
       if (point != null && _mapReady) _map.move(point, _map.camera.zoom);
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -95,6 +109,8 @@ class _PublicLinkScreenState extends ConsumerState<PublicLinkScreen> {
     }
     final point = _point(data);
     final position = data['position'] as Map<String, dynamic>?;
+    final theft = data['theft'] as Map<String, dynamic>?;
+    final plate = theft?['plate'] as String? ?? '';
     final color = parseColor(data['color'] as String?);
     final theme = Theme.of(context);
     return Scaffold(
@@ -104,11 +120,14 @@ class _PublicLinkScreenState extends ConsumerState<PublicLinkScreen> {
           controller: _map,
           center: point,
           zoom: 15,
+          fit: _track.length > 1 ? _track : null,
+          fitPadding: const EdgeInsets.fromLTRB(48, 48, 48, 200),
           // The card covers the bottom of the map
           attributionAlignment: Alignment.topLeft,
           linkToken: widget.token,
           onReady: () => _mapReady = true,
           layers: [
+            if (_track.length > 1) PolylineLayer(polylines: [Polyline(points: [..._track], color: context.appColors.bad, strokeWidth: 4)]),
             if (point != null)
               MarkerLayer(markers: [
                 Marker(
@@ -136,6 +155,15 @@ class _PublicLinkScreenState extends ConsumerState<PublicLinkScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (theft != null) ...[
+                      Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        if (plate.isNotEmpty) LicencePlate(plate: plate),
+                        Text(l.theftTitle, key: const Key('publicLinkStolen'), style: theme.textTheme.titleLarge?.copyWith(color: context.appColors.bad)),
+                      ]),
+                      const SizedBox(height: 8),
+                      Text(l.theftSince(formatDayTime(DateTime.parse(theft['since'] as String).toLocal()))),
+                      const SizedBox(height: 4),
+                    ],
                     Text(
                       position == null
                           ? l.publicLinkNoPosition

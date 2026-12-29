@@ -60,10 +60,10 @@ describe("summary of the month", { skip: !process.env.TEST_DATABASE_URL && "TEST
 		assert.deepEqual(car.cost, { fuelL: 12, fuelCost: 22.8, wearCost: 15, cost: 37.8 });
 		assert.deepEqual(car.refuels, { count: 2, litres: 70, cost: 135, consumption: 8 });
 		assert.deepEqual([car.trafficBytes, car.reimbursement, car.energyUnit], [null, 30, "l"]);
-		assert.deepEqual(summary.totals, { distanceKm: 150, drivingMin: 90, trips: 3, cost: 37.8, refuelCost: 135, reimbursement: 30 });
+		assert.deepEqual(summary.totals, { distanceKm: 150, drivingMin: 90, trips: 3, cost: 37.8, refuelCost: 135, spent: 135, reimbursement: 30 });
 		// Before the first refuel its values hold: 80 km at 8 l/100 km and 1.90 €/l, plus the wear; the
 		// first allowance holds before its day too
-		assert.deepEqual(summary.previous, { distanceKm: 80, drivingMin: 90, trips: 3, cost: 20.16, refuelCost: null, reimbursement: 16 });
+		assert.deepEqual(summary.previous, { distanceKm: 80, drivingMin: 90, trips: 3, cost: 20.16, refuelCost: null, spent: null, reimbursement: 16 });
 		await h.api("DELETE", `/api/devices/${vehicle}/rates/reimbursement/${month}-01`, { token: anna.token });
 		assert.deepEqual(summary.deadlines.map((item: { kind: string; state: string }) => [item.kind, item.state]), [["tax", "due"]]);
 

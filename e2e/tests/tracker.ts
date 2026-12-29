@@ -1,6 +1,6 @@
 import { DIRECTION_DOWNLINK, DeviceSecrets } from "../../backend/src/crypto/device.ts";
-import { STATUS, TYPE, decodeAck, decryptFrame, encodeHello, encodeTelemetry, parseFrame } from "../../backend/src/protocol/protocol.ts";
-import type { Point } from "../../backend/src/protocol/protocol.ts";
+import { RESULT, STATUS, TYPE, decodeAck, decodeCommand, decryptFrame, encodeCommandResult, encodeHello, encodeTelemetry, parseFrame } from "../../backend/src/protocol/protocol.ts";
+import type { Command, Point } from "../../backend/src/protocol/protocol.ts";
 
 // A tracker as the firmware: WebSocket on /tracker of the backend, the binary protocol
 // encrypted with the key of its IMEI (from CRYPTO_MASTER_KEY, the same of the backend), HELLO
@@ -8,7 +8,7 @@ import type { Point } from "../../backend/src/protocol/protocol.ts";
 
 const secrets = new DeviceSecrets(process.env.CRYPTO_MASTER_KEY ?? "");
 
-export { EVENT, FEATURE, STATUS } from "../../backend/src/protocol/protocol.ts";
+export { COMMAND, EVENT, FEATURE, STATUS } from "../../backend/src/protocol/protocol.ts";
 
 /** A point of a drive: the values of a car moving, the position and the rest as given */
 export function point (time: Date, lat: number, lon: number, fields: Partial<Point> = {}): Point {
@@ -24,6 +24,8 @@ export class Tracker {
 	#socket: WebSocket | null = null;
 	#counter = Math.floor(Date.now() / 1000);
 	deviceId = 0;
+	/** Commands received, each answered with OK */
+	readonly commands: Command[] = [];
 
 	constructor (imei: string) {
 		this.imei = imei;
@@ -43,6 +45,13 @@ export class Tracker {
 		await new Promise((resolve, reject) => {
 			socket.addEventListener("open", resolve, { once: true });
 			socket.addEventListener("error", () => reject(new Error("Tracker connection failed")), { once: true });
+		});
+		socket.addEventListener("message", event => {
+			const frame = parseFrame(Buffer.from(event.data as ArrayBuffer));
+			const plaintext = frame.type === TYPE.COMMAND ? decryptFrame(frame, this.#key, DIRECTION_DOWNLINK) : null;
+			if (!plaintext) return;
+			this.commands.push(...decodeCommand(plaintext));
+			socket.send(new Uint8Array(encodeCommandResult(this.#key, this.deviceId, this.#counter++, Math.floor(Date.now() / 1000), frame.counter, RESULT.OK)));
 		});
 		const ack = new Promise<number>((resolve, reject) => {
 			socket.addEventListener("message", event => {

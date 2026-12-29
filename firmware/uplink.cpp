@@ -118,7 +118,7 @@ bool uplinkInit(const ModemInfo &info) {
   return true;
 }
 
-void uplinkOnConnected(uint32_t timestamp) {
+void uplinkOnConnected(uint32_t timestamp, bool theftActive) {
   // At every connection: it authenticates the tracker and refreshes its information
   acknowledged = false;
   serverSaves = false;
@@ -135,7 +135,7 @@ void uplinkOnConnected(uint32_t timestamp) {
     (options.alarmInput ? FEATURE_CAR_ALARM : 0u) | (options.powerGood ? FEATURE_POWER_GOOD : 0u) |
         (options.voltageSense ? FEATURE_VOLTAGE : 0u) | (options.ignitionLow ? FEATURE_IGNITION_LOW : 0u) |
         (hardwareOptionsSaved() ? FEATURE_OPTIONS_SAVED : 0u) |
-        (GNSS_SOURCE == GNSS_SOURCE_EXTERNAL ? FEATURE_GNSS_EXTERNAL : 0u)
+        (GNSS_SOURCE == GNSS_SOURCE_EXTERNAL ? FEATURE_GNSS_EXTERNAL : 0u) | FEATURE_THEFT | (theftActive ? FEATURE_THEFT_ACTIVE : 0u)
   };
   helloCounter = nextCounter();
   size_t length = buildHello(frame, sizeof(frame), key, imei, helloCounter, timestamp, info);

@@ -140,6 +140,10 @@ per argomento in `e2e/tests/`:
 - **amministrazione** (`admin.spec.ts`): stato dei backup (i file di homelab-edge creati da
   `run.sh`), utenti, un utente bloccato e sbloccato, il log della piattaforma senza l'indirizzo
   del client;
+- **auto rubata** (`theft.spec.ts`): furto dichiarato, comando al tracker, link per le forze
+  dell'ordine senza account, rapporto, auto ritrovata;
+- **documenti** (`documents.spec.ts`): una spesa con la sua ricevuta, il libretto con l'anteprima,
+  file solo per il proprietario;
 - **inglese** (`english.spec.ts`): la lingua scelta nell'account, numeri e importi
   all'inglese, nessun testo italiano rimasto nelle pagine principali;
 - **riavvii** (`restart.spec.ts`, per ultimi): il database e poi il backend riavviati con una

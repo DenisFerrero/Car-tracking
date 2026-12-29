@@ -9,6 +9,8 @@ import type { TripCost } from "./costs.ts";
 import { daysOf, today } from "./daily.ts";
 import type { DayStats } from "./daily.ts";
 import { deviceName } from "./notifier.ts";
+import { loadExpenses } from "./expenses.ts";
+import type { Expense } from "./expenses.ts";
 import { loadRefuels, measure } from "./refuels.ts";
 import type { MeasuredRefuel } from "./refuels.ts";
 import { deadlineState, kmPerDay, odometer } from "./vehicle.ts";
@@ -21,6 +23,7 @@ import { deadlineState, kmPerDay, odometer } from "./vehicle.ts";
 //  - costs: the km of each day with consumption, price and wear valid on that day; the
 //    business km with the mileage allowance
 //  - refuels: the refuels of each day (amount, litres, price, consumption measured)
+//  - expenses: the other expenses of each day, alone or with the refuels (money really spent)
 //  Litres and kWh are different metrics: the ones of the fuels skip the electric vehicles,
 //  the ones in kWh show only them.
 //  - positions: the points of the trackers, aggregated in TimescaleDB (time_bucket),
@@ -38,7 +41,7 @@ export const MAX_POINTS = 2000;
 export const MAX_SAMPLED_DAYS = 93;
 export const MAX_DAYS = 3 * 366;
 
-type Source = "days" | "costs" | "refuels" | "positions" | "odometer" | "deadlines" | "status";
+type Source = "days" | "costs" | "refuels" | "expenses" | "positions" | "odometer" | "deadlines" | "status";
 type Total = "sum" | "max" | "avg";
 
 interface Metric {
@@ -57,6 +60,8 @@ interface Metric {
 	energy?: "fuel" | "electric";
 	/** Value of the refuels of a day */
 	refuel?: (items: MeasuredRefuel[]) => number | null;
+	/** Expenses alone, or with the refuels */
+	spent?: "expenses" | "all";
 	/** Value of a point (positions): a column or an expression of the catalog, never of the request */
 	column?: string;
 }
@@ -98,6 +103,8 @@ export const METRICS = {
 	chargedEnergy: { source: "refuels", kinds: CARS, total: "sum", energy: "electric", refuel: items => sumOf(items.map(item => item.litres)) },
 	chargePrice: { source: "refuels", kinds: CARS, total: "avg", digits: 3, energy: "electric", refuel: items => lastOf(items.map(item => item.pricePerLitre)) },
 	realEnergyConsumption: { source: "refuels", kinds: CARS, total: "avg", energy: "electric", refuel: items => lastOf(items.map(item => item.consumption)) },
+	expenses: { source: "expenses", kinds: CARS, total: "sum", spent: "expenses" },
+	spent: { source: "expenses", kinds: CARS, total: "sum", spent: "all" },
 	speed: { source: "positions", kinds: ALL, column: "CASE WHEN status = 0 THEN speed END" },
 	altitude: { source: "positions", kinds: ALL, column: "altitude" },
 	signal: { source: "positions", kinds: TRACKERS, column: "signal" },
@@ -125,6 +132,7 @@ const VIEWS_OF: Record<Source, readonly View[]> = {
 	days: SERIES_VIEWS,
 	costs: SERIES_VIEWS,
 	refuels: SERIES_VIEWS,
+	expenses: SERIES_VIEWS,
 	positions: SERIES_VIEWS,
 	odometer: ["number", "vehicles", "table"],
 	deadlines: ["list"],
@@ -134,7 +142,7 @@ const VIEWS_OF: Record<Source, readonly View[]> = {
 type Group = "total" | "vehicle" | "time";
 const GROUP: Partial<Record<View, Group>> = { number: "total", vehicles: "vehicle", table: "vehicle", line: "time", bars: "time" };
 const SAMPLED: readonly Source[] = ["positions"];
-const DAILY: readonly Source[] = ["days", "costs", "refuels"];
+const DAILY: readonly Source[] = ["days", "costs", "refuels", "expenses"];
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 	.refine(value => !Number.isNaN(Date.parse(value)) && value >= "2000-01-01", "invalid date");
@@ -302,6 +310,8 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 	const profileOf = (id: number) => once(`profile:${id}`, () => vehicleProfile(sql, id));
 	// All the refuels: an interval can start before the period
 	const refuelsOf = (id: number) => once(`refuels:${id}`, async () => measure(await loadRefuels(sql, id)));
+	const expensesOf = (id: number, from: string, to: string): Promise<Expense[]> =>
+		once(`expenses:${id}:${from}:${to}`, () => loadExpenses(sql, id, { from, to }));
 	const odometerOf = (device: DeviceInfo) => once(`odometer:${device.id}`, () => odometer(sql, timeZone, device));
 	const paceOf = (id: number) => once(`pace:${id}`, () => kmPerDay(sql, id, todayIso));
 	const bounds = (from: string, to: string) => once(`bounds:${from}:${to}`, async () => (await sql<{ start: Date; end: Date }[]>`
@@ -317,6 +327,12 @@ export async function computeWidgets (sql: Sql, timeZone: string, userId: number
 				if (item.day >= from && item.day <= to) byDay.set(item.day, [...byDay.get(item.day) ?? [], item]);
 			}
 			return [...byDay].map(([day, items]) => ({ day, value: metric.refuel!(items) }));
+		}
+		if (metric.source === "expenses") {
+			const values = (await expensesOf(device.id, from, to)).map(item => ({ day: item.day, value: item.amount as number | null }));
+			if (metric.spent === "expenses") return values;
+			const refuels = (await refuelsOf(device.id)).filter(item => item.day >= from && item.day <= to);
+			return [...values, ...refuels.map(item => ({ day: item.day, value: item.cost }))];
 		}
 		const days = await daysOfDevice(device, from, to);
 		if (metric.source === "days") return days.map(item => ({ day: item.day, value: metric.day!(item) }));

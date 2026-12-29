@@ -90,6 +90,10 @@ const schema = z.object({
 	LOG_SLOW_QUERY_MS: z.coerce.number().int().min(1).default(100),
 	// A tracker silent for longer is reported offline (heartbeat every 4 hours)
 	OFFLINE_AFTER_HOURS: z.coerce.number().positive().default(9),
+	// Suspicious silence (jammer, supply cut): minutes without a word in the middle of a trip, and
+	// after the connection fell during an alarm
+	SILENCE_TRIP_MINUTES: z.coerce.number().int().min(5).max(240).default(15),
+	SILENCE_ALARM_MINUTES: z.coerce.number().int().min(5).max(240).default(10),
 	// Monthly data plan of the SIM, for the traffic charts
 	SIM_BUDGET_MB: z.coerce.number().positive().default(200),
 
@@ -126,6 +130,9 @@ const schema = z.object({
 	// database/backups/<database> there): state of the last dump and of the integrity check
 	// on the administration page. Empty = not shown
 	BACKUP_DIR: z.string().default(""),
+	// Folder of the documents and receipts of the vehicles, encrypted (src/services/documents.ts).
+	// Empty = documents off, hidden in the app
+	DOCUMENTS_DIR: z.string().default(""),
 	// National average prices of the fuels (weekly survey of the Ministry, CSV), for the
 	// costs of the trips. Empty = disabled
 	FUEL_PRICES_URL: z.string().default("https://sisen.mase.gov.it/dgsaie/api/v1/weekly-prices/report/export?format=CSV&lang=it"),

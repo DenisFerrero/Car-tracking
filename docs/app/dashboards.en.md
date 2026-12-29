@@ -82,7 +82,7 @@ The **preview** at the bottom shows the real values right away.
 | Costs | estimated cost, fuel cost, wear, litres (from the consumption, prices and wear entered) | all | 3 years |
 | Costs | kWh of the trips (electric ones, from the consumption entered) | all | 3 years |
 | Costs | mileage allowance (business km at the allowance per km) | all | 3 years |
-| Costs | spent on refuels, litres refuelled, price paid per litre, real consumption (from the [refuels](features.md#trips-log-and-costs)) | trackers and vehicles | 3 years |
+| Costs | spent on refuels, litres refuelled, price paid per litre, real consumption (from the [refuels](features.md#trips-log-and-costs)), other expenses, really spent (refuels and expenses) | trackers and vehicles | 3 years |
 | Costs | kWh charged, price paid per kWh, real consumption in kWh (from the charges of the electric ones) | trackers and vehicles | 3 years |
 | Tracker data | moving speed, altitude | all | 93 days |
 | Tracker data | LTE signal, satellites, voltage, temperature, pressure | trackers | 93 days |

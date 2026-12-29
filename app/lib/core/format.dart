@@ -90,6 +90,8 @@ String kindLabel(AppLocalizations l, String kind) => switch (kind) {
       'low_battery' => l.kindLowBattery,
       'car_alarm' => l.kindCarAlarm,
       'car_alarm_end' => l.kindCarAlarmEnd,
+      'silence' => l.kindSilence,
+      'towed' => l.kindTowed,
       'offline' => l.kindOffline,
       'online' => l.kindOnline,
       'battery_health' => l.kindBatteryHealth,
@@ -149,6 +151,14 @@ String costText(AppLocalizations l, Map<String, dynamic> cost, {String energy = 
   return total == null ? parts.join(' · ') : '≈ ${formatEuro(total)} (${parts.join(' · ')})';
 }
 
+/// An alarm named inside another text
+String _alarmName(AppLocalizations l, NotificationData data) =>
+    alarmTitle(l, data.alarm ?? '', data.device, data.time).toLowerCase();
+
+/// What an alarm says: the title of its notification
+String alarmTitle(AppLocalizations l, String kind, String device, DateTime at) =>
+    kind == 'crash' ? l.crashShort : notificationText(l, kind, NotificationData(device: device, time: at)).title;
+
 /// Text of a notification: the backend sends kind and data, the app the words
 /// told: when the server stored it. An event of another day (a tracker without a network) has its date too
 ({String title, String body}) notificationText(AppLocalizations l, String kind, NotificationData data, {DateTime? told}) {
@@ -162,6 +172,13 @@ String costText(AppLocalizations l, Map<String, dynamic> cost, {String energy = 
     'speeding' => (title: l.kindSpeeding(data.device, data.speed ?? 0), body: l.notificationBodySpeeding(data.limit ?? 0, time)),
     'usage_hours' => (title: l.kindUsageHours(data.device), body: l.notificationBodyUsageHours(time)),
     'crash' => (title: l.kindCrash(data.device), body: l.notificationBodyCrash(time)),
+    'silence' => (
+        title: data.after == 'alarm' ? l.silenceAlarmTitle : l.silenceTripTitle,
+        body: l.silenceBody(data.device, time),
+      ),
+    'towed' => (title: l.kindTowed, body: l.towedBody(data.device, time)),
+    'alarm_contact' => (title: l.alarmContactTitle(data.by ?? ''), body: l.alarmContactBody(data.device, _alarmName(l, data), time)),
+    'alarm_seen' => (title: l.alarmSeenTitle(data.by ?? ''), body: '${data.device}, ${_alarmName(l, data)}'),
     'firmware' => (
         title: l.firmwareNewTitle(data.version ?? ''),
         body: data.automatic == true ? l.firmwareNewAutomatic(data.device) : l.firmwareNewManual(data.device),
@@ -211,6 +228,9 @@ String errorText(AppLocalizations l, Object error) {
     'owner_only' => l.errOwnerOnly,
     'share_self' => l.errShareSelf,
     'too_many_shares' => l.errTooManyShares,
+    'not_a_viewer' => l.errNotAViewer,
+    'no_silence' => l.errNoSilence,
+    'too_many_places' => l.errTooManyPlaces,
     'owner_cannot_leave' => l.errOwnerCannotLeave,
     'too_many_areas' => l.errTooManyAreas,
     'too_many_phones' => l.errTooManyPhones,
@@ -223,9 +243,16 @@ String errorText(AppLocalizations l, Object error) {
     'too_many_rates' => l.errTooManyRates,
     'too_many_refuels' => l.errTooManyRefuels,
     'refuel_future' => l.errRefuelFuture,
+    'too_many_expenses' => l.errTooManyExpenses,
+    'expense_future' => l.errExpenseFuture,
+    'document_type' => l.errDocumentType,
+    'documents_full' => l.errDocumentsFull,
+    'document_lost' => l.errDocumentLost,
     'parking_past' => l.errParkingPast,
     'parking_too_long' => l.errParkingTooLong,
     'too_many_links' => l.errTooManyLinks,
+    'theft_active' => l.errTheftActive,
+    'theft_since' => l.errTheftSince,
     'trip_not_found' => l.errTripNotFound,
     'polygon_invalid' => l.errPolygonInvalid,
     'polygon_too_large' => l.errPolygonTooLarge,

@@ -308,7 +308,7 @@ bool parseCommand(const uint8_t *frame, size_t length, const uint8_t key[KEY_SIZ
     command.id = (CommandId)id;
     command.seconds = 0;
 
-    if (id == CMD_LIVE || id == CMD_ANTITHEFT) {
+    if (id == CMD_LIVE || id == CMD_ANTITHEFT || id == CMD_THEFT) {
       command.seconds = reader.varint();
     } else if (id != CMD_LOCATE) {
       // Unknown size: the rest of the frame can't be decoded

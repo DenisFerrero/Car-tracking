@@ -76,6 +76,20 @@ class AnalysisTab extends ConsumerWidget {
                 ),
               if (!device.isPhone)
                 ActionChip(
+                  key: const Key('openExpenses'),
+                  avatar: const Icon(Icons.receipt_long, size: 18),
+                  label: Text(context.l10n.expenses),
+                  onPressed: () => context.push('/devices/${device.id}/expenses'),
+                ),
+              if (!device.isPhone && ref.watch(sessionProvider).config?.documents == true)
+                ActionChip(
+                  key: const Key('openDocuments'),
+                  avatar: const Icon(Icons.folder_open, size: 18),
+                  label: Text(context.l10n.documents),
+                  onPressed: () => context.push('/devices/${device.id}/documents'),
+                ),
+              if (!device.isPhone)
+                ActionChip(
                   key: const Key('openMaintenance'),
                   avatar: const Icon(Icons.build, size: 18),
                   label: Text(context.l10n.maintenance),

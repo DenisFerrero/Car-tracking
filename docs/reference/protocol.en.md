@@ -118,8 +118,14 @@ pending ones of the same kind; durations are relative to the time of the frame.
 | `LIVE` | seconds (0 = stop) | Every sample is recorded and sent at once |
 | `ANTITHEFT` | seconds (0 = re-arm) | Alarms suspended (e.g. car at the mechanic) |
 | `LOCATE` | - | One position as soon as possible (expires after an hour) |
+| `THEFT` | seconds (0 = end) | Stolen car: positions more often, also while parked; the anti-theft pause is ignored |
 
 With the car parked the tracker sleeps: a command arrives at the next wake-up.
+
+`THEFT` goes only to a tracker whose HELLO says it knows the command (bit `0x40`): an older firmware would
+refuse the whole frame, and gets `LIVE` instead. It lasts 7 days and the server renews it 2 days before
+its end. A tracker left without power forgets it: bit `0x80` of the HELLO says whether it is active, and
+the server sends it again when it's missing, or turns it off when the theft is closed.
 
 **Clock**: UTC time comes from the GNSS or, without a fix, from the authenticated timestamp of
 the frames of the server. Any frame moves it only forward (an old frame replayed can't move it
@@ -135,7 +141,7 @@ end up more than 10 minutes in the future and the server drops them.
    (manufacturer, model and revision of the modem, firmware version and, in a final varint, the
    hardware options: bit `0x01` = car's own anti-theft wired, `0x02` = power cut detection,
    `0x04` = battery voltage, `0x08` = ignition active low, `0x10` = options saved in the tracker,
-   `0x20` = external GNSS; older firmware doesn't send it, or sends only the first one). To a tracker
+   `0x20` = external GNSS, `0x40` = knows the `THEFT` command, `0x80` = `THEFT` active; older firmware doesn't send it, or sends only the first one). To a tracker
    with an option not saved, or an external GNSS, the server doesn't offer the official images, which
    would drop them; the server derives the key from the IMEI, checks the tag and answers with an ACK with the id and
    the counter of the HELLO (an ACK of another connection is ignored).

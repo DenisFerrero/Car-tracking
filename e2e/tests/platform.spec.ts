@@ -124,7 +124,8 @@ test("temporary link: created in the settings, opened without an account, revoke
 
 test("logout, a user outside the group refused, a user of the group back on the page asked", async () => {
 	await open(page, "/account");
-	await page.getByRole("button", { name: new RegExp(t("logout")) }).last().click();
+	// Below the open sessions, one for each login of the tests before
+	await press((await reveal(page, page.getByRole("button", { name: new RegExp(t("logout")) }))).last());
 	await expect(page.getByRole("button", { name: t("login"), exact: true })).toBeVisible();
 
 	await login(page, "ospite");

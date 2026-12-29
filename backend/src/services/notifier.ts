@@ -5,6 +5,7 @@ import { EVENT } from "../protocol/protocol.ts";
 import { canSee } from "./access.ts";
 import type { Role } from "./access.ts";
 import type { Hub } from "./hub.ts";
+import { announceIncident, openIncident } from "./incidents.ts";
 import type { Places } from "./places.ts";
 import type { NewError } from "./platform-log.ts";
 import type { Push } from "./push.ts";
@@ -24,14 +25,16 @@ import type { MonthTotals } from "./summary.ts";
 // - summary of the month: each user who wants it, no device
 // - errors never seen before in the platform log: the administrators who want them
 // - parking: proposal at the ignition off (owners who want it), reminder and end (who set it)
+// - alarms that wait for an answer (src/services/incidents.ts): the person chosen by the owner when
+//   nobody answers, then who saw it
 // - new login of the user while other sessions of theirs are open: a login that wasn't them
 //   shows up on the phone they use, which can end that session (Account > Sessions)
 
 // Notifications told with the address of the position (when known within ADDRESS_BUDGET_MS)
-const ADDRESS_KINDS = new Set<NotificationKind>(["motion", "tilt", "power_lost", "car_alarm", "crash", "long_stop", "speeding", "usage_hours", "parking_prompt"]);
+const ADDRESS_KINDS = new Set<NotificationKind>(["motion", "tilt", "power_lost", "silence", "towed", "car_alarm", "crash", "long_stop", "speeding", "usage_hours", "parking_prompt"]);
 const ADDRESS_BUDGET_MS = 1500;
 
-export const KINDS = ["motion", "tilt", "power_lost", "low_battery", "offline", "online", "battery_health", "maintenance", "firmware"] as const;
+export const KINDS = ["motion", "tilt", "towed", "power_lost", "low_battery", "silence", "offline", "online", "battery_health", "maintenance", "firmware"] as const;
 export type Kind = typeof KINDS[number];
 
 export const CAR_ALARM_KINDS = ["car_alarm", "car_alarm_end"] as const;
@@ -130,7 +133,7 @@ export class Notifier {
 			LEFT JOIN notification_settings ns ON ns.user_id = du.user_id AND ns.device_id = du.device_id
 			WHERE du.device_id = ${deviceId} AND du.role = 'owner' AND (ns.kinds IS NULL OR ${kind} = ANY (ns.kinds))`;
 		const address = await this.#addresses(kind, position, recipients);
-		for (const recipient of recipients) await this.#deliver(recipient.user_id, deviceId, kind, { ...told(recipient, at), ...extra }, position, { address });
+		for (const recipient of recipients) await this.#deliver(recipient.user_id, deviceId, kind, { ...told(recipient, at), ...extra }, position, { address, owner: true });
 	}
 
 	/** Events of a point of a tracker (not the car alarm nor the crash), for its owner */
@@ -145,7 +148,7 @@ export class Notifier {
 		const address = await this.#addresses("motion", position, recipients);
 		for (const recipient of recipients) {
 			for (const kind of kindsOfEvents(events, recipient.kinds)) {
-				await this.#deliver(recipient.user_id, deviceId, kind, told(recipient, at), position, { address, once: true });
+				await this.#deliver(recipient.user_id, deviceId, kind, told(recipient, at), position, { address, once: true, owner: true });
 			}
 		}
 	}
@@ -162,7 +165,9 @@ export class Notifier {
 		// Kept by a tracker without a network: the viewers don't see what is from before their share
 		const seeing = recipients.filter(recipient => canSee(recipient, at));
 		const address = await this.#addresses(kind, position, seeing);
-		for (const recipient of seeing) await this.#deliver(recipient.user_id, deviceId, kind, told(recipient, at), position, { address, once: true });
+		for (const recipient of seeing) {
+			await this.#deliver(recipient.user_id, deviceId, kind, told(recipient, at), position, { address, once: true, owner: recipient.role === "owner" });
+		}
 	}
 
 	/**
@@ -179,7 +184,9 @@ export class Notifier {
 		// Kept by a tracker without a network: the viewers don't see what is from before their share
 		const seeing = recipients.filter(recipient => canSee(recipient, at));
 		const address = await this.#addresses("crash", position, seeing);
-		for (const recipient of seeing) await this.#deliver(recipient.user_id, deviceId, "crash", told(recipient, at), position, { address, once: true });
+		for (const recipient of seeing) {
+			await this.#deliver(recipient.user_id, deviceId, "crash", told(recipient, at), position, { address, once: true, owner: recipient.role === "owner" });
+		}
 	}
 
 	/** Alert chosen by a user on a device they see: long stop, low battery of a phone, speed and hours of the trips */
@@ -218,6 +225,21 @@ export class Notifier {
 			{ lat: position.lat, lon: position.lon });
 	}
 
+	/** Alarm the owner didn't answer, for the person they chose (by: the owner) */
+	async notifyContact (userId: number, deviceId: number, incident: number, data: Pick<NotificationData, "device" | "by" | "alarm">, at: Date): Promise<void> {
+		await this.#deliver(userId, deviceId, "alarm_contact", { ...data, time: at.toISOString() }, { lat: null, lon: null }, { incident });
+	}
+
+	/** Alarm answered by somebody else (by) */
+	async notifySeen (userId: number, deviceId: number, data: Pick<NotificationData, "device" | "by" | "alarm">): Promise<void> {
+		await this.#deliver(userId, deviceId, "alarm_seen", { ...data, time: new Date().toISOString() }, { lat: null, lon: null });
+	}
+
+	/** Tracker there again, for the contact told of its silence */
+	async notifyBack (userId: number, deviceId: number, device: string): Promise<void> {
+		await this.#deliver(userId, deviceId, "online", { device, time: new Date().toISOString() }, { lat: null, lon: null });
+	}
+
 	/** New login of the user (the session just opened sees it too) */
 	async notifyLogin (userId: number, client: "web" | "app", agent: string): Promise<void> {
 		await this.#deliver(userId, null, "new_login", { device: "", client, agent, time: new Date().toISOString() }, { lat: null, lon: null });
@@ -254,20 +276,27 @@ export class Notifier {
 
 	/**
 	 * Stores a notification with the push messages it needs, then tells the open apps.
-	 * once: an event of a tracker, told again after a failure, arrives once
+	 * once: an event of a tracker, told again after a failure, arrives once. owner: of the vehicle,
+	 * an alarm waits for their answer; incident: the one a notification for somebody else is about
 	 */
 	async #deliver (userId: number, deviceId: number | null, kind: NotificationKind, values: NotificationData, position: Position,
-		{ address, once = false }: { address?: Map<number, string>; once?: boolean } = {}): Promise<void> {
+		{ address, once = false, owner = false, incident = null }: { address?: Map<number, string>; once?: boolean; owner?: boolean; incident?: number | null } = {}): Promise<void> {
 		const where = (address ?? await this.#addresses(kind, position, [{ user_id: userId }])).get(userId);
 		const data = where ? { ...values, address: where } : values;
 		const dedupe = once ? `${deviceId}/${kind}/${data.time}` : null;
+		let waiting: number | null = null;
 		const store = async (tx: Tx) => {
 			const [row] = await tx<{ id: number; created_at: Date }[]>`
-				INSERT INTO notifications (user_id, device_id, kind, data, lat, lon, dedupe)
-				VALUES (${userId}, ${deviceId}, ${kind}, ${this.#sql.json(data as never)}, ${position.lat}, ${position.lon}, ${dedupe})
+				INSERT INTO notifications (user_id, device_id, kind, data, lat, lon, dedupe, incident_id)
+				VALUES (${userId}, ${deviceId}, ${kind}, ${this.#sql.json(data as never)}, ${position.lat}, ${position.lon}, ${dedupe}, ${incident})
 				ON CONFLICT (user_id, dedupe) WHERE dedupe IS NOT NULL DO NOTHING
 				RETURNING id, created_at`;
-			if (row) await this.#push?.enqueue(tx, userId, { id: row.id, deviceId, kind, data });
+			if (!row) return null;
+			if (owner && deviceId !== null) {
+				waiting = await openIncident(tx, deviceId, userId, kind, new Date(data.time));
+				if (waiting !== null) await tx`UPDATE notifications SET incident_id = ${waiting} WHERE id = ${row.id}`;
+			}
+			await this.#push?.enqueue(tx, userId, { id: row.id, deviceId, kind, data });
 			return row;
 		};
 		const open = this.#open;
@@ -279,6 +308,8 @@ export class Notifier {
 				notification: { id: notification.id, deviceId, kind, data, lat: position.lat, lon: position.lon, createdAt: notification.created_at, readAt: null }
 			});
 			this.#push?.flush(userId);
+			// The notification is there anyway: the apps read the incident with the device too
+			if (waiting !== null) void announceIncident({ sql: this.#sql, hub: this.#hub }, waiting).catch(() => {});
 		};
 		if (open) open.tell.push(tell);
 		else tell();

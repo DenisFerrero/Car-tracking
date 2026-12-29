@@ -28,9 +28,10 @@ SECRET=e2e-client-secret-0123456789abcdef0123
 # Also given to the tests: their trackers encrypt with the keys of their IMEI
 MASTER_KEY=e2e-master-key-0123456789abcdef0123456789
 IMAGE=${E2E_IMAGE:-ct-e2e:local}
-# Asked by the tests (outside() of tests/support.ts): a file <db|app|installed>.restart here,
+# Asked by the tests (outside() of tests/support.ts): a file <db|app|installed|unanswered>.restart here,
 # answered with <name>.done once the container is ready again, or the trackers result installed
-# two hours ago (the points before the pairing are discarded: the tests send a drive already over)
+# two hours ago (the points before the pairing are discarded: the tests send a drive already over),
+# or the alarms without an answer result told seven minutes earlier (unanswered)
 CONTROL=$ROOT/e2e/control
 # Files of homelab-edge with the state of the backups, read by the administration page
 BACKUPS=$ROOT/e2e/backups
@@ -70,6 +71,8 @@ restarts () {
 				app) docker restart "$APP" > /dev/null; app_ready ;;
 				installed) docker exec "$DB" psql -q -h 127.0.0.1 -U postgres -d car_tracking -c \
 					"UPDATE tracker_installations SET installed_at = now() - interval '2 hours' WHERE installed_at > now() - interval '2 hours'" ;;
+				unanswered) docker exec "$DB" psql -q -h 127.0.0.1 -U postgres -d car_tracking -c \
+					"UPDATE alarm_incidents SET opened_at = opened_at - interval '7 minutes' WHERE closed_at IS NULL" ;;
 			esac
 			mv "$request" "$CONTROL/$name.done"
 		done
@@ -109,6 +112,7 @@ MSYS_NO_PATHCONV=1 docker run -d --name "$APP" --network "$NET" $WEB -e NODE_ENV
 	-e DATABASE_URL="postgres://car_tracking:e2e@$DB:5432/car_tracking" \
 	-e OIDC_ISSUER="$ISSUER" -e OIDC_CLIENT_SECRET="$SECRET" \
 	-e CRYPTO_MASTER_KEY="$MASTER_KEY" \
+	-e DOCUMENTS_DIR=/tmp/documents \
 	-e PUBLIC_URL="$URL" -e TIMEZONE=Europe/Rome -e LOG_LEVEL=warn \
 	-e MAP_TILE_URL="$URL/tiles/{z}/{x}/{y}.png" -e FUEL_PRICES_URL= -e FUEL_STATIONS_URL= -e AUTH_RATE_LIMIT=100 \
 	"$IMAGE" > /dev/null

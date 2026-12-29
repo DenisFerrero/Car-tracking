@@ -25,10 +25,17 @@ when the check failed or is older than 9 days. The backend reads only the two st
 A backup on the same disk doesn't protect from a failure or a theft of the server. The copy is
 made by homelab-edge (its guide *Copia dei backup fuori dal server*): a single restic job, in an
 **encrypted** repository (S3, Backblaze B2, SFTP, a network disk...), copies the dumps of the
-databases and, for car-tracking, the folder `secrets/` (field `backup` of `edge/service.toml`).
+databases and, for car-tracking, the folders `secrets/` and `documents/` (field `backup` of
+`edge/service.toml`; on a server already in use run `offsite.py setup` of homelab-edge again, so that
+the copy includes the documents too).
 **Keep the restic password and `secrets/crypto_master_key` in a password manager off the
 server**: without the first the repository can't be read, without the second the trackers no
-longer connect to the restored server.
+longer connect to the restored server and the documents of the vehicles no longer open.
+
+The [documents](install.md#documents) aren't in the dumps: the database only holds their list and keys. The file
+of a deleted document stays 30 days in `documents/removed/`: when a dump of those days is restored
+the backend puts it back by itself. On another server restore `documents/` too from the copy off the
+server, with the same owner (uid 1000).
 
 ## Restore
 

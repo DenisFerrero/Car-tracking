@@ -7,6 +7,7 @@
   "ok": "OK",
   "close": "Chiudi",
   "copy": "Copia",
+  "change": "Cambia",
   "done": "Fatto",
   "delete": "Elimina",
   "retry": "Riprova",
@@ -93,6 +94,7 @@
   "kindLowBattery": "Batteria dell'auto scarica",
   "kindCarAlarm": "Antifurto dell'auto in allarme",
   "kindCarAlarmEnd": "Allarme dell'auto terminato",
+  "kindSilence": "Tracker muto durante un viaggio o un allarme",
   "kindOffline": "Tracker non raggiungibile",
   "kindOnline": "Tracker di nuovo raggiungibile",
   "kindGeofenceEnter": "{device} è arrivato",
@@ -353,6 +355,209 @@
     }
   },
   "carAlarmSilence": "Silenzia",
+  "alarmSeenAction": "Ho visto",
+  "alarmSeenDone": "Allarme visto: non avviso nessun altro",
+  "alarmSeenBefore": "L'ha già visto {name}",
+  "@alarmSeenBefore": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alarmSeenFailed": "\"Ho visto\" non è partito",
+  "alarmSeenFailedBody": "Senza rete l'allarme continua e può arrivare al tuo contatto. Riprova",
+  "incidentAt": "{alarm}, ore {time}",
+  "@incidentAt": {
+    "placeholders": {
+      "alarm": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "incidentContactTold": "Il tuo contatto è stato avvisato",
+  "incidentOwnerSilent": "{name} non ha risposto",
+  "@incidentOwnerSilent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "crashShort": "Possibile incidente",
+  "silenceTripTitle": "Tracker muto durante un viaggio",
+  "silenceAlarmTitle": "Tracker muto durante un allarme",
+  "silenceBody": "{device}, ultima posizione ore {time}: può essere un disturbatore, o un posto senza rete",
+  "@silenceBody": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alarmContactTitle": "{name} non risponde a un allarme",
+  "@alarmContactTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alarmContactBody": "{device}, {alarm}, ore {time}: controlla tu",
+  "@alarmContactBody": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "alarm": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alarmSeenTitle": "{name} ha visto l'allarme",
+  "@alarmSeenTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "followupSection": "Se non rispondi a un allarme",
+  "followupRepeat": "Avvisami di nuovo dopo 3 minuti",
+  "followupContact": "Dopo 6 minuti avvisa",
+  "followupNobody": "Nessuno",
+  "followupContactHint": "Scegli tra chi vede già questa auto. Riceve l'allarme e può rispondere al posto tuo",
+  "followupNoViewers": "Condividi prima l'auto con la persona da avvisare",
+  "followupMotion": "Aspetta una risposta anche per il solo movimento",
+  "quietHere": "Qui è normale",
+  "quietHereDone": "Da qui i viaggi che finiscono senza rete non danno più l'avviso",
+  "quietPlaces": "Posti senza rete",
+  "quietPlacesHint": "Garage e gallerie: qui un viaggio che si interrompe non fa scattare l'avviso. Dopo un allarme arriva sempre",
+  "quietLearned": "Imparato da un viaggio, {date}",
+  "@quietLearned": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "quietChosen": "Scelto da te, {date}",
+  "@quietChosen": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "kindTowed": "Auto portata via",
+  "towedBody": "{device}, a più di 500 m da dove era parcheggiata, ore {time}",
+  "@towedBody": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "theftTitle": "Auto rubata",
+  "theftOpen": "L'auto è stata rubata?",
+  "theftOpenActive": "Auto rubata: apri",
+  "theftCalmTitle": "{name} non è dove l'hai lasciata?",
+  "@theftCalmTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "theftCalmBody": "Segnala il furto: il tracker manda la posizione più spesso, anche da fermo, finché non ritrovi l'auto. Da qui prepari anche il link e il rapporto per le forze dell'ordine. Intanto chiama il 112 e non andare a riprenderla da solo.",
+  "theftNoTracker": "Senza tracker l'auto non si può seguire",
+  "theftDeclare": "Segnala il furto",
+  "theftDeclareTitle": "Segnalare il furto di {name}?",
+  "@theftDeclareTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "theftDeclareBody": "Il tracker manda la posizione anche da fermo, ogni 15 minuti: consuma più batteria e più dati. Se dorme comincia al prossimo risveglio, entro 4 ore se c'è rete.",
+  "theftActiveTitle": "{name} è stata rubata",
+  "@theftActiveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "theftDeclared": "Furto segnalato {time}",
+  "@theftDeclared": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "theftStateWaiting": "In attesa del tracker: se dorme comincia al prossimo risveglio, entro 4 ore se c'è rete",
+  "theftStateActive": "Il tracker manda la posizione di continuo in movimento, ogni 15 minuti da fermo",
+  "theftStateOutdated": "Il firmware del tracker non conosce questa modalità: uso la posizione in diretta. Aggiornalo dalle impostazioni",
+  "theftSince": "Percorso dal {time}",
+  "@theftSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "theftPolice": "Per le forze dell'ordine",
+  "theftPoliceHint": "Chi apre il link vede targa, posizione e percorso dall'inizio del furto, senza account. Smette di funzionare quando ritrovi l'auto.",
+  "theftLink": "Crea il link",
+  "theftReport": "Scarica il rapporto da stampare",
+  "theftGpx": "Scarica il percorso (GPX)",
+  "theftFound": "Auto ritrovata",
+  "theftFoundTitle": "Hai ritrovato {name}?",
+  "@theftFoundTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "theftFoundBody": "Il tracker torna al suo ritmo e i link per le forze dell'ordine smettono di funzionare. Il rapporto resta qui.",
+  "theftFoundDone": "Furto chiuso: il rapporto resta in questa pagina",
+  "theftPast": "Furti passati",
+  "theftPastFound": "Ritrovata il {time}",
+  "@theftPastFound": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "plate": "Targa",
+  "plateAdd": "Aggiungi la targa",
+  "plateAndVin": "Targa e telaio",
+  "plateSettingHint": "Servono nel rapporto per le forze dell'ordine in caso di furto",
+  "plateInvalid": "Al massimo 12 tra lettere, numeri, spazi e trattini",
+  "vin": "Numero di telaio (VIN)",
+  "vinHint": "17 caratteri, sul libretto alla lettera E",
+  "vinInvalid": "Sono 17 tra lettere e numeri, senza I, O e Q",
+  "errTheftActive": "L'auto risulta rubata: prima segna \"Auto ritrovata\"",
+  "errTheftSince": "Scegli un momento nella settimana prima della segnalazione",
+  "errNotAViewer": "Scegli una persona che vede già l'auto",
+  "errNoSilence": "Non conosco il posto in cui il tracker ha smesso di rispondere",
+  "errTooManyPlaces": "Troppi posti senza rete: eliminane uno",
   "carAlarmSection": "Antifurto dell'auto",
   "carAlarmWired": "Collegato al tracker: i suoi allarmi arrivano sempre, anche con l'antifurto in pausa",
   "carAlarmLast": "Ultimo allarme: {date}",
@@ -1570,6 +1775,181 @@
   "ratesFromRefuelsHint": "Ogni rifornimento aggiunge il prezzo pagato, ogni pieno il consumo misurato",
   "rateFromRefuel": "dai rifornimenti",
   "rateFromAverage": "media nazionale",
+  "expenses": "Spese",
+  "expensesDownload": "Scarica l'anno per un foglio di calcolo (CSV)",
+  "addExpense": "Aggiungi spesa",
+  "editExpense": "Modifica spesa",
+  "expenseSaved": "Spesa salvata",
+  "expenseDeleted": "Spesa eliminata",
+  "expenseCategory": "Categoria",
+  "expenseCategoryMissing": "Scegli una categoria",
+  "expenseAmountInvalid": "Scrivi un importo fino a 100.000 €",
+  "expenseOdometer": "Contachilometri (facoltativo)",
+  "expenseNote": "Nota (facoltativa)",
+  "expenseRefuelCount": "{n, plural, =1{1 nel mese} other{{n} nel mese}}",
+  "@expenseRefuelCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "expensesEmpty": "Nessuna spesa in questo anno. Aggiungi pedaggi, assicurazione, bollo o gomme: i rifornimenti entrano da soli.",
+  "expensesPerKm": "{value} al km su {km} km",
+  "@expensesPerKm": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "expensesHint": "Quello che hai pagato davvero. Il costo dei viaggi è una stima a parte, che comprende già l'usura.",
+  "spentInYear": "Speso nel {year}",
+  "@spentInYear": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "previousYear": "Anno precedente",
+  "nextYear": "Anno successivo",
+  "expTolls": "Pedaggi",
+  "expParking": "Parcheggi",
+  "expFines": "Multe",
+  "expMaintenance": "Manutenzione",
+  "expTyres": "Gomme",
+  "expWashing": "Lavaggio",
+  "expOther": "Altro",
+  "expGroupCover": "Assicurazione e bollo",
+  "expGroupUpkeep": "Manutenzione, gomme e lavaggi",
+  "expGroupRoad": "Pedaggi e parcheggi",
+  "expGroupOther": "Multe e altro",
+  "errTooManyExpenses": "Troppe spese per questo veicolo",
+  "errExpenseFuture": "Una spesa non può essere nel futuro",
+  "deadlineDoneCost": "Quanto hai pagato (facoltativo)",
+  "deadlineDoneCostHint": "Va tra le spese del veicolo",
+  "summaryExpenses": "Altre spese: {value}",
+  "@summaryExpenses": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "documents": "Documenti",
+  "addDocument": "Aggiungi documento",
+  "editDocument": "Modifica documento",
+  "deleteDocument": "Eliminare {name}?",
+  "@deleteDocument": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "documentsEmpty": "Tieni qui libretto, polizza e ricevute: li ritrovi anche dal telefono. Con una scadenza ti avvisiamo in tempo.",
+  "documentsHint": "Li vedi solo tu. Sul server sono cifrati. Usati {used} di {max}.",
+  "@documentsHint": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "docPapers": "Documenti del veicolo",
+  "docReceipts": "Ricevute",
+  "docRegistration": "Libretto",
+  "docReceipt": "Ricevuta",
+  "docOther": "Altro documento",
+  "docKind": "Tipo",
+  "docTitle": "Nome (facoltativo)",
+  "docSetExpiry": "Aggiungi la scadenza",
+  "docExpiry": "Scade il {date}",
+  "@docExpiry": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "docNoExpiry": "Togli la scadenza",
+  "docExpires": "Scade il {date}, {left}",
+  "@docExpires": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "docExpired": "Scaduto il {date}",
+  "@docExpired": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "docRemind": "Ricordamelo",
+  "docRemindHint": "La data entra tra le scadenze del veicolo",
+  "docReminded": "La data è tra le scadenze del veicolo",
+  "docEdit": "Modifica",
+  "docDownload": "Scarica",
+  "docPdf": "PDF, {size}",
+  "@docPdf": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "docOpenPdf": "Apri il PDF",
+  "docNotShown": "Anteprima non disponibile: scarica il file",
+  "docFromCamera": "Scatta una foto",
+  "docFromPhotos": "Scegli una foto",
+  "docFromFile": "Scegli un file",
+  "docFormats": "PDF, JPEG, PNG o WebP fino a {size}",
+  "@docFormats": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "docTooBig": "Il file supera {size}: riducilo e riprova",
+  "@docTooBig": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "docNoCamera": "Foto non scattata: controlla il permesso della fotocamera e riprova",
+  "docNotRead": "File non letto: riprova o scegline un altro",
+  "docUploading": "Caricamento di {size}",
+  "@docUploading": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "docSaved": "Documento salvato",
+  "docDeleted": "Documento eliminato",
+  "addReceipt": "Allega la ricevuta",
+  "openReceipt": "Apri la ricevuta",
+  "errDocumentType": "Formato non accettato: usa PDF, JPEG, PNG o WebP",
+  "errDocumentsFull": "Spazio per i documenti finito: eliminane qualcuno",
+  "errDocumentLost": "Il file non è più leggibile sul server",
   "monthlySummary": "Riepilogo del mese",
   "monthlySummarySub": "Km, viaggi, costi e rifornimenti di ogni mese",
   "monthlySummaryNotify": "Notifica a inizio mese",
@@ -2036,6 +2416,8 @@
   "mFuelCost": "Spesa carburante",
   "mWearCost": "Usura",
   "mFuel": "Litri di carburante",
+  "mExpenses": "Altre spese",
+  "mSpent": "Speso davvero",
   "mRefuelCost": "Spesa dei rifornimenti",
   "mRefuelLitres": "Litri riforniti",
   "mRefuelPrice": "Prezzo pagato al litro",

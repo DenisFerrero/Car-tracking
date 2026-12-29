@@ -50,6 +50,70 @@ Con l'uscita dell'antifurto dell'auto collegata al tracker (vedi la
 - **Storico e dashboard**: i punti d'allarme hanno l'icona della sirena; la metrica *Allarmi
   dell'antifurto dell'auto* conta gli allarmi di ogni giorno.
 
+## Se nessuno risponde a un allarme
+
+Antifurto dell'auto, urto, sollevamento, alimentazione staccata e tracker muto aspettano una
+risposta: **Ho visto**, nella notifica Android, nella schermata d'allarme o nel banner rosso del
+tab Live. Anche mettere in pausa l'antifurto vale come risposta.
+
+- **Dopo 3 minuti** senza risposta la notifica arriva di nuovo.
+- **Dopo 6 minuti** viene avvisato il **contatto** scelto dal proprietario tra chi vede già
+  l'auto: riceve l'allarme e può rispondere al suo posto. Finita la condivisione, non è più il
+  contatto.
+- Dopo la risposta le notifiche spariscono dagli altri telefoni del proprietario e la sirena si
+  ferma; se il contatto era già stato avvisato, sa chi ha visto l'allarme (e viceversa).
+- Gli allarmi vicini nel tempo sono un caso solo, con una sola risposta.
+- **Impostazioni** del veicolo, sezione *Se non rispondi a un allarme*: ripetizione, contatto e
+  se aspettare una risposta anche per il solo movimento (spento all'inizio). Togliere il contatto
+  o la ripetizione chiede un accesso recente; *Ho visto* no, perché è urgente.
+
+## Tracker muto
+
+Un disturbatore di segnale o un tracker strappato si riconoscono dal silenzio. L'avviso parte se
+il tracker non risponde da:
+
+- **15 minuti durante un viaggio** (`SILENCE_TRIP_MINUTES`);
+- **10 minuti dopo un allarme**, se la connessione è caduta all'improvviso
+  (`SILENCE_ALARM_MINUTES`).
+
+Garage e gallerie danno lo stesso silenzio. Quando il tracker torna e i punti in coda mostrano un
+viaggio normale, il posto (300 m attorno) viene ricordato e lì i viaggi non danno più l'avviso;
+**Qui è normale**, nel banner, fa lo stesso subito. I posti si vedono e si eliminano nelle
+impostazioni del veicolo. Un silenzio dopo un allarme avvisa sempre, ovunque. L'avviso di tracker
+non raggiungibile dopo `OFFLINE_AFTER_HOURS` resta.
+
+## Auto portata via
+
+Un'auto caricata su un carro attrezzi o su una bisarca si muove a motore spento. Se dopo un allarme
+si trova a più di 500 m da dove era parcheggiata, arriva la notifica **Auto portata via**, una volta
+sola per parcheggio, e aspetta una risposta come gli altri allarmi. Il tracker continua a seguirla
+oltre i 15 minuti dell'allarme, con una posizione ogni 30 secondi: smette quando è ferma da 10 minuti,
+o dopo 6 ore. Con l'antifurto in pausa non succede: il meccanico può spostarla.
+
+## Auto rubata
+
+Dal tab Live del veicolo, l'icona della polizia in alto apre la pagina **Auto rubata** (solo il
+proprietario). *Segnala il furto* chiede una conferma e poi:
+
+- il tracker manda la posizione almeno ogni 15 secondi in movimento e **ogni 15 minuti da fermo**
+  (30 con la sola batteria di riserva), e ignora la pausa dell'antifurto;
+- la pagina mostra il percorso, l'ultima posizione e lo stato: *in attesa del tracker* finché non
+  risponde, poi attivo. **Se il tracker dorme comincia al prossimo risveglio**, entro 4 ore se c'è
+  rete;
+- **Crea il link** dà alle forze dell'ordine una pagina senza account con targa, posizione e percorso
+  dall'inizio del furto, valida fino a 72 ore. Smette di funzionare quando ritrovi l'auto;
+- **Scarica il rapporto da stampare** dà una pagina con targa, telaio, IMEI, orari, percorso e ultime
+  posizioni con l'indirizzo, da allegare alla denuncia. Il percorso completo si scarica in GPX;
+- il percorso parte dall'ultimo parcheggio prima che l'auto si muovesse: *Cambia* lo sposta.
+
+**Auto ritrovata** riporta il tracker al suo ritmo; il rapporto resta nella pagina. Segnalare il furto
+non chiede un accesso recente, perché è urgente; chiuderlo e creare un link sì. Finché l'auto risulta
+rubata, il tracker non si può spostare o rimuovere e l'antifurto non si può mettere in pausa.
+
+Targa e numero di telaio si scrivono qui o nelle *Impostazioni* del veicolo: li vede solo il
+proprietario, e chi apre un link per le forze dell'ordine vede la targa. Con un firmware che non
+conosce questa modalità si usa la posizione in diretta, e la pagina dice di aggiornarlo.
+
 ## Dashboard
 
 Dashboard personali con i widget scelti da un catalogo di dati (km, costi, dati del tracker,
@@ -139,6 +203,13 @@ veicolo e il layout si può inviare agli amici: vedi [Dashboard personalizzate](
   *colonnina*); tra due cariche complete il consumo reale in kWh/100 km, dall'importo il prezzo
   al kWh. Le metriche delle dashboard in litri non contano le elettriche e quelle in kWh solo
   loro.
+- **Spese** (tracker e veicoli, *Analisi → Spese*): pedaggi, parcheggi, multe, assicurazione,
+  bollo, manutenzione, gomme, lavaggio e altro, con importo, data e, se vuoi, contachilometri e
+  nota. In alto **quanto hai speso davvero** nell'anno, rifornimenti compresi, con il costo al
+  km (da 100 km in su) e la divisione tra carburante, assicurazione e bollo, manutenzione,
+  strada e il resto; sotto, mese per mese. L'icona in alto scarica l'anno in CSV per un foglio di
+  calcolo. È un conto separato dai *Costi dei viaggi*, che sono una stima: l'usura delle tabelle
+  ACI comprende già manutenzione, gomme e assicurazione, quindi le due cifre non si sommano.
 - **Statistiche nel tempo**: per 12 mesi o 26 settimane km (lavoro e personali), ore di guida,
   viaggi e punteggio di guida; per i tracker anche salute della batteria, MB sulla SIM e allarmi. Riepilogo
   giornaliero conservato 3 anni per tracker e veicoli, 400 giorni per i telefoni. I punti arrivati
@@ -222,10 +293,10 @@ coordinate:
 ## Riepilogo del mese
 
 Il 1° di ogni mese, dalle 8 (fuso `TIMEZONE`), una notifica con km, viaggi e costi del mese
-appena finito arriva a chi ha avuto viaggi o rifornimenti; si spegne in **Account → Notifica
+appena finito arriva a chi ha avuto viaggi, rifornimenti o spese; si spegne in **Account → Notifica
 a inizio mese**. La pagina *Riepilogo del mese* (dall'account o toccando la notifica) mostra
 i totali con la variazione rispetto al mese prima, ogni veicolo (km, viaggi, tempo di guida,
-km di lavoro, costi, rimborso chilometrico, rifornimenti o ricariche e consumo reale, dati
+km di lavoro, costi, rimborso chilometrico, rifornimenti o ricariche, altre spese, consumo reale, dati
 sulla SIM, allarmi) e le scadenze vicine o scadute (con la data prevista per quelle a km); le frecce cambiano mese (fino a 3 anni prima), il mese in corso arriva a
 oggi.
 
@@ -235,13 +306,32 @@ Per i tracker e i [veicoli senza tracker](phone-vehicles.md): contachilometri (s
 la lettura del cruscotto, poi segue i km dei viaggi; si corregge quando serve), scadenze
 standard (tagliando e gomme a km, revisione, assicurazione e bollo a data) o personalizzate
 (bollino blu, estintore...), ricorrenti o una tantum, con lo stato (ok / vicina / scaduta),
-*Fatto* (le ricorrenti si spostano in avanti) e lo storico degli interventi. Avviso quando
+*Fatto* (le ricorrenti si spostano in avanti; con l'importo si registra anche la spesa) e lo storico
+degli interventi, ognuno con la sua ricevuta. Avviso quando
 mancano i giorni o i km scelti e alla scadenza.
 
 Per le scadenze a km la app mostra la **data prevista**, dai km medi al giorno degli ultimi 60
 giorni (servono almeno 14 giorni di dati; oltre 3 anni non si mostra): "tra 900 km (prevista
 verso il 4 dicembre)". La data prevista compare anche negli avvisi e nel riepilogo del mese, e
 una scadenza diventa *vicina* anche quando la data prevista cade entro i giorni di preavviso.
+
+## Documenti e ricevute
+
+Per i tracker e i [veicoli senza tracker](phone-vehicles.md), da *Analisi → Documenti*: libretto,
+polizza, bollo, revisione, ricevute e altro, sotto la targa del veicolo.
+
+- Un documento è una foto (dalla fotocamera sull'app Android, dalla galleria o da un file) o un
+  **PDF**, fino a 8 MB; 200 MB in tutto per utente. Le foto si riducono prima dell'invio e
+  restano leggibili.
+- Con una **scadenza** e *Ricordamelo* la data entra tra le [scadenze](#scadenze-e-manutenzione) del
+  veicolo, con gli stessi avvisi.
+- Le **ricevute** si allegano anche da una spesa, da un rifornimento o da un intervento nello storico
+  delle scadenze.
+- Li vede **solo il proprietario**, mai le persone con cui condivide il veicolo. Sul server sono
+  [cifrati](../reference/security.md); l'app non ne tiene una copia: senza rete non si aprono.
+- *Esporta i miei dati* contiene l'elenco dei documenti; i file si scaricano uno per uno.
+
+La voce non compare se il server non ha una [cartella per i documenti](../server/install.md#documenti).
 
 ## Sosta
 
@@ -266,7 +356,7 @@ ritardo.
 ## I tuoi dati
 
 *Esporta i miei dati* scarica un JSON con profilo, accessi, amici, dispositivi con posizioni,
-aree, notifiche, costi, rifornimenti, soste e link temporanei. *Elimina account* elimina telefoni, veicoli,
+aree, notifiche, costi, rifornimenti, spese, soste, furti e link temporanei. *Elimina account* elimina telefoni, veicoli,
 posizioni, condivisioni, amici, aree e notifiche; i tracker tornano liberi e si riabbinano con
 il codice dell'etichetta. L'utente di lldap resta: lo elimina l'amministratore della
 gestione utenti, che può anche toglierlo dal gruppo.
@@ -277,7 +367,7 @@ Le operazioni delicate chiedono un accesso degli ultimi 15 minuti: pausa dell'an
 allarmi e avvisi spenti o resi meno severi (velocità più alta, sosta più lunga, altri orari),
 aree con notifica eliminate, spostate o silenziate, rimozione di un tracker, telefono o veicolo,
 condivisione nuova, tolta o con una scadenza cambiata, rinuncia a una condivisione, amico rimosso
-con le sue condivisioni, nuovo link temporaneo, chiusura di altre sessioni, eliminazione dell'account,
+con le sue condivisioni, nuovo link temporaneo o per le forze dell'ordine, furto chiuso, chiusura di altre sessioni, eliminazione dell'account,
 spostamento del tracker su un altro veicolo, installazione di un firmware, notifiche spente su
 un dispositivo (e, per gli amministratori, blocco o eliminazione di un utente, eliminazione di
 un firmware). Conta l'ultima volta che hai

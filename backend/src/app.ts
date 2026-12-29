@@ -23,12 +23,16 @@ import { registerLinkRoutes } from "./routes/links.ts";
 import { registerTileRoutes, tileUrl } from "./routes/tiles.ts";
 import { registerParkingRoutes } from "./routes/parking.ts";
 import { registerRefuelRoutes } from "./routes/refuels.ts";
+import { registerExpenseRoutes } from "./routes/expenses.ts";
+import { registerDocumentRoutes } from "./routes/documents.ts";
 import { registerStationRoutes } from "./routes/stations.ts";
 import { registerPlaceRoutes } from "./routes/places.ts";
 import { registerSummaryRoutes } from "./routes/summary.ts";
 import { registerVehicleRoutes } from "./routes/vehicle.ts";
 import { registerFriendRoutes } from "./routes/friends.ts";
 import { registerGeofenceRoutes } from "./routes/geofences.ts";
+import { registerIncidentRoutes } from "./routes/incidents.ts";
+import { registerTheftRoutes } from "./routes/theft.ts";
 import { registerNotificationRoutes } from "./routes/notifications.ts";
 import { registerPhoneRoutes } from "./routes/phones.ts";
 import { addressKey } from "./services/throttle.ts";
@@ -95,8 +99,9 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		bodyLimit: 64 * 1024,
 		// Overlong parameters (tokens of the public links) reach the validation: 404, not 414
 		routerOptions: { maxParamLength: 1500 },
-		// Slow clients (slowloris): the whole request within 30 s, idle sockets closed
-		requestTimeout: 30e3,
+		// Slow clients (slowloris): the whole request within a minute (a document from a mobile
+		// network), idle sockets closed
+		requestTimeout: 60e3,
 		connectionTimeout: 120e3,
 		keepAliveTimeout: 65e3,
 		onProtoPoisoning: "error",
@@ -123,7 +128,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 				styleSrc: ["'self'", "'unsafe-inline'"],
 				imgSrc: ["'self'", "data:", "blob:", tileOrigin],
 				// The fonts are in the app: Google would see the address of who opens a public link
-				connectSrc: ["'self'", tileOrigin],
+				// blob: the document chosen by the user, read by the page itself before it is sent
+				connectSrc: ["'self'", "blob:", tileOrigin],
 				fontSrc: ["'self'"],
 				workerSrc: ["'self'", "blob:"],
 				frameAncestors: ["'none'"],
@@ -193,6 +199,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 		cellGeolocation: config.CELL_GEOLOCATION_URL !== "" || config.OPENCELLID_TOKEN !== "",
 		// Licence of the positions of the cells (CC BY-SA 4.0): shown with them
 		cellAttribution: config.OPENCELLID_TOKEN ? "OpenCelliD (CC BY-SA 4.0)" : null,
+		// Documents of the vehicles (DOCUMENTS_DIR)
+		documents: ctx.documents.enabled,
 		// Push notifications: Firebase of the Android app (null = only inside the app), key of Web Push
 		push: ctx.push.config
 	}));
@@ -223,6 +231,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	registerDataRoutes(app, ctx);
 	registerVehicleRoutes(app, ctx);
 	registerRefuelRoutes(app, ctx);
+	registerExpenseRoutes(app, ctx);
+	registerDocumentRoutes(app, ctx);
 	registerStationRoutes(app, ctx);
 	registerPlaceRoutes(app, ctx);
 	registerParkingRoutes(app, ctx);
@@ -232,6 +242,8 @@ export async function buildApp (ctx: Context, gateway: Gateway): Promise<Fastify
 	registerDashboardRoutes(app, ctx);
 	registerGeofenceRoutes(app, ctx);
 	registerNotificationRoutes(app, ctx);
+	registerIncidentRoutes(app, ctx);
+	registerTheftRoutes(app, ctx);
 
 	if (config.WEB_ROOT) {
 		const root = path.resolve(config.WEB_ROOT);

@@ -9,6 +9,7 @@ import type { Hub } from "./services/hub.ts";
 import type { Cells } from "./services/cells.ts";
 import type { Commands } from "./services/commands.ts";
 import type { Firmware } from "./services/firmware.ts";
+import type { Documents } from "./services/documents.ts";
 import type { FuelPrices } from "./services/fuel.ts";
 import type { FuelStations } from "./services/stations.ts";
 import type { Places } from "./services/places.ts";
@@ -37,6 +38,7 @@ export interface Context {
 	fuel: FuelPrices;
 	stations: FuelStations;
 	places: Places;
+	documents: Documents;
 	widgets: WidgetUpdates;
 	releases: Releases;
 	cells: Cells;

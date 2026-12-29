@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../core/api.dart';
@@ -13,7 +14,9 @@ import '../../core/providers.dart';
 import '../../core/recent_login.dart';
 import '../../theme.dart';
 import '../../widgets/base_map.dart';
+import 'alarm_followup.dart';
 import 'parking.dart';
+import 'theft_screen.dart' show theftRed;
 
 /// Realtime map. For the owner, opening it asks the tracker for live tracking (one
 /// point every few seconds) while it stays open; a parked tracker receives the request
@@ -55,6 +58,18 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
     _loadTrail();
   }
 
+  /// The device read again: its answer can be older than the points arrived meanwhile
+  @override
+  void didUpdateWidget(LiveTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.device, device)) _newest();
+  }
+
+  void _newest() {
+    final last = _trail.lastOrNull;
+    if (last != null && (device.lastPosition == null || last.time.isAfter(device.lastPosition!.time))) device.lastPosition = last;
+  }
+
   @override
   void dispose() {
     _events?.cancel();
@@ -72,14 +87,14 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         'to': now.add(const Duration(minutes: 1)).toUtc().toIso8601String(),
       }) as Map<String, dynamic>;
       if (!mounted) return;
+      final points = withNewer([for (final item in data['positions'] as List) Position.fromJson(item as Map<String, dynamic>)], _trail);
       setState(() {
         _trail
           ..clear()
-          ..addAll((data['positions'] as List).map((item) => Position.fromJson(item as Map<String, dynamic>)));
+          ..addAll(points);
         // Read after the device is watched: a point stored between the device read by the
         // screen and the watch reaches the page here
-        final last = _trail.lastOrNull;
-        if (last != null && (device.lastPosition == null || last.time.isAfter(device.lastPosition!.time))) device.lastPosition = last;
+        _newest();
       });
     } on ApiException catch (_) {
       // The trail is optional
@@ -101,6 +116,10 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         setState(() => device.applyEvent(event));
       case 'car_alarm':
         setState(() => device.applyCarAlarm(event));
+      case 'incident':
+        setState(() => device.applyIncident(event));
+      case 'theft':
+        setState(() => device.applyTheft(event));
       case 'command':
         ref.invalidate(deviceProvider(device.id));
     }
@@ -146,9 +165,9 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
         controller: _map,
         center: p?.point,
         zoom: 16,
-        // The panel covers the bottom of the map; on the left on top the banner of the car alarm
-        attributionAlignment: device.carAlarmActive ? Alignment.topRight : Alignment.topLeft,
-        attributionPadding: device.carAlarmActive ? const EdgeInsets.fromLTRB(4, 64, 4, 4) : const EdgeInsets.all(4),
+        // The panel covers the bottom of the map; on the left on top the banner of the alarm
+        attributionAlignment: device.alarming ? Alignment.topRight : Alignment.topLeft,
+        attributionPadding: EdgeInsets.fromLTRB(4, _bannerSpace, 4, 4),
         onReady: () {
           _mapReady = true;
           _centerAfterLayout();
@@ -193,13 +212,6 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
           child: Icon(_follow ? Icons.gps_fixed : Icons.gps_not_fixed),
         ),
       ),
-      if (device.carAlarmActive)
-        Positioned(
-          left: 8,
-          right: 64,
-          top: 12,
-          child: Align(alignment: Alignment.topLeft, child: _carAlarmBanner(context)),
-        ),
       Positioned(
         left: 8,
         right: 8,
@@ -218,33 +230,31 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
           ),
         ),
       ),
+      // Over the panel, that is tall on a small screen: the alarm comes first
+      if (device.alarming)
+        Positioned(
+          left: 8,
+          right: 64,
+          top: 12,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: AlarmBanner(
+              device: device,
+              busy: _busy,
+              onFollow: () => _command('live', 1800),
+              onChanged: () => setState(() => device.incident = null),
+            ),
+          ),
+        ),
     ]);
   }
 
-  /// The car's own anti-theft is sounding: the owner can follow the car live right away
-  Widget _carAlarmBanner(BuildContext context) {
-    final l = context.l10n;
-    return Material(
-      key: const Key('carAlarmBanner'),
-      color: Colors.red.shade700,
-      elevation: 6,
-      borderRadius: BorderRadius.circular(4),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
-          const Icon(Icons.campaign, color: Colors.white),
-          Text(l.carAlarmBanner(formatTime(device.carAlarmSince!)), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-          if (device.isOwner && !device.isLive)
-            TextButton(
-              key: const Key('carAlarmFollowLive'),
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
-              onPressed: _busy ? null : () => _command('live', 1800),
-              child: Text(l.carAlarmFollow),
-            ),
-        ]),
-      ),
-    );
-  }
+  /// Room on top for the banner of the alarm, with its buttons on one or two rows on a phone
+  double get _bannerSpace => switch (device.incident?.kind) {
+        'silence' => 160,
+        _ when device.incident != null => device.incident!.contactTold ? 116 : 96,
+        _ => device.carAlarmActive ? 96 : 4,
+      };
 
   Widget _panel(BuildContext context, Position? p) {
     final l = context.l10n;
@@ -356,7 +366,15 @@ class _LiveTabState extends ConsumerState<LiveTab> with AutomaticKeepAliveClient
                 label: Text(l.locate),
                 onPressed: _busy ? null : () => _command('locate'),
               ),
-              _antitheftChip(),
+              if (device.theft == null)
+                _antitheftChip()
+              else
+                FilledButton(
+                  key: const Key('theftOpenActive'),
+                  style: FilledButton.styleFrom(backgroundColor: theftRed, foregroundColor: Colors.white),
+                  onPressed: () => context.go('/devices/${device.id}/theft'),
+                  child: Text(l.theftOpenActive),
+                ),
             ]),
           ],
         ]),

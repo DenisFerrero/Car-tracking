@@ -5,6 +5,7 @@ import 'package:car_tracking/app.dart';
 import 'package:car_tracking/core/api.dart';
 import 'package:car_tracking/core/app_lock.dart';
 import 'package:car_tracking/core/car_widget.dart';
+import 'package:car_tracking/core/document_picker.dart';
 import 'package:car_tracking/core/live.dart';
 import 'package:car_tracking/core/login_browser.dart';
 import 'package:car_tracking/core/models.dart';
@@ -14,6 +15,7 @@ import 'package:car_tracking/core/providers.dart';
 import 'package:car_tracking/core/push.dart';
 import 'package:car_tracking/core/session.dart';
 import 'package:car_tracking/l10n/app_localizations.dart';
+import 'package:car_tracking/screens/device/documents_screen.dart';
 import 'package:car_tracking/widgets/base_map.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -208,6 +210,8 @@ FakeBackend fullBackend({String stage = 'full', bool admin = true, String? local
         'available': ['motion', 'tilt', 'power_lost', 'low_battery', 'offline', 'online'],
       });
   b.on('PUT', '/api/devices/1/notification-settings', (_) => {'ok': true});
+  b.on('GET', '/api/devices/1/alarm-followup', (_) => {'repeat': true, 'motion': false, 'contactId': null});
+  b.on('GET', '/api/devices/1/quiet-places', (_) => {'places': [], 'lastSilence': null});
   b.on('POST', '/api/devices/1/commands', (_) => {'id': 1});
   b.on('GET', '/api/devices/1/drivers', (_) => {
         'drivers': [
@@ -600,6 +604,11 @@ class TestApp {
   /// Files saved by the app (exports)
   final saved = <({String name, String mimeType, Uint8List bytes})>[];
 
+  /// What the user chooses when asked for a document, and from where; null: cancelled
+  Uint8List? picked;
+  final sources = <DocumentSource>[];
+  bool pickFails = false;
+
   /// Links opened in other apps; false: nothing can open them
   final opened = <Uri>[];
   bool canOpen = true;
@@ -631,6 +640,11 @@ class TestApp {
         appLockProvider.overrideWithValue(lock),
         pushProvider.overrideWithValue(push),
         fileSaverProvider.overrideWithValue((name, mimeType, bytes) async => saved.add((name: name, mimeType: mimeType, bytes: bytes))),
+        documentPickerProvider.overrideWithValue((source) async {
+          sources.add(source);
+          if (pickFails) throw PlatformException(code: 'camera_access_denied');
+          return picked;
+        }),
         appBuildProvider.overrideWithValue(appBuild),
         carWidgetHostProvider.overrideWithValue(carWidget == null ? null : (update: carWidget!.update, takeRoute: carWidget!.takeRoute)),
         urlOpenerProvider.overrideWithValue((uri) async {

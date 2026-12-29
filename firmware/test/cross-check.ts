@@ -22,7 +22,8 @@ const telemetryAck = protocol.encodeTelemetryAck(key, 78, 1763625705, 2003);
 const command = protocol.encodeCommand(key, 1763625750, 1763625750, [
 	{ id: protocol.COMMAND.LIVE, seconds: 300 },
 	{ id: protocol.COMMAND.ANTITHEFT, seconds: 86400 },
-	{ id: protocol.COMMAND.LOCATE }
+	{ id: protocol.COMMAND.LOCATE },
+	{ id: protocol.COMMAND.THEFT, seconds: 604800 }
 ]);
 
 const sha256 = crypto.createHash("sha256").update("image").digest();
@@ -104,7 +105,7 @@ assert.deepStrictEqual(line("telemetry-ack-tampered"), ["telemetry-ack-tampered"
 
 // COMMAND decoded by the firmware, its result decoded by the backend
 assert.deepStrictEqual(line("command"),
-	["command", "1763625750", "1763625750", "0", "1:300", "2:86400", "3:0"]);
+	["command", "1763625750", "1763625750", "0", "1:300", "2:86400", "3:0", "4:604800"]);
 assert.deepStrictEqual(line("command-as-ack"), ["command-as-ack", "fail"]);
 const result = protocol.parseFrame(Buffer.from(line("result")[1]!, "hex"));
 assert.strictEqual(result.type, protocol.TYPE.COMMAND_RESULT);

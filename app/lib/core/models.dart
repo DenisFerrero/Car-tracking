@@ -136,6 +136,48 @@ class Installation {
   final DateTime? removedAt;
 }
 
+/// Alarm of a vehicle that waits for somebody to say "seen it": told again to the owner, then to
+/// the person they chose
+class Incident {
+  Incident({required this.id, required this.kind, required this.at, this.contactTold = false});
+
+  static Incident? fromJson(Map<String, dynamic>? json) => json == null
+      ? null
+      : Incident(id: json['id'] as int, kind: json['kind'] as String, at: _date(json['at'])!, contactTold: json['contactTold'] == true);
+
+  final int id;
+
+  /// Kind of the notification of its last alarm
+  final String kind;
+  final DateTime at;
+  final bool contactTold;
+}
+
+/// Points just read, and the ones that arrived in realtime while the answer was on its way: an
+/// older answer must not take back a newer position
+List<Position> withNewer(List<Position> read, List<Position> known) => [
+      ...read,
+      for (final item in known) if (read.isEmpty || item.time.isAfter(read.last.time)) item,
+    ];
+
+/// Theft declared by the owner, in progress
+class Theft {
+  Theft({required this.id, required this.startedAt, required this.since, required this.state});
+
+  static Theft? fromJson(Map<String, dynamic>? json) => json == null
+      ? null
+      : Theft(id: json['id'] as int, startedAt: _date(json['startedAt'])!, since: _date(json['since'])!, state: json['state'] as String);
+
+  final int id;
+  final DateTime startedAt;
+
+  /// From when the route is of the thief
+  final DateTime since;
+
+  /// waiting: the tracker doesn't know yet; active; outdated: its firmware can't
+  final String state;
+}
+
 class Device {
   Device({
     required this.id,
@@ -167,6 +209,10 @@ class Device {
     this.carAlarmSince,
     this.carAlarmNotify,
     this.carAlarms,
+    this.incident,
+    this.theft,
+    this.plate = '',
+    this.vin = '',
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -203,6 +249,10 @@ class Device {
         carAlarmSince: _date(json['carAlarmSince']),
         carAlarmNotify: json['carAlarmNotify'] as bool?,
         carAlarms: json['carAlarms'] == null ? null : CarAlarmStats.fromJson(json['carAlarms'] as Map<String, dynamic>),
+        incident: Incident.fromJson(json['incident'] as Map<String, dynamic>?),
+        theft: Theft.fromJson(json['theft'] as Map<String, dynamic>?),
+        plate: json['plate'] as String? ?? '',
+        vin: json['vin'] as String? ?? '',
       );
 
   final int id;
@@ -250,7 +300,27 @@ class Device {
   bool? carAlarmNotify;
   final CarAlarmStats? carAlarms;
 
+  /// Alarm without an answer: for the owner, and for the person told in their place
+  Incident? incident;
+
+  /// Declared stolen (owner); plate and chassis number, empty when not given (owner)
+  Theft? theft;
+  String plate;
+  String vin;
+
   bool get carAlarmActive => carAlarmSince != null;
+
+  /// Something is happening to the car: first in the lists, red
+  bool get alarming => carAlarmActive || incident != null;
+
+  /// First in the lists: an alarm, or stolen
+  bool get urgent => alarming || theft != null;
+
+  /// Realtime "theft" event: declared, followed by the tracker, null once found
+  void applyTheft(Map<String, dynamic> event) => theft = Theft.fromJson(event['theft'] as Map<String, dynamic>?);
+
+  /// Realtime "incident" event: an alarm that waits for an answer, null once seen
+  void applyIncident(Map<String, dynamic> event) => incident = Incident.fromJson(event['incident'] as Map<String, dynamic>?);
 
   /// Realtime "car_alarm" event: start (since) or end (null) of an alarm
   void applyCarAlarm(Map<String, dynamic> event) => carAlarmSince = _date(event['since']);
@@ -337,6 +407,9 @@ class NotificationData {
     this.speed,
     this.limit,
     this.address,
+    this.after,
+    this.by,
+    this.alarm,
   });
 
   factory NotificationData.fromJson(Map<String, dynamic>? json, DateTime fallback) => NotificationData(
@@ -366,6 +439,9 @@ class NotificationData {
         speed: _int(json?['speed']),
         limit: _int(json?['limit']),
         address: json?['address'] as String?,
+        after: json?['after'] as String?,
+        by: json?['by'] as String?,
+        alarm: json?['alarm'] as String?,
         time: _date(json?['time']) ?? fallback,
       );
 
@@ -417,6 +493,13 @@ class NotificationData {
   /// speeding: speed of the point and limit chosen by the user (km/h)
   final int? speed;
   final int? limit;
+
+  /// silence: what the tracker was doing, 'trip' or 'alarm'
+  final String? after;
+
+  /// alarm_contact: the owner who doesn't answer; alarm_seen: who saw it. Kind of the alarm
+  final String? by;
+  final String? alarm;
   final DateTime time;
 }
 
@@ -462,6 +545,10 @@ class AppNotification {
         'car_alarm_end' => Icons.notifications_paused,
         'tilt' => Icons.car_crash,
         'power_lost' => Icons.power_off,
+        'towed' => Icons.rv_hookup,
+        'silence' => Icons.signal_cellular_connected_no_internet_0_bar,
+        'alarm_contact' => Icons.notification_important,
+        'alarm_seen' => Icons.done_all,
         'low_battery' => Icons.battery_alert,
         'offline' => Icons.signal_cellular_off,
         'online' => Icons.signal_cellular_alt,
@@ -646,6 +733,7 @@ class ServerConfig {
     this.cellAttribution,
     this.androidPush,
     this.webPushKey,
+    this.documents = false,
   });
 
   factory ServerConfig.fromJson(Map<String, dynamic> json) => ServerConfig(
@@ -657,6 +745,7 @@ class ServerConfig {
         cellAttribution: json['cellAttribution'] as String?,
         androidPush: (json['push'] as Map<String, dynamic>?)?['android'] as Map<String, dynamic>?,
         webPushKey: (json['push'] as Map<String, dynamic>?)?['webKey'] as String?,
+        documents: json['documents'] == true,
       );
 
   final String appName;
@@ -677,4 +766,7 @@ class ServerConfig {
 
   /// Public key of Web Push (base64url), null on servers without push notifications
   final String? webPushKey;
+
+  /// The server keeps the documents of the vehicles
+  final bool documents;
 }

@@ -37,7 +37,7 @@ String? _change(num now, num? before) {
 }
 
 /// Summary of a month: totals with the change from the month before, each vehicle (km,
-/// driving, trips, costs, refuels, SIM), deadlines coming up. Opened from the notification
+/// driving, trips, costs, refuels, expenses, SIM), deadlines coming up. Opened from the notification
 /// of the start of the month or from the account; arrows move between the months.
 class SummaryScreen extends ConsumerWidget {
   const SummaryScreen({super.key, this.month});
@@ -132,6 +132,9 @@ class _Summary extends StatelessWidget {
               _change(totals['drivingMin'] as num, previous['drivingMin'] as num)),
           tile(const Key('summaryCost'), Icons.euro, l.mCost, totals['cost'] == null ? '-' : formatEuro(totals['cost'] as num),
               totals['cost'] == null ? null : _change(totals['cost'] as num, previous['cost'] as num?)),
+          if (totals['spent'] != null)
+            tile(const Key('summarySpent'), Icons.payments, l.mSpent, formatEuro(totals['spent'] as num),
+                _change(totals['spent'] as num, previous['spent'] as num?)),
           if (totals['reimbursement'] != null)
             tile(const Key('summaryAllowance'), Icons.work, l.mReimbursement, formatEuro(totals['reimbursement'] as num),
                 _change(totals['reimbursement'] as num, previous['reimbursement'] as num?)),
@@ -177,6 +180,7 @@ class _DeviceMonth extends StatelessWidget {
       if ((refuels['count'] as int) > 0)
         (energy == 'kWh' ? l.summaryCharges : l.summaryRefuels)(refuels['count'] as int,
             refuels['cost'] == null ? '${formatDecimal((refuels['litres'] as num).toDouble(), 1)} $energy' : formatEuro(refuels['cost'] as num)),
+      if (device['expenses'] != null) l.summaryExpenses(formatEuro(device['expenses'] as num)),
       if (refuels['consumption'] != null) l.realConsumption('${formatDecimal((refuels['consumption'] as num).toDouble(), 1)} $energy/100 km'),
       if (traffic != null) l.summarySim(formatBytes(traffic)),
       if ((device['alarms'] as int) > 0) l.summaryAlarms(device['alarms'] as int),

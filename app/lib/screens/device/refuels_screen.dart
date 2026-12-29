@@ -7,6 +7,7 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
 import 'costs_screen.dart' show vehicleProvider;
+import 'documents_screen.dart' show ReceiptButton;
 
 final refuelsProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int>(
   (ref, id) async => await ref.watch(apiProvider).get('/api/devices/$id/refuels') as Map<String, dynamic>,
@@ -346,6 +347,7 @@ class _RefuelDialogState extends ConsumerState<_RefuelDialog> {
             maxLength: 200,
             decoration: InputDecoration(labelText: l.refuelNote),
           ),
+          if (widget.refuel != null) ReceiptButton(deviceId: widget.deviceId, link: 'refuelId', id: widget.refuel!['id'] as int),
         ]),
       ),
       actions: [

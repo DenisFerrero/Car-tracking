@@ -131,8 +131,8 @@ class DeviceMarker extends StatelessWidget {
       child: Tooltip(
         message: device.name,
         child: Stack(alignment: Alignment.center, children: [
-          // The car's own anti-theft is sounding
-          if (device.carAlarmActive) const _AlarmHalo(),
+          // An alarm, or the car is stolen
+          if (device.urgent) const _AlarmHalo(),
           FractionallySizedBox(
             widthFactor: 0.7,
             heightFactor: 0.7,

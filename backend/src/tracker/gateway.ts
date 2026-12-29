@@ -9,6 +9,7 @@ import { viewerPosition } from "../services/access.ts";
 import type { Cells } from "../services/cells.ts";
 import type { Downlink } from "../services/commands.ts";
 import { alertDriving } from "../services/driving.ts";
+import { checkTheftMode, detectTowed } from "../services/theft.ts";
 import { Alarms } from "../services/alarms.ts";
 import { promptParking } from "../services/parking.ts";
 import { Throttle, addressKey } from "../services/throttle.ts";
@@ -115,6 +116,8 @@ interface Session {
 	/** Time of the last TELEMETRY_ACK, and the timer of the next one */
 	ackedAt: number;
 	ackTimer: NodeJS.Timeout | null;
+	/** Newest point received: the connection must not fall while it is of an alarm (src/services/silence.ts) */
+	last: { time: number; status: number } | null;
 	/** A TELEMETRY frame was not saved: no confirmation may cover it */
 	acksStopped: boolean;
 	timer: NodeJS.Timeout;
@@ -237,7 +240,7 @@ export class Gateway implements Downlink {
 		}
 		const session: Session = {
 			socket, ip, key, pending: true, imei: null, deviceId: null, ready: false, queue: Promise.resolve(), queued: 0, queuedBytes: 0,
-			rejected: false, discard: false, telemetry: 0, unacked: 0, urgent: false, ackedAt: 0, ackTimer: null, acksStopped: false,
+			rejected: false, discard: false, telemetry: 0, unacked: 0, urgent: false, ackedAt: 0, ackTimer: null, acksStopped: false, last: null,
 			timer: this.#helloTimer(() => session)
 		};
 		this.#pendingTotal += 1;
@@ -273,13 +276,22 @@ export class Gateway implements Downlink {
 					this.#flow(session);
 				});
 		});
-		socket.on("close", () => {
+		socket.on("close", code => {
 			clearTimeout(session.timer);
 			if (session.ackTimer) clearTimeout(session.ackTimer);
 			this.#settle(session);
 			this.#sockets.delete(session);
 			if (session.imei && this.#trackers.get(session.imei) === session) this.#trackers.delete(session.imei);
+			// 1006: no close frame, the firmware sends it before sleeping
+			if (code === 1006 && !this.#closing) void session.queue.then(() => this.#lost(session));
 		});
+	}
+
+	/** Connection fallen in the middle of an alarm: the minutes without the tracker count from here */
+	async #lost (session: Session): Promise<void> {
+		const { imei, deviceId, last } = session;
+		if (!imei || !deviceId || last?.status !== STATUS.ALARM || this.#stopped || this.#trackers.has(imei)) return;
+		await this.#afterSave(deviceId, () => this.#ctx.sql`UPDATE devices SET link_lost_at = now() WHERE id = ${deviceId} AND imei = ${imei}`);
 	}
 
 	/**
@@ -399,6 +411,9 @@ export class Gateway implements Downlink {
 			if (telemetry) {
 				const points = this.#decodeTelemetry(session.deviceId, plaintext, frame.timestamp);
 				await this.#onTelemetry(session.imei, session.deviceId, points);
+				for (const { time, status } of points) {
+					if (!session.last || time.getTime() >= session.last.time) session.last = { time: time.getTime(), status };
+				}
 				session.telemetry = frame.counter;
 				session.unacked += 1;
 				if (points.some(point => point.status !== STATUS.MOVING)) session.urgent = true;
@@ -532,7 +547,7 @@ export class Gateway implements Downlink {
 				${info.firmware.slice(0, 50)}, ${info.features % 2 ** 31}, now(), now())
 			ON CONFLICT (imei) DO UPDATE SET manufacturer = excluded.manufacturer, model = excluded.model,
 				revision = excluded.revision, firmware = excluded.firmware, features = excluded.features,
-				registered_at = COALESCE(devices.registered_at, now()), last_seen_at = now(), offline_notified = false
+				registered_at = COALESCE(devices.registered_at, now()), last_seen_at = now(), offline_notified = false, link_lost_at = NULL
 			RETURNING id, (SELECT registered_at FROM previous) IS NULL AS first,
 				COALESCE((SELECT offline_notified FROM previous), false) AS offline_notified`;
 		if (!device) return;
@@ -555,6 +570,7 @@ export class Gateway implements Downlink {
 		if (device.first) hub.toDevice(device.id, { type: "registered", deviceId: device.id });
 		// A notification that fails must not leave the tracker without commands
 		if (device.offline_notified) await this.#afterSave(device.id, () => this.#ctx.notifier.notifyDevice(device.id, "online", new Date()));
+		await this.#afterSave(device.id, () => checkTheftMode(this.#ctx, device.id, info.features));
 		// Ready only now: a command created meanwhile is sent once, by this flush
 		session.ready = true;
 		await this.#ctx.commands.flush(device.id);
@@ -703,6 +719,7 @@ export class Gateway implements Downlink {
 		// of a parking is sent once anyway
 		await this.#afterSave(deviceId, () => this.#ctx.geofences.evaluate(deviceId, rows));
 		await this.#afterSave(deviceId, () => promptParking(this.#ctx, deviceId, rows));
+		await this.#afterSave(deviceId, () => detectTowed(this.#ctx, deviceId, rows));
 		await this.#afterSave(deviceId, () => alertDriving(this.#ctx, deviceId, rows));
 		// The widgets that show the car: at once for the engine off, alarms and crashes
 		const added = rows.filter(row => fresh.has(row.time.getTime()));

@@ -20,6 +20,7 @@ are files, see [Secrets](#secrets).
 | `POSTGRES_HOST`, `DATABASE_NETWORK` | Host and internal network of the shared database (default `homelab-db`) |
 | `DATABASE_STATEMENT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | [Limits of the connections](#connection-limits) to the database in milliseconds (default 30000, 10000, 60000; 0 = none) |
 | `RETENTION_DAYS`, `SIM_BUDGET_MB`, `OFFLINE_AFTER_HOURS` | Data retention, SIM data plan (traffic chart), unreachable tracker alert |
+| `SILENCE_TRIP_MINUTES`, `SILENCE_ALARM_MINUTES` | Minutes without an answer before the [silent tracker](../app/features.md#silent-tracker) alert, during a trip (default 15) and after an alarm (10) |
 | `PHONE_RETENTION_DAYS` | Retention of the personal positions of the phones (default 30), shorter than the vehicles' |
 | `TRUST_PROXY` | Proxy in front of the backend, the only one believed about the address of the caller (request limits, login attempts): names, IPs or networks separated by commas. Default `traefik`, the container of homelab-edge: change it only with another proxy, never to a whole shared network |
 | `TIMEZONE` | Time zone of the days of the statistics and of the area schedules |
@@ -32,6 +33,7 @@ are files, see [Secrets](#secrets).
 | `MAP_TILE_URL`, `MAP_ATTRIBUTION` | Map tiles (OpenStreetMap by default, see below) |
 | `MAP_TILE_CACHE_DIR`, `MAP_TILE_CACHE_MB`, `MAP_TILE_RATE_LIMIT`, `MAP_TILE_DOWNLOAD_LIMIT` | [Cache of the tiles](#maps) on the server (by default in the volume `tiles`, 2048 MB, 600 tiles a minute per address, 300 downloaded a minute from the provider by the whole server); empty `MAP_TILE_CACHE_DIR` to turn it off |
 | `OPENCELLID_MCC`, `OPENCELLID_AUTO_DAYS`, `CELL_GEOLOCATION_URL` | [Position estimated from the cell](opencellid.md) without a GNSS fix: countries of OpenCelliD always downloaded (default `222`, Italy), days the countries where the trackers have been are kept (90) and an API for the missing cells, e.g. `https://api.beacondb.net/v1/geolocate` |
+| `DOCUMENTS_DIR` | Folder of the [documents](#documents) in the container (default `/documents`, that is `./documents` on the server); empty = off, and hidden in the app |
 | `BACKEND_IMAGE` | Release image (`ghcr.io/<owner>/<repository>:1`, see [Start](#3-start) and [Updates](updates.md)); empty = built on the server |
 
 Files with secrets (`.env`, `secrets/`, `firmware/secrets.h`, Android keystore) are excluded
@@ -131,6 +133,19 @@ Keep `secrets/crypto_master_key` in a password manager **off the server** too. T
 The GitHub pipeline secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) don't go in `.env`: see
 [Releases and pipeline](../development/releases.md#secrets-and-variables).
+
+## Documents
+
+The [documents and receipts](../app/features.md#documents-and-receipts) of the vehicles are kept
+encrypted in `documents/`, beside the compose. To create once, for the user of the backend (uid 1000):
+
+```sh
+sudo install -d -o 1000 -g 1000 -m 700 documents
+```
+
+If it's missing Docker creates it as root: the server starts anyway, but the documents stay off and
+the [platform log](logs.md) says so. Fix the owner (`sudo chown 1000:1000 documents`) and restart the
+backend. This folder goes in the [copy off the server](backup.md#copy-off-the-server) too.
 
 ## 2. Exposure: a single port on the router
 

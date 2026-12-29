@@ -173,9 +173,10 @@ export async function reveal (page: Page, target: Locator): Promise<Locator> {
 
 /**
  * Something only run.sh can do: a container restarted and ready again, or the trackers paired just
- * now installed two hours ago (their points of before the pairing would be discarded)
+ * now installed two hours ago (their points of before the pairing would be discarded), or the alarms
+ * without an answer told seven minutes earlier (the wait before the contact is told)
  */
-export async function outside (name: "db" | "app" | "installed"): Promise<void> {
+export async function outside (name: "db" | "app" | "installed" | "unanswered"): Promise<void> {
 	const control = new URL("../control/", import.meta.url);
 	const done = new URL(`${name}.done`, control);
 	rmSync(done, { force: true });

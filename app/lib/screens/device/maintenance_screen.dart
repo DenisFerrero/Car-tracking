@@ -5,6 +5,8 @@ import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../theme.dart';
+import 'documents_screen.dart' show ReceiptButton;
+import 'expenses_screen.dart' show parseAmount;
 
 final maintenanceProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, int>(
   (ref, id) async => await ref.watch(apiProvider).get('/api/devices/$id/maintenance') as Map<String, dynamic>,
@@ -98,9 +100,11 @@ class MaintenanceScreen extends ConsumerWidget {
                       key: Key('deadlineMenu${item['id']}'),
                       onSelected: (action) => guard(() async {
                         if (action == 'done') {
-                          final km = await askNumber(context, l.deadlineDoneTitle(deadlineName(context, item)), l.deadlineDoneHint, odometer,
-                              label: l.deadlineDoneKm);
-                          if (km != null) await api.post('/api/maintenance/${item['id']}/done', {'km': km});
+                          final done = await showDialog<Map<String, dynamic>>(
+                            context: context,
+                            builder: (_) => _DoneDialog(name: deadlineName(context, item), odometerKm: odometer),
+                          );
+                          if (done != null) await api.post('/api/maintenance/${item['id']}/done', done);
                         } else if (await confirmDelete(context, l.deleteDeadline)) {
                           await api.delete('/api/maintenance/${item['id']}');
                         }
@@ -117,10 +121,12 @@ class MaintenanceScreen extends ConsumerWidget {
                     ListTile(
                       dense: true,
                       leading: const Icon(Icons.check_circle_outline),
+                      trailing: ReceiptButton(deviceId: deviceId, link: 'maintenanceLogId', id: entry['id'] as int, compact: true),
                       title: Text(deadlineName(context, entry)),
                       subtitle: Text([
                         formatDay(DateTime.parse(entry['doneOn'] as String)),
                         if (entry['km'] != null) '${formatInt(entry['km'] as int)} km',
+                        if (entry['cost'] != null) formatEuro(entry['cost'] as num),
                         if ((entry['note'] as String).isNotEmpty) entry['note'] as String,
                       ].join(' · ')),
                     ),
@@ -146,16 +152,15 @@ Future<bool> confirmDelete(BuildContext context, String title) async =>
     false;
 
 /// A whole number of km: null when cancelled
-Future<int?> askNumber(BuildContext context, String title, String hint, int? initial, {String? label}) =>
-    showDialog<int>(context: context, builder: (_) => _NumberDialog(title: title, hint: hint, initial: initial, label: label));
+Future<int?> askNumber(BuildContext context, String title, String hint, int? initial) =>
+    showDialog<int>(context: context, builder: (_) => _NumberDialog(title: title, hint: hint, initial: initial));
 
 class _NumberDialog extends StatefulWidget {
-  const _NumberDialog({required this.title, required this.hint, required this.initial, this.label});
+  const _NumberDialog({required this.title, required this.hint, required this.initial});
 
   final String title;
   final String hint;
   final int? initial;
-  final String? label;
 
   @override
   State<_NumberDialog> createState() => _NumberDialogState();
@@ -189,10 +194,79 @@ class _NumberDialogState extends State<_NumberDialog> {
           controller: _controller,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: widget.label ?? 'km', suffixText: 'km', errorText: _error),
+          decoration: InputDecoration(labelText: 'km', suffixText: 'km', errorText: _error),
           onSubmitted: (_) => _submit(),
         ),
       ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        FilledButton(key: const Key('numberSave'), onPressed: _submit, child: Text(l.save)),
+      ],
+    );
+  }
+}
+
+/// Deadline done: the km at the time and, if wanted, what was paid. Returns the body of the request
+class _DoneDialog extends StatefulWidget {
+  const _DoneDialog({required this.name, required this.odometerKm});
+
+  final String name;
+  final int? odometerKm;
+
+  @override
+  State<_DoneDialog> createState() => _DoneDialogState();
+}
+
+class _DoneDialogState extends State<_DoneDialog> {
+  late final _km = TextEditingController(text: widget.odometerKm?.toString() ?? '');
+  final _cost = TextEditingController();
+  String? _kmError;
+  String? _costError;
+
+  @override
+  void dispose() {
+    _km.dispose();
+    _cost.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final l = context.l10n;
+    final km = parseWhole(_km.text);
+    final paid = _cost.text.trim().isNotEmpty;
+    final cost = paid ? parseAmount(_cost) : null;
+    setState(() {
+      _kmError = km == null ? l.invalidNumber : null;
+      _costError = paid && cost == null ? l.expenseAmountInvalid : null;
+    });
+    if (_kmError == null && _costError == null) Navigator.pop(context, {'km': km, 'cost': ?cost});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return AlertDialog(
+      title: Text(l.deadlineDoneTitle(widget.name)),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+          Text(l.deadlineDoneHint),
+          TextField(
+            key: const Key('numberField'),
+            controller: _km,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: l.deadlineDoneKm, suffixText: 'km', errorText: _kmError),
+          ),
+          TextField(
+            key: const Key('doneCost'),
+            controller: _cost,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+                labelText: l.deadlineDoneCost, suffixText: '€', helperText: l.deadlineDoneCostHint, errorText: _costError),
+            onSubmitted: (_) => _submit(),
+          ),
+        ]),
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
         FilledButton(key: const Key('numberSave'), onPressed: _submit, child: Text(l.save)),

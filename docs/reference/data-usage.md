@@ -62,6 +62,9 @@ A questi valori si aggiungono:
 | Riconnessioni con copertura scarsa, 10 al giorno | ~2 MB |
 | Allarmi: ~8,7 KB l'uno (connessione, 7 punti in 60 secondi, una conferma per punto). Caso peggiore: un falso allarme a ogni fine pausa (10 minuti) per tutto il mese, circa 3.750 | fino a ~33 MB |
 | Allarmi dell'antifurto dell'auto (`ALARM_INPUT_SENSE`, opzionale): ~10-15 KB l'uno (connessione, un punto ogni 10 secondi finché suona e per 60 secondi dopo, il punto di fine), fino a ~40 KB se suona 15 minuti. Nessun byte in più senza allarmi: inizio e fine viaggiano nel byte degli eventi, l'HELLO cresce di 1 byte | ~0,1 MB con 10 allarmi |
+| Auto portata via dopo un allarme: un punto con la sua conferma ogni 30 secondi, ~34 KB l'ora, al massimo 6 ore | ~0,2 MB l'una |
+| **Auto rubata** (`THEFT`), da ferma: una connessione ogni 15 minuti, ~29 KB l'ora (metà con la sola batteria di riserva) | ~21 MB se dura tutto il mese |
+| **Auto rubata**, in movimento: un invio ogni 15 secondi, ~47 KB l'ora con un punto, ~53 KB con tre | come la guida normale |
 | Allarme non consegnato (rete o server assenti): fino a 5 nuovi tentativi, ~7 KB ciascuno quando il server risponde; al massimo 10 fra due heartbeat (caso peggiore teorico, tutto il mese: ~13 MB) | ~35 KB per allarme |
 | Richiesta giornaliera di aggiornamento (`AUTO_UPDATE 1`) | ~4 KB |
 | Un aggiornamento del firmware (immagine di ~1,15 MB con le intestazioni) | ~1,3 MB |
@@ -70,7 +73,7 @@ Totale con `BATCH_SIZE 3` e pochi allarmi: **~4 MB** (A), **~7 MB** (B), **~15 M
 
 **Caso peggiore realistico** (profilo C, `BATCH_SIZE 1`, falsi allarmi continui, 10
 riconnessioni al giorno, un aggiornamento del firmware): **~66 MB/mese**, sotto una SIM da
-**100 MB/mese**. Una sessione `LIVE` costa come `BATCH_SIZE 1`, ~120 KB per ora.
+**100 MB/mese**. Con un furto aperto per tutto il mese si arriva a ~87 MB. Una sessione `LIVE` costa come `BATCH_SIZE 1`, ~120 KB per ora.
 
 Per consumare meno:
 

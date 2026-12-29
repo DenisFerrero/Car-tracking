@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:car_tracking/screens/device/areas_tab.dart';
 import 'package:car_tracking/screens/devices.dart';
 import 'package:car_tracking/widgets/charts.dart';
@@ -199,6 +201,28 @@ void main() {
       app.socket.emit({'type': 'resync'});
       await settle(tester);
       expect(find.text('91 km/h'), findsOneWidget);
+    });
+
+    testWidgets('a point arrived while the device and the trail were being read stays', (tester) async {
+      final backend = fullBackend();
+      final app = TestApp(backend);
+      await app.start(tester);
+      app.go(tester, '/devices/1');
+      await settle(tester);
+      // After an interruption: answers of before the point, that come after it
+      final device = Completer<Object?>(), trail = Completer<Object?>();
+      backend
+        ..on('GET', '/api/devices/1', (_) => device.future)
+        ..on('GET', '/api/devices/1/positions', (_) => trail.future);
+      app.socket.emit({'type': 'hello'});
+      app.socket.emit({'type': 'hello'});
+      await settle(tester);
+      app.socket.emit({'type': 'position', 'deviceId': 1, 'position': {...positionJson(age: Duration.zero), 'speed': 77}});
+      await settle(tester);
+      device.complete(ownerDevice());
+      trail.complete({'positions': [positionJson()], 'truncated': false});
+      await settle(tester);
+      expect(find.text('77 km/h'), findsOneWidget);
     });
 
     testWidgets('owner: no position yet, then the stale last known one', (tester) async {

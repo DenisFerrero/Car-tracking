@@ -77,6 +77,10 @@ String notificationTarget(AppNotification n, {required bool owner}) {
   if (n.kind == 'platform_error') return '/account/admin/logs';
   if (n.kind == 'new_login') return '/account';
   if (n.deviceId == null) return '/account/summary?month=${n.data.month}';
-  final live = !owner || n.kind.startsWith('geofence') || n.kind.startsWith('parking') || n.kind.startsWith('car_alarm') || n.kind == 'crash';
+  final live = !owner ||
+      n.kind.startsWith('geofence') ||
+      n.kind.startsWith('parking') ||
+      n.kind.startsWith('car_alarm') ||
+      const {'crash', 'silence', 'towed', 'alarm_seen'}.contains(n.kind);
   return '/devices/${n.deviceId}?tab=${live ? 0 : 1}';
 }

@@ -1,7 +1,7 @@
 // Unit tests of the plain C++ modules of the firmware: adaptive sampling, NMEA and AT+CPSI
 // parsers, signature and versions of the firmware images, window of the telemetry
 // confirmations, rules of the clock, session of the car alarm, harsh manoeuvres, times of the
-// points, retries of an alarm not delivered.
+// points, retries of an alarm not delivered, car carried away.
 //
 // Build: g++ -o units_test firmware/test/units_test.cpp firmware/track_filter.cpp firmware/driving_events.cpp firmware/nmea.cpp
 // firmware/cell.cpp firmware/signature.cpp -lmbedcrypto (libmbedtls-dev). Exit code 0 when every
@@ -17,6 +17,7 @@
 #include "../retry.h"
 #include "../options.h"
 #include "../sim_pin.h"
+#include "../tow.h"
 #include "../track_filter.h"
 #include "../driving_events.h"
 #include "../nmea.h"
@@ -418,7 +419,45 @@ static void testOptions() {
   check(decodeOptions(data, OPTIONS_SIZE, read) && !read.alarmInput, "options: circuits not fitted");
 }
 
+static void testTow() {
+  const TowConfig config = {500, 50, 600, 21600};
+  uint32_t t = 1000;
+
+  // Shaken where it stands, then moved around a yard: never followed longer
+  TowFollow yard(config, t);
+  check(!yard.active(t), "tow: not at the start of an alarm");
+  yard.push(0, 0, t + 10);
+  check(yard.push(120, 60, t + 20) && !yard.active(t + 20), "tow: moved near its place is not carried away");
+
+  // On a lorry for two hours, with a stop of nine minutes
+  TowFollow lorry(config, t);
+  uint32_t now = t;
+  double away = 0;
+  bool followed = true;
+  for (; now < t + 7200; now += 30) {
+    bool stopped = now >= t + 3600 && now < t + 3600 + 540;
+    if (!stopped) away += 300;
+    lorry.push(away, stopped ? 0 : 300, now);
+    if (away >= 500) followed &= lorry.active(now);
+  }
+  check(followed, "tow: followed while it goes on, over a stop of nine minutes");
+  uint32_t last = now - 30;
+  // Unloaded: some metres of GNSS noise are not a movement
+  check(!lorry.push(away, 20, now + 300) && lorry.active(last + 599), "tow: still followed for ten minutes after the last movement");
+  check(!lorry.active(last + 600), "tow: over once it stands for ten minutes");
+  check(lorry.push(away + 60, 60, last + 700) && lorry.active(last + 701), "tow: followed again when it leaves");
+
+  // Never without an end, and not without a fix (no position is pushed)
+  TowFollow far(config, t);
+  for (now = t; now < t + 21600; now += 30) far.push(5000, 300, now);
+  check(far.active(t + 21599) && !far.active(t + 21600), "tow: six hours at most");
+  TowFollow jammed(config, t);
+  jammed.push(600, 600, t + 60);
+  check(jammed.active(t + 600) && !jammed.active(t + 660), "tow: without a fix it ends after ten minutes");
+}
+
 int main() {
+  testTow();
   testStraightRoad();
   testTurn();
   testStandingStill();

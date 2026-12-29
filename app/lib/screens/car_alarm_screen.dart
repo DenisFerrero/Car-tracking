@@ -12,8 +12,9 @@ const carAlarmRingTime = Duration(minutes: 2);
 
 /// Car alarm of a vehicle of the owner, like a call: full screen above the whole app and its
 /// lock (and above the lock screen of the phone while it's open), with the siren of its
-/// notification. It closes with the end of the alarm, after the siren, or by the user:
-/// "Silence" stops the siren, "Follow live" also opens the live map with the live tracking
+/// notification. It closes with the end of the alarm, when somebody else has seen it, after the
+/// siren, or by the user:
+/// "Seen it" answers for every phone (nobody else is told), "Silence" stops only this siren, "Follow live" answers and also opens the live map with the live tracking
 /// on (the app asks its lock first). No position here: it would show where the car is
 /// without unlocking the phone.
 class CarAlarmLayer extends StatefulWidget {
@@ -42,7 +43,10 @@ class _CarAlarmLayerState extends State<CarAlarmLayer> {
     _calls = widget.push.calls.listen(_show);
     // The end of the alarm closes it, on every phone of the owner
     _events = widget.session.live.events.listen((event) {
-      if (event['type'] == 'car_alarm' && event['since'] == null && event['deviceId'] == _call?.deviceId) _close();
+      if (event['deviceId'] != _call?.deviceId) return;
+      if (event['type'] == 'car_alarm' && event['since'] == null) _close();
+      // Seen on another phone
+      if (event['type'] == 'incident' && event['incident'] == null && event['id'] == _call?.incident) _close();
     });
   }
 
@@ -74,9 +78,28 @@ class _CarAlarmLayerState extends State<CarAlarmLayer> {
     await widget.push.silenceCarAlarm(call);
   }
 
+  /// The answer; false when it didn't arrive, and the alarm goes on to the other person
+  Future<bool> _answer(CarAlarmCall call) async {
+    if (call.incident == null) return true;
+    try {
+      await widget.session.api.post('/api/alarms/${call.incident}/seen');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _seen() async {
+    final call = _call!;
+    await _silence();
+    // Not arrived: the live map, whose banner has the same button
+    if (!await _answer(call)) widget.onOpen(call.route);
+  }
+
   Future<void> _follow() async {
     final call = _call!;
     await _silence();
+    unawaited(_answer(call));
     widget.onOpen(call.route);
     try {
       await widget.session.api.post('/api/devices/${call.deviceId}/commands', {'type': 'live', 'seconds': 1800});
@@ -90,16 +113,17 @@ class _CarAlarmLayerState extends State<CarAlarmLayer> {
     final call = _call;
     return Stack(children: [
       ExcludeSemantics(excluding: call != null, child: widget.child),
-      if (call != null) Positioned.fill(child: _AlarmPage(call: call, onSilence: _silence, onFollow: _follow)),
+      if (call != null) Positioned.fill(child: _AlarmPage(call: call, onSilence: _silence, onSeen: _seen, onFollow: _follow)),
     ]);
   }
 }
 
 class _AlarmPage extends StatelessWidget {
-  const _AlarmPage({required this.call, required this.onSilence, required this.onFollow});
+  const _AlarmPage({required this.call, required this.onSilence, required this.onSeen, required this.onFollow});
 
   final CarAlarmCall call;
   final VoidCallback onSilence;
+  final VoidCallback onSeen;
   final VoidCallback onFollow;
 
   @override
@@ -120,21 +144,41 @@ class _AlarmPage extends StatelessWidget {
             const SizedBox(height: 12),
             Text(call.body, textAlign: TextAlign.center, style: text.titleMedium?.copyWith(color: Colors.white70)),
             const Spacer(),
+            if (call.incident != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('carAlarmSeen'),
+                  onPressed: onSeen,
+                  icon: const Icon(Icons.done),
+                  label: Text(l.alarmSeenAction),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             SizedBox(
               width: double.infinity,
-              child: FilledButton.icon(
-                key: const Key('carAlarmFollow'),
-                onPressed: onFollow,
-                icon: const Icon(Icons.my_location),
-                label: Text(l.carAlarmFollow),
-              ),
+              child: call.incident == null
+                  ? FilledButton.icon(
+                      key: const Key('carAlarmFollow'),
+                      onPressed: onFollow,
+                      icon: const Icon(Icons.my_location),
+                      label: Text(l.carAlarmFollow),
+                    )
+                  : OutlinedButton.icon(
+                      key: const Key('carAlarmFollow'),
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
+                      onPressed: onFollow,
+                      icon: const Icon(Icons.my_location),
+                      label: Text(l.carAlarmFollow),
+                    ),
             ),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton.icon(
+              child: TextButton.icon(
                 key: const Key('carAlarmSilence'),
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: onSilence,
                 icon: const Icon(Icons.volume_off),
                 label: Text(l.carAlarmSilence),

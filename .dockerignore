@@ -3,6 +3,7 @@
 .env
 .env.*
 volumes/
+/documents/
 **/*.key
 **/*.jks
 **/key.properties

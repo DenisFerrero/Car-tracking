@@ -20,7 +20,7 @@ Map<String, dynamic> summaryJson(String month, {bool complete = true, bool empty
                 'id': 1, 'name': 'Panda', 'color': '#1E88E5', 'kind': 'tracker', 'distanceKm': 1234.4, 'businessKm': 300, 'personalKm': 0,
                 'drivingMin': 1500, 'trips': 42, 'maxSpeed': 128,
                 'cost': {'fuelL': 80, 'fuelCost': 150, 'wearCost': 60, 'cost': 210},
-                'refuels': {'count': 2, 'litres': 70, 'cost': 135, 'consumption': 6.4},
+                'refuels': {'count': 2, 'litres': 70, 'cost': 135, 'consumption': 6.4}, 'expenses': 400, 'spent': 535,
                 'trafficBytes': 25 * 1024 * 1024, 'alarms': 1,
               },
               {
@@ -30,8 +30,8 @@ Map<String, dynamic> summaryJson(String month, {bool complete = true, bool empty
                 'trafficBytes': null, 'alarms': 0,
               },
             ],
-      'totals': {'distanceKm': empty ? 0 : 1234.4, 'drivingMin': 1500, 'trips': 42, 'cost': empty ? null : 210, 'refuelCost': 135},
-      'previous': {'distanceKm': 1000, 'drivingMin': 0, 'trips': 40, 'cost': null, 'refuelCost': null},
+      'totals': {'distanceKm': empty ? 0 : 1234.4, 'drivingMin': 1500, 'trips': 42, 'cost': empty ? null : 210, 'refuelCost': 135, 'spent': empty ? null : 535},
+      'previous': {'distanceKm': 1000, 'drivingMin': 0, 'trips': 40, 'cost': null, 'refuelCost': null, 'spent': null},
       'deadlines': empty
           ? []
           : [
@@ -65,10 +65,13 @@ void main() {
     expect(find.text(it.comparedToBefore('+23%')), findsOneWidget);
     expect(find.text(it.comparedToBefore('+5%')), findsOneWidget);
     expect(find.text(formatEuro(210)), findsOneWidget);
-    expect(find.textContaining(it.summaryRefuels(2, formatEuro(135))), findsOneWidget);
-    expect(find.textContaining(it.summaryRefuels(1, '${formatDecimal(30, 1)} l')), findsOneWidget);
     expect(find.textContaining(it.summaryAlarms(1)), findsOneWidget);
     expect(find.textContaining(it.summaryBusiness(formatInt(300))), findsOneWidget);
+    expect(find.textContaining(it.summaryRefuels(2, formatEuro(135))), findsOneWidget);
+    expect(find.text(formatEuro(535)), findsOneWidget);
+    expect(find.textContaining(it.summaryExpenses(formatEuro(400))), findsOneWidget);
+    await reveal(tester, find.byKey(const Key('summaryDevice_4')));
+    expect(find.textContaining(it.summaryRefuels(1, '${formatDecimal(30, 1)} l')), findsOneWidget);
     await reveal(tester, find.textContaining('Bollino'));
     expect(find.textContaining(maintenanceKindLabel(it, 'tax')), findsOneWidget);
 

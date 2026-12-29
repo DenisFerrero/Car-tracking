@@ -46,6 +46,70 @@ With the output of the car's anti-theft wired to the tracker (see the
 - **History and dashboards**: the alarm points have the siren icon; the *Car alarms* metric
   counts the alarms of every day.
 
+## When nobody answers an alarm
+
+The car's own anti-theft, a crash, a tilt, the power disconnected and a silent tracker wait for an
+answer: **Seen it**, in the Android notification, on the alarm screen or in the red banner of the
+Live tab. Pausing the anti-theft counts as an answer too.
+
+- **After 3 minutes** without an answer the notification arrives again.
+- **After 6 minutes** the **contact** is told, chosen by the owner among the people who already
+  see the car: they get the alarm and can answer in the owner's place. Once the share ends they
+  are no longer the contact.
+- After the answer the notifications disappear from the other phones of the owner and the siren
+  stops; a contact who had been told learns who saw the alarm (and the other way round).
+- Alarms close in time are a single case, with a single answer.
+- **Settings** of the vehicle, section *If you don't answer an alarm*: the repetition, the contact
+  and whether motion alone waits for an answer too (off at first). Removing the contact or the
+  repetition needs a recent login; *Seen it* doesn't, because it is urgent.
+
+## Silent tracker
+
+A signal jammer or a tracker torn out show as a silence. The alert goes out when the tracker
+hasn't answered for:
+
+- **15 minutes during a trip** (`SILENCE_TRIP_MINUTES`);
+- **10 minutes after an alarm**, when the connection broke off suddenly
+  (`SILENCE_ALARM_MINUTES`).
+
+Garages and tunnels cause the same silence. When the tracker comes back and its queued points show
+an ordinary trip, the place (300 m around) is remembered and trips no longer raise the alert there;
+**It's normal here**, in the banner, does the same at once. The places are listed in the settings
+of the vehicle, where they can be deleted. A silence after an alarm always alerts, everywhere. The
+alert of a tracker unreachable for `OFFLINE_AFTER_HOURS` stays.
+
+## Car carried away
+
+A car on a tow truck or a car carrier moves with its engine off. When after an alarm it is more than
+500 m from where it was parked, the notification **Car carried away** arrives, once per parking, and
+waits for an answer like the other alarms. The tracker goes on following it past the 15 minutes of the
+alarm, with a position every 30 seconds: it stops once the car has stood still for 10 minutes, or
+after 6 hours. Not while the anti-theft is paused: a mechanic can move the car.
+
+## Stolen car
+
+On the Live tab of the vehicle, the police icon at the top opens the page **Stolen car** (owner only).
+*Report the theft* asks for a confirmation, then:
+
+- the tracker sends the position at least every 15 seconds while moving and **every 15 minutes while
+  parked** (30 on the backup battery alone), and ignores the pause of the anti-theft;
+- the page shows the route, the last position and the state: *waiting for the tracker* until it
+  answers, then active. **A tracker that is asleep starts the next time it wakes up**, within 4 hours if
+  there is a network;
+- **Create the link** gives the police a page without an account, with the plate, the position and the
+  route from the start of the theft, valid up to 72 hours. It stops working when you find the car;
+- **Download the report to print** gives a page with plate, chassis number, IMEI, times, route and last
+  positions with their address, to attach to the police report. The full route downloads as GPX;
+- the route starts from the last parking before the car moved: *Change* moves it.
+
+**Car found** takes the tracker back to its pace; the report stays on the page. Reporting the theft
+doesn't need a recent login, because it is urgent; closing it and creating a link do. While the car is
+reported stolen, its tracker can't be moved or removed and the anti-theft can't be paused.
+
+Plate and chassis number are entered here or in the *Settings* of the vehicle: only the owner sees them,
+and whoever opens a link for the police sees the plate. With a firmware that doesn't know this mode
+live tracking is used instead, and the page says to update it.
+
 ## Dashboards
 
 Personal dashboards with widgets chosen from a catalog of values (km, costs, tracker data,
@@ -134,6 +198,13 @@ every vehicle and the layout can be sent to friends: see [Custom dashboards](das
   *charging station*); between two full charges the real consumption in kWh/100 km, from the
   amount the price per kWh. The dashboard metrics in litres skip the electric ones and those in
   kWh count only them.
+- **Expenses** (trackers and vehicles, *Analysis → Expenses*): tolls, parking, fines, insurance,
+  road tax, maintenance, tyres, washing and other, with amount, date and, if you want, odometer
+  and note. At the top **what you really spent** in the year, refuels included, with the cost per
+  km (from 100 km up) and its split between fuel, insurance and road tax, maintenance, road and
+  the rest; below, month by month. The icon at the top downloads the year as a CSV for a
+  spreadsheet. It's a separate account from the *Trip costs*, which are an estimate: the wear of
+  the ACI tables already includes maintenance, tyres and insurance, so the two are not added up.
 - **Statistics over time**: for 12 months or 26 weeks km (work and personal), driving hours,
   trips and driving score; for trackers also battery health, MB on the SIM and alarms. Daily summary kept 3
   years for trackers and vehicles, 400 days for phones. Points arriving late (queue of a tracker
@@ -217,7 +288,7 @@ coordinates:
 ## Monthly summary
 
 On the 1st of every month, from 8:00 (time zone `TIMEZONE`), a notification with the km, trips
-and costs of the month just ended reaches who had trips or refuels; it's turned off in
+and costs of the month just ended reaches who had trips, refuels or expenses; it's turned off in
 **Account → Notification at the start of the month**. The *Monthly summary* page (from the
 account or tapping the notification) shows the totals with the change on the month before,
 every vehicle (km, trips, driving time, work km, costs, mileage allowance, refuels or charges
@@ -231,7 +302,8 @@ For trackers and [vehicles without a tracker](phone-vehicles.md): odometer (ente
 dashboard reading, then it follows the km of the trips; correct it when needed), standard
 deadlines (service and tyres by km, inspection, insurance and road tax by date) or custom ones
 (emission check, extinguisher...), recurring or one-off, with their state (ok / near /
-overdue), *Done* (recurring ones move forward) and the history of the work. Alert when the
+overdue), *Done* (recurring ones move forward; with the amount the expense is recorded too) and the
+history of the work, each with its receipt. Alert when the
 chosen days or km are left and at the deadline.
 
 For the deadlines by km the app shows the **expected day**, from the average km a day of the
@@ -239,6 +311,25 @@ last 60 days (at least 14 days of data are needed; beyond 3 years it isn't shown
 (expected around 4 December)". The expected day appears in the alerts and in the monthly
 summary too, and a deadline becomes *near* also when the expected day falls within the reminder
 days.
+
+## Documents and receipts
+
+For trackers and [vehicles without a tracker](phone-vehicles.md), from *Analysis → Documents*:
+registration, insurance policy, road tax, inspection, receipts and more, under the plate of the
+vehicle.
+
+- A document is a photo (from the camera in the Android app, from the gallery or from a file) or a
+  **PDF**, up to 8 MB; 200 MB in all per user. Photos are made smaller before they are sent and
+  stay readable.
+- With an **expiry** and *Remind me* the date goes among the [deadlines](#deadlines-and-maintenance)
+  of the vehicle, with the same alerts.
+- **Receipts** can also be attached from an expense, a refuel or a work in the history of the
+  deadlines.
+- **Only the owner** sees them, never the people the vehicle is shared with. On the server they are
+  [encrypted](../reference/security.md); the app keeps no copy: without a network they don't open.
+- *Export my data* holds the list of the documents; the files are downloaded one by one.
+
+The entry isn't there if the server has no [folder for the documents](../server/install.md#documents).
 
 ## Parking
 
@@ -262,7 +353,7 @@ was down at the end and more than 60 minutes have passed, the notice doesn't arr
 ## Your data
 
 *Export my data* downloads a JSON with profile, sign-ins, friends, devices with positions,
-areas, notifications, costs, refuels, parkings and temporary links. *Delete account* deletes phones, vehicles,
+areas, notifications, costs, refuels, expenses, parkings, thefts and temporary links. *Delete account* deletes phones, vehicles,
 positions, shares, friends, areas and notifications; trackers become free again and can be
 paired again with the code on their label. The lldap user stays: the administrator of the user
 management deletes it, or removes it from the group.
@@ -273,7 +364,7 @@ Sensitive operations need a login of the last 15 minutes: pausing the anti-theft
 alarms and alerts off or less strict (a higher speed, a longer stop, other hours), an area with
 notifications deleted, moved or silenced, removing a tracker, phone or vehicle, a new share, a
 removed one or a changed end of one, leaving a share, removing a friend with their shares, a new
-temporary link, closing other sessions, deleting the account, moving the tracker to another vehicle,
+temporary link or one for the police, a theft closed, closing other sessions, deleting the account, moving the tracker to another vehicle,
 installing a firmware, turning the notifications of a device off (and, for the administrators,
 blocking or deleting a user, deleting a firmware). What counts is the last time you entered password and second factor at
 Authelia: a login where Authelia recognized you without asking anything isn't enough. With an

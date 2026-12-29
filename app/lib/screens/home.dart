@@ -135,7 +135,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     // Anything about the car of the widget
     if (_lifecycle != null &&
         (event['deviceId'] == null || event['deviceId'] == ref.read(carWidgetDeviceProvider).value) &&
-        const {'position', 'device', 'car_alarm', 'resync', 'access'}.contains(event['type'])) {
+        const {'position', 'device', 'car_alarm', 'incident', 'resync', 'access'}.contains(event['type'])) {
       _scheduleWidget();
     }
     switch (event['type']) {
@@ -184,7 +184,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         ref.invalidate(devicesProvider);
         ref.invalidate(deviceProvider);
         ref.invalidate(notificationsProvider);
-      case 'car_alarm':
+      case 'car_alarm' || 'incident' || 'theft':
         // The list and the detail: its alarms of the last 30 days in the settings
         ref.invalidate(devicesProvider);
         ref.invalidate(deviceProvider(event['deviceId'] as int));

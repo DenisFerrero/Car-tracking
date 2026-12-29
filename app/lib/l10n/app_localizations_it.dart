@@ -30,6 +30,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get copy => 'Copia';
 
   @override
+  String get change => 'Cambia';
+
+  @override
   String get done => 'Fatto';
 
   @override
@@ -182,6 +185,9 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get kindCarAlarmEnd => 'Allarme dell\'auto terminato';
+
+  @override
+  String get kindSilence => 'Tracker muto durante un viaggio o un allarme';
 
   @override
   String get kindOffline => 'Tracker non raggiungibile';
@@ -560,6 +566,266 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get carAlarmSilence => 'Silenzia';
+
+  @override
+  String get alarmSeenAction => 'Ho visto';
+
+  @override
+  String get alarmSeenDone => 'Allarme visto: non avviso nessun altro';
+
+  @override
+  String alarmSeenBefore(String name) {
+    return 'L\'ha già visto $name';
+  }
+
+  @override
+  String get alarmSeenFailed => '\"Ho visto\" non è partito';
+
+  @override
+  String get alarmSeenFailedBody =>
+      'Senza rete l\'allarme continua e può arrivare al tuo contatto. Riprova';
+
+  @override
+  String incidentAt(String alarm, String time) {
+    return '$alarm, ore $time';
+  }
+
+  @override
+  String get incidentContactTold => 'Il tuo contatto è stato avvisato';
+
+  @override
+  String incidentOwnerSilent(String name) {
+    return '$name non ha risposto';
+  }
+
+  @override
+  String get crashShort => 'Possibile incidente';
+
+  @override
+  String get silenceTripTitle => 'Tracker muto durante un viaggio';
+
+  @override
+  String get silenceAlarmTitle => 'Tracker muto durante un allarme';
+
+  @override
+  String silenceBody(String device, String time) {
+    return '$device, ultima posizione ore $time: può essere un disturbatore, o un posto senza rete';
+  }
+
+  @override
+  String alarmContactTitle(String name) {
+    return '$name non risponde a un allarme';
+  }
+
+  @override
+  String alarmContactBody(String device, String alarm, String time) {
+    return '$device, $alarm, ore $time: controlla tu';
+  }
+
+  @override
+  String alarmSeenTitle(String name) {
+    return '$name ha visto l\'allarme';
+  }
+
+  @override
+  String get followupSection => 'Se non rispondi a un allarme';
+
+  @override
+  String get followupRepeat => 'Avvisami di nuovo dopo 3 minuti';
+
+  @override
+  String get followupContact => 'Dopo 6 minuti avvisa';
+
+  @override
+  String get followupNobody => 'Nessuno';
+
+  @override
+  String get followupContactHint =>
+      'Scegli tra chi vede già questa auto. Riceve l\'allarme e può rispondere al posto tuo';
+
+  @override
+  String get followupNoViewers =>
+      'Condividi prima l\'auto con la persona da avvisare';
+
+  @override
+  String get followupMotion =>
+      'Aspetta una risposta anche per il solo movimento';
+
+  @override
+  String get quietHere => 'Qui è normale';
+
+  @override
+  String get quietHereDone =>
+      'Da qui i viaggi che finiscono senza rete non danno più l\'avviso';
+
+  @override
+  String get quietPlaces => 'Posti senza rete';
+
+  @override
+  String get quietPlacesHint =>
+      'Garage e gallerie: qui un viaggio che si interrompe non fa scattare l\'avviso. Dopo un allarme arriva sempre';
+
+  @override
+  String quietLearned(String date) {
+    return 'Imparato da un viaggio, $date';
+  }
+
+  @override
+  String quietChosen(String date) {
+    return 'Scelto da te, $date';
+  }
+
+  @override
+  String get kindTowed => 'Auto portata via';
+
+  @override
+  String towedBody(String device, String time) {
+    return '$device, a più di 500 m da dove era parcheggiata, ore $time';
+  }
+
+  @override
+  String get theftTitle => 'Auto rubata';
+
+  @override
+  String get theftOpen => 'L\'auto è stata rubata?';
+
+  @override
+  String get theftOpenActive => 'Auto rubata: apri';
+
+  @override
+  String theftCalmTitle(String name) {
+    return '$name non è dove l\'hai lasciata?';
+  }
+
+  @override
+  String get theftCalmBody =>
+      'Segnala il furto: il tracker manda la posizione più spesso, anche da fermo, finché non ritrovi l\'auto. Da qui prepari anche il link e il rapporto per le forze dell\'ordine. Intanto chiama il 112 e non andare a riprenderla da solo.';
+
+  @override
+  String get theftNoTracker => 'Senza tracker l\'auto non si può seguire';
+
+  @override
+  String get theftDeclare => 'Segnala il furto';
+
+  @override
+  String theftDeclareTitle(String name) {
+    return 'Segnalare il furto di $name?';
+  }
+
+  @override
+  String get theftDeclareBody =>
+      'Il tracker manda la posizione anche da fermo, ogni 15 minuti: consuma più batteria e più dati. Se dorme comincia al prossimo risveglio, entro 4 ore se c\'è rete.';
+
+  @override
+  String theftActiveTitle(String name) {
+    return '$name è stata rubata';
+  }
+
+  @override
+  String theftDeclared(String time) {
+    return 'Furto segnalato $time';
+  }
+
+  @override
+  String get theftStateWaiting =>
+      'In attesa del tracker: se dorme comincia al prossimo risveglio, entro 4 ore se c\'è rete';
+
+  @override
+  String get theftStateActive =>
+      'Il tracker manda la posizione di continuo in movimento, ogni 15 minuti da fermo';
+
+  @override
+  String get theftStateOutdated =>
+      'Il firmware del tracker non conosce questa modalità: uso la posizione in diretta. Aggiornalo dalle impostazioni';
+
+  @override
+  String theftSince(String time) {
+    return 'Percorso dal $time';
+  }
+
+  @override
+  String get theftPolice => 'Per le forze dell\'ordine';
+
+  @override
+  String get theftPoliceHint =>
+      'Chi apre il link vede targa, posizione e percorso dall\'inizio del furto, senza account. Smette di funzionare quando ritrovi l\'auto.';
+
+  @override
+  String get theftLink => 'Crea il link';
+
+  @override
+  String get theftReport => 'Scarica il rapporto da stampare';
+
+  @override
+  String get theftGpx => 'Scarica il percorso (GPX)';
+
+  @override
+  String get theftFound => 'Auto ritrovata';
+
+  @override
+  String theftFoundTitle(String name) {
+    return 'Hai ritrovato $name?';
+  }
+
+  @override
+  String get theftFoundBody =>
+      'Il tracker torna al suo ritmo e i link per le forze dell\'ordine smettono di funzionare. Il rapporto resta qui.';
+
+  @override
+  String get theftFoundDone =>
+      'Furto chiuso: il rapporto resta in questa pagina';
+
+  @override
+  String get theftPast => 'Furti passati';
+
+  @override
+  String theftPastFound(String time) {
+    return 'Ritrovata il $time';
+  }
+
+  @override
+  String get plate => 'Targa';
+
+  @override
+  String get plateAdd => 'Aggiungi la targa';
+
+  @override
+  String get plateAndVin => 'Targa e telaio';
+
+  @override
+  String get plateSettingHint =>
+      'Servono nel rapporto per le forze dell\'ordine in caso di furto';
+
+  @override
+  String get plateInvalid =>
+      'Al massimo 12 tra lettere, numeri, spazi e trattini';
+
+  @override
+  String get vin => 'Numero di telaio (VIN)';
+
+  @override
+  String get vinHint => '17 caratteri, sul libretto alla lettera E';
+
+  @override
+  String get vinInvalid => 'Sono 17 tra lettere e numeri, senza I, O e Q';
+
+  @override
+  String get errTheftActive =>
+      'L\'auto risulta rubata: prima segna \"Auto ritrovata\"';
+
+  @override
+  String get errTheftSince =>
+      'Scegli un momento nella settimana prima della segnalazione';
+
+  @override
+  String get errNotAViewer => 'Scegli una persona che vede già l\'auto';
+
+  @override
+  String get errNoSilence =>
+      'Non conosco il posto in cui il tracker ha smesso di rispondere';
+
+  @override
+  String get errTooManyPlaces => 'Troppi posti senza rete: eliminane uno';
 
   @override
   String get carAlarmSection => 'Antifurto dell\'auto';
@@ -2308,6 +2574,270 @@ class AppLocalizationsIt extends AppLocalizations {
   String get rateFromAverage => 'media nazionale';
 
   @override
+  String get expenses => 'Spese';
+
+  @override
+  String get expensesDownload =>
+      'Scarica l\'anno per un foglio di calcolo (CSV)';
+
+  @override
+  String get addExpense => 'Aggiungi spesa';
+
+  @override
+  String get editExpense => 'Modifica spesa';
+
+  @override
+  String get expenseSaved => 'Spesa salvata';
+
+  @override
+  String get expenseDeleted => 'Spesa eliminata';
+
+  @override
+  String get expenseCategory => 'Categoria';
+
+  @override
+  String get expenseCategoryMissing => 'Scegli una categoria';
+
+  @override
+  String get expenseAmountInvalid => 'Scrivi un importo fino a 100.000 €';
+
+  @override
+  String get expenseOdometer => 'Contachilometri (facoltativo)';
+
+  @override
+  String get expenseNote => 'Nota (facoltativa)';
+
+  @override
+  String expenseRefuelCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n nel mese',
+      one: '1 nel mese',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get expensesEmpty =>
+      'Nessuna spesa in questo anno. Aggiungi pedaggi, assicurazione, bollo o gomme: i rifornimenti entrano da soli.';
+
+  @override
+  String expensesPerKm(String value, String km) {
+    return '$value al km su $km km';
+  }
+
+  @override
+  String get expensesHint =>
+      'Quello che hai pagato davvero. Il costo dei viaggi è una stima a parte, che comprende già l\'usura.';
+
+  @override
+  String spentInYear(String year) {
+    return 'Speso nel $year';
+  }
+
+  @override
+  String get previousYear => 'Anno precedente';
+
+  @override
+  String get nextYear => 'Anno successivo';
+
+  @override
+  String get expTolls => 'Pedaggi';
+
+  @override
+  String get expParking => 'Parcheggi';
+
+  @override
+  String get expFines => 'Multe';
+
+  @override
+  String get expMaintenance => 'Manutenzione';
+
+  @override
+  String get expTyres => 'Gomme';
+
+  @override
+  String get expWashing => 'Lavaggio';
+
+  @override
+  String get expOther => 'Altro';
+
+  @override
+  String get expGroupCover => 'Assicurazione e bollo';
+
+  @override
+  String get expGroupUpkeep => 'Manutenzione, gomme e lavaggi';
+
+  @override
+  String get expGroupRoad => 'Pedaggi e parcheggi';
+
+  @override
+  String get expGroupOther => 'Multe e altro';
+
+  @override
+  String get errTooManyExpenses => 'Troppe spese per questo veicolo';
+
+  @override
+  String get errExpenseFuture => 'Una spesa non può essere nel futuro';
+
+  @override
+  String get deadlineDoneCost => 'Quanto hai pagato (facoltativo)';
+
+  @override
+  String get deadlineDoneCostHint => 'Va tra le spese del veicolo';
+
+  @override
+  String summaryExpenses(String value) {
+    return 'Altre spese: $value';
+  }
+
+  @override
+  String get documents => 'Documenti';
+
+  @override
+  String get addDocument => 'Aggiungi documento';
+
+  @override
+  String get editDocument => 'Modifica documento';
+
+  @override
+  String deleteDocument(String name) {
+    return 'Eliminare $name?';
+  }
+
+  @override
+  String get documentsEmpty =>
+      'Tieni qui libretto, polizza e ricevute: li ritrovi anche dal telefono. Con una scadenza ti avvisiamo in tempo.';
+
+  @override
+  String documentsHint(String used, String max) {
+    return 'Li vedi solo tu. Sul server sono cifrati. Usati $used di $max.';
+  }
+
+  @override
+  String get docPapers => 'Documenti del veicolo';
+
+  @override
+  String get docReceipts => 'Ricevute';
+
+  @override
+  String get docRegistration => 'Libretto';
+
+  @override
+  String get docReceipt => 'Ricevuta';
+
+  @override
+  String get docOther => 'Altro documento';
+
+  @override
+  String get docKind => 'Tipo';
+
+  @override
+  String get docTitle => 'Nome (facoltativo)';
+
+  @override
+  String get docSetExpiry => 'Aggiungi la scadenza';
+
+  @override
+  String docExpiry(String date) {
+    return 'Scade il $date';
+  }
+
+  @override
+  String get docNoExpiry => 'Togli la scadenza';
+
+  @override
+  String docExpires(String date, String left) {
+    return 'Scade il $date, $left';
+  }
+
+  @override
+  String docExpired(String date) {
+    return 'Scaduto il $date';
+  }
+
+  @override
+  String get docRemind => 'Ricordamelo';
+
+  @override
+  String get docRemindHint => 'La data entra tra le scadenze del veicolo';
+
+  @override
+  String get docReminded => 'La data è tra le scadenze del veicolo';
+
+  @override
+  String get docEdit => 'Modifica';
+
+  @override
+  String get docDownload => 'Scarica';
+
+  @override
+  String docPdf(String size) {
+    return 'PDF, $size';
+  }
+
+  @override
+  String get docOpenPdf => 'Apri il PDF';
+
+  @override
+  String get docNotShown => 'Anteprima non disponibile: scarica il file';
+
+  @override
+  String get docFromCamera => 'Scatta una foto';
+
+  @override
+  String get docFromPhotos => 'Scegli una foto';
+
+  @override
+  String get docFromFile => 'Scegli un file';
+
+  @override
+  String docFormats(String size) {
+    return 'PDF, JPEG, PNG o WebP fino a $size';
+  }
+
+  @override
+  String docTooBig(String size) {
+    return 'Il file supera $size: riducilo e riprova';
+  }
+
+  @override
+  String get docNoCamera =>
+      'Foto non scattata: controlla il permesso della fotocamera e riprova';
+
+  @override
+  String get docNotRead => 'File non letto: riprova o scegline un altro';
+
+  @override
+  String docUploading(String size) {
+    return 'Caricamento di $size';
+  }
+
+  @override
+  String get docSaved => 'Documento salvato';
+
+  @override
+  String get docDeleted => 'Documento eliminato';
+
+  @override
+  String get addReceipt => 'Allega la ricevuta';
+
+  @override
+  String get openReceipt => 'Apri la ricevuta';
+
+  @override
+  String get errDocumentType =>
+      'Formato non accettato: usa PDF, JPEG, PNG o WebP';
+
+  @override
+  String get errDocumentsFull =>
+      'Spazio per i documenti finito: eliminane qualcuno';
+
+  @override
+  String get errDocumentLost => 'Il file non è più leggibile sul server';
+
+  @override
   String get monthlySummary => 'Riepilogo del mese';
 
   @override
@@ -2941,6 +3471,12 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get mFuel => 'Litri di carburante';
+
+  @override
+  String get mExpenses => 'Altre spese';
+
+  @override
+  String get mSpent => 'Speso davvero';
 
   @override
   String get mRefuelCost => 'Spesa dei rifornimenti';

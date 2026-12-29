@@ -153,7 +153,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		// One connection with one snapshot instead of all the pool. The positions (up to 200k per
 		// device, also minutes on the compressed chunks) only as the period of each device here,
 		// then read a page at a time while the file goes out
-		const [events, friends, areas, notifications, settings, periods, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks, driving] = await sql.begin("isolation level repeatable read read only", async tx => {
+		const [events, friends, areas, notifications, settings, periods, dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, expenses, documents, dashboards, parkings, liveLinks, driving, alarms, quietPlaces, thefts] = await sql.begin("isolation level repeatable read read only", async tx => {
 			await allowLongStatements(tx, MAINTENANCE_TIMEOUT_MS);
 			return Promise.all([
 				tx`SELECT event, host(ip) AS ip, user_agent AS "userAgent", created_at AS "createdAt" FROM auth_events WHERE user_id = ${userId} ORDER BY created_at`,
@@ -171,7 +171,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 				tx`SELECT * FROM maintenance WHERE device_id = ANY (${owned}) ORDER BY device_id, id`,
 				tx`SELECT * FROM maintenance_log WHERE device_id = ANY (${owned}) ORDER BY device_id, done_on`,
 				tx`
-					SELECT id AS "deviceId", vehicle_model AS model, fuel_unit AS "fuelUnit", fuel_type AS "fuelType",
+					SELECT id AS "deviceId", plate, vin, vehicle_model AS model, fuel_unit AS "fuelUnit", fuel_type AS "fuelType",
 						fuel_price_auto AS "fuelPriceAuto", rates_from_refuels AS "ratesFromRefuels", auto_update AS "autoUpdate"
 					FROM devices WHERE id = ANY (${owned}) ORDER BY id`,
 				tx`
@@ -181,6 +181,13 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 					SELECT device_id AS "deviceId", to_char(day, 'YYYY-MM-DD') AS day, litres, cost, odometer_km AS "odometerKm",
 						full_tank AS full, place, note
 					FROM refuels WHERE device_id = ANY (${owned}) ORDER BY device_id, day, id`,
+				tx`
+					SELECT device_id AS "deviceId", category, to_char(day, 'YYYY-MM-DD') AS day, amount, odometer_km AS "odometerKm", note
+					FROM expenses WHERE device_id = ANY (${owned}) ORDER BY device_id, day, id`,
+				// The files are downloaded one by one from the app
+				tx`
+					SELECT device_id AS "deviceId", kind, title, note, to_char(expires_on, 'YYYY-MM-DD') AS "expiresOn", mime, bytes, created_at AS "createdAt"
+					FROM documents WHERE device_id = ANY (${owned}) ORDER BY device_id, id`,
 				tx`SELECT name, layout, is_current AS "current", created_at AS "createdAt", updated_at AS "updatedAt" FROM dashboards WHERE user_id = ${userId} ORDER BY id`,
 				tx`
 					SELECT device_id AS "deviceId", lat, lon, started_at AS "startedAt", expires_at AS "expiresAt", note, ended_at AS "endedAt"
@@ -189,7 +196,13 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 					SELECT device_id AS "deviceId", label, created_at AS "createdAt", expires_at AS "expiresAt", revoked_at AS "revokedAt",
 						last_viewed_at AS "lastViewedAt"
 					FROM live_links WHERE user_id = ${userId} ORDER BY created_at`,
-				tx`SELECT device_id AS "deviceId", start, "end" FROM driver_presence WHERE user_id = ${userId} ORDER BY start`
+				tx`SELECT device_id AS "deviceId", start, "end" FROM driver_presence WHERE user_id = ${userId} ORDER BY start`,
+				tx`
+					SELECT device_id AS "deviceId", kind, happened_at AS "happenedAt", last_at AS "lastAt", escalated_at AS "contactToldAt",
+						closed_at AS "closedAt", closed_as AS "closedAs"
+					FROM alarm_incidents WHERE device_id = ANY (${owned}) ORDER BY device_id, id`,
+				tx`SELECT device_id AS "deviceId", lat, lon, learned, created_at AS "createdAt" FROM quiet_places WHERE device_id = ANY (${owned}) ORDER BY device_id, id`,
+				tx`SELECT device_id AS "deviceId", started_at AS "startedAt", since, ended_at AS "endedAt" FROM thefts WHERE device_id = ANY (${owned}) ORDER BY device_id, id`
 			]);
 		});
 		const day = new Date().toISOString().slice(0, 10);
@@ -197,7 +210,7 @@ export function registerAccountRoutes (app: FastifyInstance, ctx: Context): void
 		reply.type("application/json; charset=utf-8");
 		const head = JSON.stringify({
 			exportedAt: new Date(), profile, authEvents: events, friends, devices, areas, notifications, notificationSettings: settings,
-			dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, dashboards, parkings, liveLinks, driving
+			dailyStats, tripLog, maintenance, maintenanceLog, vehicles, vehicleRates, refuels, expenses, documents, dashboards, parkings, liveLinks, driving, alarms, quietPlaces, thefts
 		});
 		const columns = sql`device_id AS "deviceId", time, lat, lon, altitude, speed, accuracy, satellites, signal, voltage, temperature,
 			pressure, status, stale, events`;

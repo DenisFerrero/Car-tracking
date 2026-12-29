@@ -10,6 +10,10 @@ import { requireDevice, requireTracker, viewerPosition } from "../services/acces
 import type { Access, PositionRow } from "../services/access.ts";
 import { releaseDevice } from "../services/accounts.ts";
 import type { CommandType } from "../services/commands.ts";
+import { openTheft, openThefts } from "../services/theft.ts";
+import type { Theft } from "../services/theft.ts";
+import { openIncidents, seeDevice } from "../services/incidents.ts";
+import type { Incident } from "../services/incidents.ts";
 import { KINDS, deviceName } from "../services/notifier.ts";
 import { sameSchedule, scheduleSchema } from "../services/schedule.ts";
 import type { Schedule } from "../services/schedule.ts";
@@ -36,6 +40,9 @@ const shareParams = idParams.extend({ userId });
 const imei = z.string().trim().regex(IMEI_PATTERN, "15 digits");
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const name = z.string().trim().min(1).max(60);
+/** As on the registration document; empty: not given */
+const plate = z.string().trim().toUpperCase().max(12).regex(/^[\p{L}\p{N} -]*$/u);
+const vin = z.string().trim().toUpperCase().regex(/^([A-HJ-NPR-Z0-9]{17})?$/, "17 letters and digits, without I, O and Q");
 
 const MAX_SHARE_DAYS = 366;
 const MAX_SHARES = 50;
@@ -79,6 +86,8 @@ interface DeviceRow {
 	usage_schedule: Schedule | null;
 	archived_at: Date | null;
 	features: number;
+	plate: string;
+	vin: string;
 	car_alarm_since: Date | null;
 	car_alarm_notify: boolean;
 }
@@ -131,7 +140,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		? isConnected(device.imei)
 		: device.last_seen_at !== null && Date.now() - device.last_seen_at.getTime() < PHONE_ONLINE_MS;
 
-	const present = (device: DeviceRow, position: PositionRow | undefined) => {
+	const present = (device: DeviceRow, position: PositionRow | undefined, incident: Incident | undefined, theft: Theft | undefined) => {
 		const common = {
 			id: device.id,
 			kind: device.kind,
@@ -140,6 +149,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			role: device.role,
 			lastSeenAt: device.last_seen_at,
 			connected: connected(device),
+			// Alarm that waits for an answer: for the owner, and for the contact once told
+			...(incident ? { incident } : {}),
 			// Alerts of this user: long stop, speed and hours of the trips; low battery of a phone
 			// shared with them
 			stopAlertHours: device.stop_alert_hours,
@@ -168,6 +179,8 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 			firmware: device.firmware,
 			registeredAt: device.registered_at,
 			archived: device.archived_at !== null,
+			...(device.kind === "phone" ? {} : { plate: device.plate, vin: device.vin }),
+			...(theft ? { theft } : {}),
 			lastPosition: position ?? null
 		};
 	};
@@ -182,21 +195,27 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 
 	app.get("/api/devices", async (request) => {
 		const devices = await selectDevices(request.auth!.user.id, null);
-		const positions = await latestPositions(devices.map(device => device.id));
-		return devices.map(device => present(device, positions.get(device.id)));
+		const ids = devices.map(device => device.id);
+		const [positions, incidents, thefts] = await Promise.all([latestPositions(ids), openIncidents(sql, request.auth!.user.id, ids), openThefts(sql, ids)]);
+		return devices.map(device => present(device, positions.get(device.id), incidents.get(device.id), thefts.get(device.id)));
 	});
 
 	app.get("/api/devices/:id", async (request) => {
 		const { id } = parse(idParams, request.params);
 		const access = await requireDevice(sql, request.auth!.user, id);
 		const [device] = await selectDevices(request.auth!.user.id, id);
-		const positions = await latestPositions([id]);
-		const detail = present(device!, positions.get(id));
+		const [positions, incidents, thefts] = await Promise.all([latestPositions([id]), openIncidents(sql, request.auth!.user.id, [id]), openThefts(sql, [id])]);
+		const detail = present(device!, positions.get(id), incidents.get(id), thefts.get(id));
 		if (access.role !== "owner" || access.kind === "phone") return detail;
 		const history = { installations: await installations(sql, id) };
 		if (access.kind !== "tracker") return { ...detail, ...history };
 		return { ...detail, ...history, ...(await ctx.commands.state(id)), ...(carAlarmInput(device!) ? { carAlarms: await carAlarms(id) } : {}) };
 	});
+
+	/** Its tracker is the only thing that tells where it is: first "car found" */
+	const notStolen = async (id: number) => {
+		if (await openTheft(sql, id)) throw conflict("The car is declared stolen", "theft_active");
+	};
 
 	// --- Guided procedure
 	app.post("/api/devices/claim/check", { config: CLAIM_LIMIT }, async (request) => {
@@ -261,15 +280,19 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 	// --- Settings of the owner
 	app.patch("/api/devices/:id", async (request) => {
 		const { id } = parse(idParams, request.params);
-		const body = parse(z.strictObject({ name: name.optional(), color: color.optional(), archived: z.boolean().optional() }), request.body);
+		const body = parse(z.strictObject({ name: name.optional(), color: color.optional(), archived: z.boolean().optional(), plate: plate.optional(), vin: vin.optional() }), request.body);
 		const access = await requireDevice(sql, request.auth!.user, id, "owner");
 		// Archived: vehicles without a tracker kept for their history, hidden from the map
 		if (body.archived !== undefined && access.kind !== "vehicle") throw badRequest("Only vehicles without a tracker", "not_archivable");
+		if ((body.plate !== undefined || body.vin !== undefined) && access.kind === "phone") throw badRequest("Only for vehicles", "not_a_vehicle");
+		if (body.plate !== undefined) await sql`UPDATE devices SET plate = ${body.plate} WHERE id = ${id}`;
+		if (body.vin !== undefined) await sql`UPDATE devices SET vin = ${body.vin} WHERE id = ${id}`;
 		if (body.name !== undefined) await sql`UPDATE devices SET name = ${body.name} WHERE id = ${id}`;
 		if (body.color !== undefined) await sql`UPDATE devices SET color = ${body.color} WHERE id = ${id}`;
 		if (body.archived !== undefined) await sql`UPDATE devices SET archived_at = ${body.archived ? new Date() : null} WHERE id = ${id}`;
-		const message = { type: "device", deviceId: id, ...body };
-		ctx.hub.toDevice(id, message, message);
+		// The documents of the car are not for the viewers
+		const { plate: _plate, vin: _vin, ...shown } = body;
+		ctx.hub.toDevice(id, { type: "device", deviceId: id, ...body }, { type: "device", deviceId: id, ...shown });
 		return { ok: true };
 	});
 
@@ -281,6 +304,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const { id } = parse(idParams, request.params);
 		const access = await requireDevice(sql, request.auth!.user, id, "owner");
 		requireRecentLogin(request);
+		await notStolen(id);
 		const users = await releaseDevice(sql, id, access.kind);
 		for (const userId of users) await ctx.hub.refreshUser(userId);
 		return { ok: true };
@@ -295,6 +319,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		await requireTracker(sql, request.auth!.user, id);
 		// The people the car is shared with no longer get its alarms
 		requireRecentLogin(request);
+		await notStolen(id);
 		const { target, imei } = await sql.begin(async tx => {
 			const target = body.vehicleId ?? await createVehicle(tx, userId, body.vehicle!);
 			await ownVehicle(tx, userId, target);
@@ -315,6 +340,7 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		const { id } = parse(idParams, request.params);
 		await requireTracker(sql, request.auth!.user, id);
 		requireRecentLogin(request);
+		await notStolen(id);
 		const imei = await sql.begin(tx => detachTracker(tx, id));
 		trackers.disconnect(imei);
 		await ctx.hub.devicesChanged([id]);
@@ -416,8 +442,14 @@ export function registerDeviceRoutes (app: FastifyInstance, ctx: Context, tracke
 		await requireTracker(sql, request.auth!.user, id);
 		if (body.type === "live" && body.seconds > 7200) throw badRequest("Live tracking for 2 hours at most", "live_too_long");
 		// Pausing the antitheft: what a thief with the phone would do first
-		if (body.type === "antitheft" && body.seconds > 0) requireRecentLogin(request);
+		if (body.type === "antitheft" && body.seconds > 0) {
+			requireRecentLogin(request);
+			// The tracker of a stolen car ignores it
+			await notStolen(id);
+		}
 		const command = await ctx.commands.create(id, body.type as CommandType, body.seconds, request.auth!.user.id);
+		// Who pauses the antitheft knows about the alarm
+		if (body.type === "antitheft" && body.seconds > 0) await seeDevice(ctx, id, request.auth!.user.id);
 		return { command };
 	});
 

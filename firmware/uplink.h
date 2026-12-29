@@ -17,8 +17,8 @@ typedef proto::CommandResult (*CommandHandler)(const proto::Command &command, ui
 // Loads key, device id and nonce counter (NVS). False with an invalid key or IMEI.
 bool uplinkInit(const ModemInfo &info);
 
-// To call after every connection: sends the HELLO
-void uplinkOnConnected(uint32_t timestamp);
+// To call after every connection: sends the HELLO, with the state of CMD_THEFT
+void uplinkOnConnected(uint32_t timestamp, bool theftActive);
 // Waits for the ACK of this connection up to timeoutMs
 bool uplinkWaitAck(unsigned long timeoutMs);
 // Connected and acknowledged: frames can be sent

@@ -7,6 +7,7 @@ import { requireDevice, requireVehicle } from "../services/access.ts";
 import { searchAci } from "../services/aci.ts";
 import { averageScore } from "../services/analytics.ts";
 import { AVERAGE_FUEL, FUEL_TYPES, FUEL_UNITS, RATE_KINDS, convertConsumption, energyUnit, rateOn, vehicleProfile } from "../services/costs.ts";
+import { DEADLINE_CATEGORY } from "../services/expenses.ts";
 import { syncRefuelRates } from "../services/refuels.ts";
 import type { RateKind, VehicleProfile } from "../services/costs.ts";
 import { daysOf, today } from "../services/daily.ts";
@@ -266,7 +267,9 @@ export function registerVehicleRoutes (app: FastifyInstance, ctx: Context): void
 			.sort((a, b) => ["due", "soon", "ok"].indexOf(a.state) - ["due", "soon", "ok"].indexOf(b.state) ||
 				(a.remainingDays ?? Infinity) - (b.remainingDays ?? Infinity) || (a.remainingKm ?? Infinity) - (b.remainingKm ?? Infinity));
 		const log = await sql`
-			SELECT id, kind, title, to_char(done_on, 'YYYY-MM-DD') AS "doneOn", km, note FROM maintenance_log
+			SELECT id, kind, title, to_char(done_on, 'YYYY-MM-DD') AS "doneOn", km, note,
+				(SELECT sum(amount) FROM expenses e WHERE e.maintenance_log_id = maintenance_log.id) AS cost
+			FROM maintenance_log
 			WHERE device_id = ${id} ORDER BY done_on DESC, id DESC LIMIT 50`;
 		return { odometerKm, kmPerDay: pace, items, log };
 	});
@@ -326,7 +329,10 @@ export function registerVehicleRoutes (app: FastifyInstance, ctx: Context): void
 		return { ok: true };
 	});
 
-	/** Done: written in the log; a recurring deadline moves forward, a one-off one is removed */
+	/**
+	 * Done: written in the log, its amount among the expenses; a recurring deadline moves
+	 * forward, a one-off one is removed
+	 */
 	app.post("/api/maintenance/:id/done", async (request) => {
 		const { row, device } = await loadDeadline(request);
 		const current = await today(sql, tz);
@@ -334,24 +340,34 @@ export function registerVehicleRoutes (app: FastifyInstance, ctx: Context): void
 		const body = parse(z.strictObject({
 			doneOn: day.default(current),
 			km: z.number().int().min(0).max(5_000_000).nullable().default(odometerKm),
-			note: z.string().trim().max(500).default("")
+			note: z.string().trim().max(500).default(""),
+			cost: z.number().finite().min(0.01).max(100_000).nullable().default(null)
 		}), request.body ?? {});
-		await sql`
-			INSERT INTO maintenance_log (device_id, kind, title, done_on, km, note)
-			VALUES (${row.device_id}, ${row.kind}, ${row.title}, ${body.doneOn}, ${body.km}, ${body.note})`;
-		const recurring = row.every_months !== null || row.every_km !== null;
-		if (!recurring) {
-			await sql`DELETE FROM maintenance WHERE id = ${row.id}`;
-			return { next: null };
-		}
-		// Recurring by km without odometer: the next km is unknown, the deadline stays as it was
-		const [updated] = await sql<Row[]>`
-			UPDATE maintenance SET notified_stage = 0,
-				due_date = CASE WHEN every_months IS NOT NULL THEN ${body.doneOn}::date + make_interval(months => every_months)
-					WHEN every_km IS NULL OR ${body.km}::int IS NULL THEN due_date END,
-				due_km = CASE WHEN every_km IS NOT NULL AND ${body.km}::int IS NOT NULL THEN ${body.km}::int + every_km
-					WHEN every_months IS NULL THEN due_km END
-			WHERE id = ${row.id} RETURNING ${sql.unsafe(COLUMNS)}`;
-		return { next: present(updated!, odometerKm, current, await kmPerDay(sql, device.id, current)) };
+		if (body.cost !== null && body.doneOn > current) throw badRequest("An expense can't be in the future", "expense_future");
+		const updated = await sql.begin(async tx => {
+			const [log] = await tx<{ id: number }[]>`
+				INSERT INTO maintenance_log (device_id, kind, title, done_on, km, note)
+				VALUES (${row.device_id}, ${row.kind}, ${row.title}, ${body.doneOn}, ${body.km}, ${body.note}) RETURNING id`;
+			if (body.cost !== null) {
+				await tx`
+					INSERT INTO expenses (device_id, category, day, amount, odometer_km, note, maintenance_log_id)
+					VALUES (${row.device_id}, ${DEADLINE_CATEGORY[row.kind] ?? "other"}, ${body.doneOn}, ${body.cost}, ${body.km},
+						${(body.note || row.title).slice(0, 200)}, ${log!.id})`;
+			}
+			if (row.every_months === null && row.every_km === null) {
+				await tx`DELETE FROM maintenance WHERE id = ${row.id}`;
+				return null;
+			}
+			// Recurring by km without odometer: the next km is unknown, the deadline stays as it was
+			const [next] = await tx<Row[]>`
+				UPDATE maintenance SET notified_stage = 0,
+					due_date = CASE WHEN every_months IS NOT NULL THEN ${body.doneOn}::date + make_interval(months => every_months)
+						WHEN every_km IS NULL OR ${body.km}::int IS NULL THEN due_date END,
+					due_km = CASE WHEN every_km IS NOT NULL AND ${body.km}::int IS NOT NULL THEN ${body.km}::int + every_km
+						WHEN every_months IS NULL THEN due_km END
+				WHERE id = ${row.id} RETURNING ${sql.unsafe(COLUMNS)}`;
+			return next!;
+		});
+		return { next: updated && present(updated, odometerKm, current, await kmPerDay(sql, device.id, current)) };
 	});
 }

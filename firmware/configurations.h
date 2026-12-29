@@ -123,6 +123,20 @@
 #define ALARM_SAMPLE_INTERVAL_MS 10000
 // After an alarm session the motion detection is paused, limits the data in windy places
 #define ALARM_COOLDOWN_SEC 600
+// Car carried away: more than this far from its parking place after an alarm it is followed past
+// ALARM_MAX_TRACK_SEC, a point every TOW_SAMPLE_INTERVAL_MS, until it stands still for TOW_STILL_SEC
+// or for TOW_MAX_TRACK_SEC in all (about 34 KB per hour)
+#define TOW_DISTANCE_METERS 500
+#define TOW_STILL_SEC 600
+#define TOW_MAX_TRACK_SEC 21600
+#define TOW_SAMPLE_INTERVAL_MS 30000
+// Theft declared in the app: a point at least this often while driving, and while parked a position
+// every THEFT_PARKED_INTERVAL_SEC (THEFT_BACKUP_INTERVAL_SEC without the supply of the car); the
+// pause of the anti-theft is ignored and ALARM_COOLDOWN_SEC becomes THEFT_COOLDOWN_SEC
+#define THEFT_SAMPLE_INTERVAL_MS 15000
+#define THEFT_PARKED_INTERVAL_SEC 900
+#define THEFT_BACKUP_INTERVAL_SEC 1800
+#define THEFT_COOLDOWN_SEC 300
 // Tilt detection (car lifted by a tow truck or a jack): angle in degrees from the position
 // at the arming, checked at every motion wake up and every TILT_CHECK_INTERVAL_SEC
 // (a wake up of about 0.5 seconds without the modem). 0 disables it.

@@ -152,7 +152,9 @@ restart too.
 | Movement (LIS3DH) | Alarm: tracking for 60 s, extended while the car moves (max 15 min) |
 | Car lifted | Tilt beyond 4° from the parked one (tow truck, jack) |
 | Power cut | With the [power board](../devices/carrier-board.md): alarm and tracking on battery |
+| Car carried away | Past the 15 minutes of the alarm, when it's more than 500 m from its parking and still moving: a point every 30 s, until 10 minutes standing still or 6 hours (`TOW_*` in `configurations.h`) |
 | Anti-theft paused | `ANTITHEFT` command: no alarm until it expires |
+| Stolen car | `THEFT` command: an upload at least every 15 s while moving, a wake-up every 15 minutes while parked (30 without the supply of the car), no anti-theft pause, 5 minutes of wait after an alarm instead of 10, no firmware update (`THEFT_*` in `configurations.h`) |
 
 - Movement detection arms 3 minutes after the ignition goes off and pauses for 10 minutes
   after an alarm, to limit data on false alarms.

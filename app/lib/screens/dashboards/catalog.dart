@@ -7,7 +7,7 @@ import '../../l10n/app_localizations.dart';
 /// (src/services/metrics.ts): a new value of the platform (sensor, daily total, cost)
 /// gets its entry in both, with its texts and tests.
 
-enum Source { days, costs, refuels, positions, odometer, deadlines, status }
+enum Source { days, costs, refuels, expenses, positions, odometer, deadlines, status }
 
 const _all = {'tracker', 'vehicle', 'phone'};
 const _cars = {'tracker', 'vehicle'};
@@ -35,7 +35,7 @@ class MetricInfo {
   final int? chartDigits;
 
   bool get sampled => source == Source.positions;
-  bool get daily => source == Source.days || source == Source.costs || source == Source.refuels;
+  bool get daily => source == Source.days || source == Source.costs || source == Source.refuels || source == Source.expenses;
 
   /// Values of a period (not the current state)
   bool get hasPeriod => sampled || daily;
@@ -91,6 +91,8 @@ final metrics = <MetricInfo>[
       (l, v) => '${formatEuro(v, digits: 3)}/kWh', chartUnit: ' €/kWh', chartDigits: 3),
   MetricInfo('realEnergyConsumption', Source.refuels, _cars, Icons.speed, (l) => l.mRealEnergyConsumption,
       _unit('kWh/100 km', 1), chartUnit: ' kWh/100 km'),
+  MetricInfo('expenses', Source.expenses, _cars, Icons.receipt_long, (l) => l.mExpenses, _euro, chartUnit: ' €'),
+  MetricInfo('spent', Source.expenses, _cars, Icons.payments, (l) => l.mSpent, _euro, chartUnit: ' €'),
   MetricInfo('speed', Source.positions, _all, Icons.speed, (l) => l.mSpeed, _unit('km/h'), chartUnit: ' km/h'),
   MetricInfo('altitude', Source.positions, _all, Icons.terrain, (l) => l.mAltitude, _unit('m'), chartUnit: ' m'),
   MetricInfo('signal', Source.positions, _trackers, Icons.signal_cellular_alt, (l) => l.mSignal, _unit('dBm'),
@@ -112,7 +114,7 @@ final metricByKey = {for (final m in metrics) m.key: m};
 /// Groups of the metrics in the editor
 String sourceGroup(AppLocalizations l, Source source) => switch (source) {
       Source.days => l.groupTrips,
-      Source.costs || Source.refuels => l.groupCosts,
+      Source.costs || Source.refuels || Source.expenses => l.groupCosts,
       Source.positions => l.groupTracker,
       _ => l.groupState,
     };

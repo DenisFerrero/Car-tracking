@@ -124,22 +124,35 @@ class ApiClient {
     return (bytes: response.bodyBytes, name: Uri.decodeComponent(name ?? path.split('/').last));
   }
 
+  /// A file to the server, as it is; its details in a header (never in the address, that ends up
+  /// in the logs of the proxies)
+  Future<dynamic> upload(String path, Uint8List bytes, Map<String, dynamic> details) async {
+    final response = await _request('POST', path,
+        bytes: bytes, headers: {'x-document': Uri.encodeComponent(jsonEncode(details))}, timeout: const Duration(seconds: 75));
+    return _decode(response.body);
+  }
+
   Future<dynamic> _send(String method, String path, {Map<String, String>? query, Object? body}) async {
     final response = await _request(method, path, query: query, body: body);
     return response.body.isEmpty ? null : _decode(response.body);
   }
 
-  Future<http.Response> _request(String method, String path, {Map<String, String>? query, Object? body}) async {
+  Future<http.Response> _request(String method, String path,
+      {Map<String, String>? query, Object? body, Uint8List? bytes, Map<String, String> headers = const {}, Duration timeout = const Duration(seconds: 30)}) async {
     final request = http.Request(method, uri(path, query));
-    request.headers.addAll(authHeaders);
+    request.headers.addAll({...headers, ...authHeaders});
     final token = _token;
     if (body != null) {
       request.headers['content-type'] = 'application/json';
       request.body = jsonEncode(body);
     }
+    if (bytes != null) {
+      request.headers['content-type'] = 'application/octet-stream';
+      request.bodyBytes = bytes;
+    }
     final http.Response response;
     try {
-      response = await http.Response.fromStream(await _http.send(request).timeout(const Duration(seconds: 30)));
+      response = await http.Response.fromStream(await _http.send(request).timeout(timeout));
     } catch (_) {
       throw ApiException(0, 'network', 'Server unreachable');
     }

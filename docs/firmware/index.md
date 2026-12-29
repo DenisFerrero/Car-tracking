@@ -153,7 +153,9 @@ pausa dell'antifurto continua anche dopo il riavvio.
 | Movimento (LIS3DH) | Allarme: tracciamento per 60 s, esteso finché l'auto si sposta (max 15 min) |
 | Auto sollevata | Inclinazione oltre 4° rispetto al parcheggio (carro attrezzi, cric) |
 | Alimentazione staccata | Con la [scheda di alimentazione](../devices/carrier-board.md): allarme e tracciamento a batteria |
+| Auto portata via | Dopo i 15 minuti dell'allarme, se è a più di 500 m dal parcheggio e si sposta ancora: un punto ogni 30 s, fino a 10 minuti da ferma o 6 ore (`TOW_*` in `configurations.h`) |
 | Antifurto in pausa | Comando `ANTITHEFT`: nessun allarme fino alla scadenza |
+| Auto rubata | Comando `THEFT`: un invio almeno ogni 15 s in movimento, risveglio ogni 15 minuti da ferma (30 senza l'alimentazione dell'auto), nessuna pausa dell'antifurto, 5 minuti di attesa dopo un allarme invece di 10, nessun aggiornamento del firmware (`THEFT_*` in `configurations.h`) |
 
 - Il rilevamento di movimento si arma 3 minuti dopo lo spegnimento e resta in pausa 10 minuti
   dopo un allarme, per limitare i dati in caso di falsi allarmi.

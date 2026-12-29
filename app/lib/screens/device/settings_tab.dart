@@ -12,10 +12,12 @@ import '../vehicle_dialog.dart' show deviceIcon;
 import '../../l10n/app_localizations.dart';
 import '../../theme.dart';
 import '../add_device.dart' show deviceColors;
+import 'alarm_followup.dart';
 import 'alerts.dart';
 import 'firmware_section.dart';
 import 'live_links.dart';
 import 'parking.dart';
+import 'theft_screen.dart' show editPlate;
 
 /// Quick durations of a share, in hours (null = permanent)
 const shareDurations = <int?>[1, 3, 8, 24, 72, 168, null];
@@ -307,6 +309,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    // Kept while the page is open: read again at every scroll, the rows below would jump
+    ref.watch(alarmFollowupProvider(device.id));
+    ref.watch(quietPlacesProvider(device.id));
     final shares = ref.watch(sharesProvider(device.id));
     return ListView(padding: readable(context, const EdgeInsets.symmetric(vertical: 8)), children: [
       _header(context, l.device),
@@ -334,6 +339,18 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             ),
         ]),
       ),
+      if (!device.isPhone)
+        ListTile(
+          key: const Key('plateSetting'),
+          leading: const Icon(Icons.badge_outlined),
+          title: Text(l.plateAndVin),
+          subtitle: Text(device.plate.isEmpty && device.vin.isEmpty
+              ? l.plateSettingHint
+              : [if (device.plate.isNotEmpty) device.plate, if (device.vin.isNotEmpty) device.vin].join(', ')),
+          onTap: () async {
+            if (await editPlate(context, ref, device) && mounted) setState(() {});
+          },
+        ),
       if (device.isTracker) ...[
       ListTile(leading: const Icon(Icons.qr_code), title: Text(l.imei), subtitle: SelectableText(device.imei)),
       ListTile(
@@ -365,6 +382,8 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           ]);
         },
       ),
+      _header(context, l.followupSection),
+      AlarmFollowup(deviceId: device.id),
       if (device.carAlarmInput) ...[
         _header(context, l.carAlarmSection),
         ListTile(

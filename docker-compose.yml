@@ -58,6 +58,8 @@ services:
       PHONE_RETENTION_DAYS: ${PHONE_RETENTION_DAYS:-30}
       SIM_BUDGET_MB: ${SIM_BUDGET_MB:-200}
       OFFLINE_AFTER_HOURS: ${OFFLINE_AFTER_HOURS:-9}
+      SILENCE_TRIP_MINUTES: ${SILENCE_TRIP_MINUTES:-15}
+      SILENCE_ALARM_MINUTES: ${SILENCE_ALARM_MINUTES:-10}
       # Days and hours of statistics, schedules of the areas, backups
       TIMEZONE: ${TIMEZONE:-Europe/Rome}
       MAP_TILE_URL: ${MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
@@ -90,6 +92,8 @@ services:
       FCM_APP_FILE: /run/secrets/google-services.json
       # Package of the Android app in the google-services.json (an app built with another applicationId)
       ANDROID_PACKAGE: ${ANDROID_PACKAGE:-io.github.denisferrero.cartracking}
+      # Documents and receipts of the vehicles, encrypted (./documents); empty = off, hidden in the app
+      DOCUMENTS_DIR: ${DOCUMENTS_DIR-/documents}
       # State of the backups of homelab-edge on the administration page
       BACKUP_DIR: /backups
       # Heap of Node, below the memory limit of the container (buffers and code take the rest)
@@ -149,8 +153,11 @@ services:
       # Folder of the nightly dumps: written by the first backup, until then an empty folder
       - ${HOMELAB_EDGE_DIR:-../../../homelab-edge}/database/backups/${POSTGRES_DB:-car_tracking}:/backups:ro
       - tiles:/cache/tiles
+      # Created before the start for the user of the backend (install -d -o 1000 -g 1000 -m 700
+      # documents). Created by Docker it belongs to root: everything starts, documents stay off
+      - ./documents:/documents
     # Hardened: no privileges to gain, no capabilities (port 4000 > 1024), read-only file system
-    # but the cache of the tiles and /tmp (labels of the provisioning)
+    # but the cache of the tiles, the documents and /tmp (labels of the provisioning)
     security_opt:
       - no-new-privileges:true
     cap_drop:

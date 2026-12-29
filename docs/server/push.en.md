@@ -90,8 +90,8 @@ disturb*):
 | Channel | Notifications | Priority |
 | :--- | :--- | :--- |
 | Car's own anti-theft | alarm of the car's anti-theft wired to the tracker | highest, wakes the phone, with its siren |
-| Anti-theft alarms | motion, tilt, power disconnected, possible crash | highest, wakes the phone |
-| Alerts | battery, tracker unreachable, areas, stops, new login | high, wakes the phone |
+| Anti-theft alarms | motion, tilt, power disconnected, possible crash, car carried away, silent tracker, alarm the owner isn't answering | highest, wakes the phone |
+| Alerts | battery, tracker unreachable, areas, stops, new login, alarm seen by somebody else | high, wakes the phone |
 | Information | monthly summary, maintenance and the rest | normal |
 
 On the lock screen the text stays hidden until the phone is unlocked. Tapping a notification
@@ -110,8 +110,10 @@ reads the state again from the server and redraws the widget. Only while the use
   disturb* letting the alarms through. The app offers no choice of sound; the Android settings
   can change it anyway.
 - **Owner: like a call**. With the phone locked or the screen off the screen turns on with the
-  alarm screen over the lock: vehicle and time, *Follow live* (opens the live map and turns
-  live on for 30 minutes; the app asks its unlock) and *Silence*. The alarm screen doesn't show
+  alarm screen over the lock: vehicle and time, *Seen it* (answers the alarm and stops the siren on
+  every phone), *Follow live* (answers, opens the live map and turns
+  live on for 30 minutes; the app asks its unlock) and *Silence* (this
+  phone only: the alarm still waits for an answer). The alarm screen doesn't show
   the position, which stays behind the unlock. With the phone in use Android shows the
   notification at the top instead; with the app open the alarm screen shows up right away.
 - **Alarm that is old or already over**: after more than 10 minutes, or once the end has arrived,
@@ -127,6 +129,15 @@ reads the state again from the server and redraws the widget. Only while the use
   alarm* leads to the setting.
 - In the **browser** the notification stays until it's tapped, without a siren of its own: the
   browsers don't allow it.
+
+### Alarms that wait for an answer
+
+The notifications of the [alarms without an answer](../app/features.md#when-nobody-answers-an-alarm)
+have the **Seen it** button, which works with the app closed too. If the answer doesn't reach the
+server (phone without network) a notification says so, because the alarm goes on. When somebody
+answers, the server sends a silent push that removes the notifications of that alarm from the other
+phones. In the browser the notification opens the live map, with the same button in the banner.
+Apps older than the server don't know this push and may show an empty notification: update them.
 
 ## Limits
 

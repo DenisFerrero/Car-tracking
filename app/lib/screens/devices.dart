@@ -81,12 +81,11 @@ class DevicesScreen extends ConsumerWidget {
   }
 }
 
-/// Archived vehicles at the end
-/// Car alarms sounding first, archived vehicles last
+/// Alarms first, archived vehicles last
 List<Device> _sorted(List<Device> list) => [
-      ...list.where((d) => d.carAlarmActive),
-      ...list.where((d) => !d.archived && !d.carAlarmActive),
-      ...list.where((d) => d.archived && !d.carAlarmActive),
+      ...list.where((d) => d.urgent),
+      ...list.where((d) => !d.archived && !d.urgent),
+      ...list.where((d) => d.archived && !d.urgent),
     ];
 
 class DeviceTile extends StatelessWidget {
@@ -105,9 +104,9 @@ class DeviceTile extends StatelessWidget {
         backgroundColor: device.connected ? context.appColors.good : context.appColors.neutral,
         smallSize: 12,
         child: CircleAvatar(
-          backgroundColor: device.carAlarmActive ? Colors.red.shade700 : device.color,
+          backgroundColor: device.urgent ? Colors.red.shade700 : device.color,
           child: Icon(
-            device.carAlarmActive ? Icons.campaign : (device.isOwner || !device.isTracker ? deviceIcon(device) : Icons.visibility),
+            device.urgent ? Icons.campaign : (device.isOwner || !device.isTracker ? deviceIcon(device) : Icons.visibility),
             color: Colors.white,
           ),
         ),
@@ -117,7 +116,11 @@ class DeviceTile extends StatelessWidget {
         device.waitingFirstContact
             ? l.waitingFirstContact
             : [
-                if (device.carAlarmActive) l.carAlarmBanner(formatTime(device.carAlarmSince!)),
+                if (device.theft != null) l.theftTitle,
+                if (device.carAlarmActive)
+                  l.carAlarmBanner(formatTime(device.carAlarmSince!))
+                else if (device.incident case final incident?)
+                  l.incidentAt(alarmTitle(l, incident.kind, device.name, incident.at), formatTime(incident.at)),
                 if (device.archived) l.archived,
                 p == null ? l.noPosition : statusLabel(l, p.status),
                 formatAgo(l, device.lastSeenAt),

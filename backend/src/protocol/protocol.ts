@@ -57,6 +57,8 @@
  *   LIVE       varint seconds   every sample sent right away (0 stops)
  *   ANTITHEFT  varint seconds   alarms paused, e.g. at the mechanic (0 resumes)
  *   LOCATE     -                a position sent as soon as possible
+ *   THEFT      varint seconds   stolen car: a position more often, also parked (0 ends). Only to
+ *                               the trackers with FEATURE.THEFT
  * COMMAND_RESULT plaintext (tracker -> server): u32 counter of the command
  * frame + u8 RESULT
  *
@@ -102,7 +104,7 @@ export const FW_MAX_WINDOW = 32 * 1024;
 // or a version not newer than the installed one)
 export const FW_STATUS = { INSTALLED: 0, BAD_HASH: 1, WRITE_FAILED: 2, TOO_BIG: 3, TIMEOUT: 4, REFUSED: 5 } as const;
 
-export const COMMAND = { LIVE: 1, ANTITHEFT: 2, LOCATE: 3 } as const;
+export const COMMAND = { LIVE: 1, ANTITHEFT: 2, LOCATE: 3, THEFT: 4 } as const;
 
 export const RESULT = { OK: 0, UNKNOWN_COMMAND: 1, EXPIRED: 2 } as const;
 
@@ -123,11 +125,13 @@ export const ALARM_EVENTS = 0xff & ~EVENT.HARSH;
  * Hardware of the tracker, in the HELLO. OPTIONS_SAVED: the options before it are in its memory, where
  * the official images find them (they are built with none). GNSS_EXTERNAL: no official image reads it
  */
-export const FEATURE = { CAR_ALARM: 0x01, POWER_GOOD: 0x02, VOLTAGE: 0x04, IGNITION_LOW: 0x08, OPTIONS_SAVED: 0x10, GNSS_EXTERNAL: 0x20 } as const;
+export const FEATURE = { CAR_ALARM: 0x01, POWER_GOOD: 0x02, VOLTAGE: 0x04, IGNITION_LOW: 0x08, OPTIONS_SAVED: 0x10, GNSS_EXTERNAL: 0x20, THEFT: 0x40, THEFT_ACTIVE: 0x80 } as const;
+/** The bits about the hardware: THEFT* tell what the firmware can do, and is doing */
+const HARDWARE = 0x3f;
 
 /** An official image would leave out some of its hardware: the siren, or every trip with an ignition active low */
 export const losesHardware = (features: number): boolean =>
-	(features & FEATURE.GNSS_EXTERNAL) !== 0 || (features !== 0 && (features & FEATURE.OPTIONS_SAVED) === 0);
+	(features & FEATURE.GNSS_EXTERNAL) !== 0 || ((features & HARDWARE) !== 0 && (features & FEATURE.OPTIONS_SAVED) === 0);
 
 const FLAG_STATUS_MASK = 0x03;
 const FLAG_ALTITUDE = 0x04;
@@ -589,7 +593,7 @@ export function encodeCommand (key: Buffer, counter: number, timestamp: number, 
 	const body = new Writer();
 	for (const command of commands) {
 		body.u8(command.id);
-		if (command.id === COMMAND.LIVE || command.id === COMMAND.ANTITHEFT) {
+		if (command.id === COMMAND.LIVE || command.id === COMMAND.ANTITHEFT || command.id === COMMAND.THEFT) {
 			body.varint(Math.max(0, Math.round(command.seconds ?? 0)));
 		} else if (command.id !== COMMAND.LOCATE) {
 			throw new ProtocolError(`Unknown command ${command.id}`);
@@ -604,7 +608,7 @@ export function decodeCommand (plaintext: Buffer): Command[] {
 	const commands: Command[] = [];
 	while (reader.remaining > 0) {
 		const id = reader.u8();
-		if (id === COMMAND.LIVE || id === COMMAND.ANTITHEFT) {
+		if (id === COMMAND.LIVE || id === COMMAND.ANTITHEFT || id === COMMAND.THEFT) {
 			commands.push({ id, seconds: reader.varint() });
 		} else if (id === COMMAND.LOCATE) {
 			commands.push({ id });

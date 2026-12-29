@@ -132,11 +132,13 @@ class _MapOverviewScreenState extends ConsumerState<MapOverviewScreen> {
     // New positions and car alarms update the markers without reloading the list
     ref.listen(liveEventsProvider, (previous, next) {
       final event = next.value;
-      if (event?['type'] != 'position' && event?['type'] != 'car_alarm') return;
+      if (!const {'position', 'car_alarm', 'incident', 'theft'}.contains(event?['type'])) return;
       final device = devices.value?.where((item) => item.id == event!['deviceId']).firstOrNull;
       if (device == null) return;
       setState(() {
         if (event!['type'] == 'car_alarm') return device.applyCarAlarm(event);
+        if (event['type'] == 'incident') return device.applyIncident(event);
+        if (event['type'] == 'theft') return device.applyTheft(event);
         device.lastPosition = Position.fromJson(event['position'] as Map<String, dynamic>);
       });
     });

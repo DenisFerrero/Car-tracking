@@ -140,6 +140,12 @@ abstract class AppLocalizations {
   /// **'Copia'**
   String get copy;
 
+  /// No description provided for @change.
+  ///
+  /// In it, this message translates to:
+  /// **'Cambia'**
+  String get change;
+
   /// No description provided for @done.
   ///
   /// In it, this message translates to:
@@ -427,6 +433,12 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Allarme dell\'auto terminato'**
   String get kindCarAlarmEnd;
+
+  /// No description provided for @kindSilence.
+  ///
+  /// In it, this message translates to:
+  /// **'Tracker muto durante un viaggio o un allarme'**
+  String get kindSilence;
 
   /// No description provided for @kindOffline.
   ///
@@ -1075,6 +1087,420 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Silenzia'**
   String get carAlarmSilence;
+
+  /// No description provided for @alarmSeenAction.
+  ///
+  /// In it, this message translates to:
+  /// **'Ho visto'**
+  String get alarmSeenAction;
+
+  /// No description provided for @alarmSeenDone.
+  ///
+  /// In it, this message translates to:
+  /// **'Allarme visto: non avviso nessun altro'**
+  String get alarmSeenDone;
+
+  /// No description provided for @alarmSeenBefore.
+  ///
+  /// In it, this message translates to:
+  /// **'L\'ha già visto {name}'**
+  String alarmSeenBefore(String name);
+
+  /// No description provided for @alarmSeenFailed.
+  ///
+  /// In it, this message translates to:
+  /// **'\"Ho visto\" non è partito'**
+  String get alarmSeenFailed;
+
+  /// No description provided for @alarmSeenFailedBody.
+  ///
+  /// In it, this message translates to:
+  /// **'Senza rete l\'allarme continua e può arrivare al tuo contatto. Riprova'**
+  String get alarmSeenFailedBody;
+
+  /// No description provided for @incidentAt.
+  ///
+  /// In it, this message translates to:
+  /// **'{alarm}, ore {time}'**
+  String incidentAt(String alarm, String time);
+
+  /// No description provided for @incidentContactTold.
+  ///
+  /// In it, this message translates to:
+  /// **'Il tuo contatto è stato avvisato'**
+  String get incidentContactTold;
+
+  /// No description provided for @incidentOwnerSilent.
+  ///
+  /// In it, this message translates to:
+  /// **'{name} non ha risposto'**
+  String incidentOwnerSilent(String name);
+
+  /// No description provided for @crashShort.
+  ///
+  /// In it, this message translates to:
+  /// **'Possibile incidente'**
+  String get crashShort;
+
+  /// No description provided for @silenceTripTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Tracker muto durante un viaggio'**
+  String get silenceTripTitle;
+
+  /// No description provided for @silenceAlarmTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Tracker muto durante un allarme'**
+  String get silenceAlarmTitle;
+
+  /// No description provided for @silenceBody.
+  ///
+  /// In it, this message translates to:
+  /// **'{device}, ultima posizione ore {time}: può essere un disturbatore, o un posto senza rete'**
+  String silenceBody(String device, String time);
+
+  /// No description provided for @alarmContactTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'{name} non risponde a un allarme'**
+  String alarmContactTitle(String name);
+
+  /// No description provided for @alarmContactBody.
+  ///
+  /// In it, this message translates to:
+  /// **'{device}, {alarm}, ore {time}: controlla tu'**
+  String alarmContactBody(String device, String alarm, String time);
+
+  /// No description provided for @alarmSeenTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'{name} ha visto l\'allarme'**
+  String alarmSeenTitle(String name);
+
+  /// No description provided for @followupSection.
+  ///
+  /// In it, this message translates to:
+  /// **'Se non rispondi a un allarme'**
+  String get followupSection;
+
+  /// No description provided for @followupRepeat.
+  ///
+  /// In it, this message translates to:
+  /// **'Avvisami di nuovo dopo 3 minuti'**
+  String get followupRepeat;
+
+  /// No description provided for @followupContact.
+  ///
+  /// In it, this message translates to:
+  /// **'Dopo 6 minuti avvisa'**
+  String get followupContact;
+
+  /// No description provided for @followupNobody.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessuno'**
+  String get followupNobody;
+
+  /// No description provided for @followupContactHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Scegli tra chi vede già questa auto. Riceve l\'allarme e può rispondere al posto tuo'**
+  String get followupContactHint;
+
+  /// No description provided for @followupNoViewers.
+  ///
+  /// In it, this message translates to:
+  /// **'Condividi prima l\'auto con la persona da avvisare'**
+  String get followupNoViewers;
+
+  /// No description provided for @followupMotion.
+  ///
+  /// In it, this message translates to:
+  /// **'Aspetta una risposta anche per il solo movimento'**
+  String get followupMotion;
+
+  /// No description provided for @quietHere.
+  ///
+  /// In it, this message translates to:
+  /// **'Qui è normale'**
+  String get quietHere;
+
+  /// No description provided for @quietHereDone.
+  ///
+  /// In it, this message translates to:
+  /// **'Da qui i viaggi che finiscono senza rete non danno più l\'avviso'**
+  String get quietHereDone;
+
+  /// No description provided for @quietPlaces.
+  ///
+  /// In it, this message translates to:
+  /// **'Posti senza rete'**
+  String get quietPlaces;
+
+  /// No description provided for @quietPlacesHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Garage e gallerie: qui un viaggio che si interrompe non fa scattare l\'avviso. Dopo un allarme arriva sempre'**
+  String get quietPlacesHint;
+
+  /// No description provided for @quietLearned.
+  ///
+  /// In it, this message translates to:
+  /// **'Imparato da un viaggio, {date}'**
+  String quietLearned(String date);
+
+  /// No description provided for @quietChosen.
+  ///
+  /// In it, this message translates to:
+  /// **'Scelto da te, {date}'**
+  String quietChosen(String date);
+
+  /// No description provided for @kindTowed.
+  ///
+  /// In it, this message translates to:
+  /// **'Auto portata via'**
+  String get kindTowed;
+
+  /// No description provided for @towedBody.
+  ///
+  /// In it, this message translates to:
+  /// **'{device}, a più di 500 m da dove era parcheggiata, ore {time}'**
+  String towedBody(String device, String time);
+
+  /// No description provided for @theftTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Auto rubata'**
+  String get theftTitle;
+
+  /// No description provided for @theftOpen.
+  ///
+  /// In it, this message translates to:
+  /// **'L\'auto è stata rubata?'**
+  String get theftOpen;
+
+  /// No description provided for @theftOpenActive.
+  ///
+  /// In it, this message translates to:
+  /// **'Auto rubata: apri'**
+  String get theftOpenActive;
+
+  /// No description provided for @theftCalmTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'{name} non è dove l\'hai lasciata?'**
+  String theftCalmTitle(String name);
+
+  /// No description provided for @theftCalmBody.
+  ///
+  /// In it, this message translates to:
+  /// **'Segnala il furto: il tracker manda la posizione più spesso, anche da fermo, finché non ritrovi l\'auto. Da qui prepari anche il link e il rapporto per le forze dell\'ordine. Intanto chiama il 112 e non andare a riprenderla da solo.'**
+  String get theftCalmBody;
+
+  /// No description provided for @theftNoTracker.
+  ///
+  /// In it, this message translates to:
+  /// **'Senza tracker l\'auto non si può seguire'**
+  String get theftNoTracker;
+
+  /// No description provided for @theftDeclare.
+  ///
+  /// In it, this message translates to:
+  /// **'Segnala il furto'**
+  String get theftDeclare;
+
+  /// No description provided for @theftDeclareTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Segnalare il furto di {name}?'**
+  String theftDeclareTitle(String name);
+
+  /// No description provided for @theftDeclareBody.
+  ///
+  /// In it, this message translates to:
+  /// **'Il tracker manda la posizione anche da fermo, ogni 15 minuti: consuma più batteria e più dati. Se dorme comincia al prossimo risveglio, entro 4 ore se c\'è rete.'**
+  String get theftDeclareBody;
+
+  /// No description provided for @theftActiveTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'{name} è stata rubata'**
+  String theftActiveTitle(String name);
+
+  /// No description provided for @theftDeclared.
+  ///
+  /// In it, this message translates to:
+  /// **'Furto segnalato {time}'**
+  String theftDeclared(String time);
+
+  /// No description provided for @theftStateWaiting.
+  ///
+  /// In it, this message translates to:
+  /// **'In attesa del tracker: se dorme comincia al prossimo risveglio, entro 4 ore se c\'è rete'**
+  String get theftStateWaiting;
+
+  /// No description provided for @theftStateActive.
+  ///
+  /// In it, this message translates to:
+  /// **'Il tracker manda la posizione di continuo in movimento, ogni 15 minuti da fermo'**
+  String get theftStateActive;
+
+  /// No description provided for @theftStateOutdated.
+  ///
+  /// In it, this message translates to:
+  /// **'Il firmware del tracker non conosce questa modalità: uso la posizione in diretta. Aggiornalo dalle impostazioni'**
+  String get theftStateOutdated;
+
+  /// No description provided for @theftSince.
+  ///
+  /// In it, this message translates to:
+  /// **'Percorso dal {time}'**
+  String theftSince(String time);
+
+  /// No description provided for @theftPolice.
+  ///
+  /// In it, this message translates to:
+  /// **'Per le forze dell\'ordine'**
+  String get theftPolice;
+
+  /// No description provided for @theftPoliceHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Chi apre il link vede targa, posizione e percorso dall\'inizio del furto, senza account. Smette di funzionare quando ritrovi l\'auto.'**
+  String get theftPoliceHint;
+
+  /// No description provided for @theftLink.
+  ///
+  /// In it, this message translates to:
+  /// **'Crea il link'**
+  String get theftLink;
+
+  /// No description provided for @theftReport.
+  ///
+  /// In it, this message translates to:
+  /// **'Scarica il rapporto da stampare'**
+  String get theftReport;
+
+  /// No description provided for @theftGpx.
+  ///
+  /// In it, this message translates to:
+  /// **'Scarica il percorso (GPX)'**
+  String get theftGpx;
+
+  /// No description provided for @theftFound.
+  ///
+  /// In it, this message translates to:
+  /// **'Auto ritrovata'**
+  String get theftFound;
+
+  /// No description provided for @theftFoundTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Hai ritrovato {name}?'**
+  String theftFoundTitle(String name);
+
+  /// No description provided for @theftFoundBody.
+  ///
+  /// In it, this message translates to:
+  /// **'Il tracker torna al suo ritmo e i link per le forze dell\'ordine smettono di funzionare. Il rapporto resta qui.'**
+  String get theftFoundBody;
+
+  /// No description provided for @theftFoundDone.
+  ///
+  /// In it, this message translates to:
+  /// **'Furto chiuso: il rapporto resta in questa pagina'**
+  String get theftFoundDone;
+
+  /// No description provided for @theftPast.
+  ///
+  /// In it, this message translates to:
+  /// **'Furti passati'**
+  String get theftPast;
+
+  /// No description provided for @theftPastFound.
+  ///
+  /// In it, this message translates to:
+  /// **'Ritrovata il {time}'**
+  String theftPastFound(String time);
+
+  /// No description provided for @plate.
+  ///
+  /// In it, this message translates to:
+  /// **'Targa'**
+  String get plate;
+
+  /// No description provided for @plateAdd.
+  ///
+  /// In it, this message translates to:
+  /// **'Aggiungi la targa'**
+  String get plateAdd;
+
+  /// No description provided for @plateAndVin.
+  ///
+  /// In it, this message translates to:
+  /// **'Targa e telaio'**
+  String get plateAndVin;
+
+  /// No description provided for @plateSettingHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Servono nel rapporto per le forze dell\'ordine in caso di furto'**
+  String get plateSettingHint;
+
+  /// No description provided for @plateInvalid.
+  ///
+  /// In it, this message translates to:
+  /// **'Al massimo 12 tra lettere, numeri, spazi e trattini'**
+  String get plateInvalid;
+
+  /// No description provided for @vin.
+  ///
+  /// In it, this message translates to:
+  /// **'Numero di telaio (VIN)'**
+  String get vin;
+
+  /// No description provided for @vinHint.
+  ///
+  /// In it, this message translates to:
+  /// **'17 caratteri, sul libretto alla lettera E'**
+  String get vinHint;
+
+  /// No description provided for @vinInvalid.
+  ///
+  /// In it, this message translates to:
+  /// **'Sono 17 tra lettere e numeri, senza I, O e Q'**
+  String get vinInvalid;
+
+  /// No description provided for @errTheftActive.
+  ///
+  /// In it, this message translates to:
+  /// **'L\'auto risulta rubata: prima segna \"Auto ritrovata\"'**
+  String get errTheftActive;
+
+  /// No description provided for @errTheftSince.
+  ///
+  /// In it, this message translates to:
+  /// **'Scegli un momento nella settimana prima della segnalazione'**
+  String get errTheftSince;
+
+  /// No description provided for @errNotAViewer.
+  ///
+  /// In it, this message translates to:
+  /// **'Scegli una persona che vede già l\'auto'**
+  String get errNotAViewer;
+
+  /// No description provided for @errNoSilence.
+  ///
+  /// In it, this message translates to:
+  /// **'Non conosco il posto in cui il tracker ha smesso di rispondere'**
+  String get errNoSilence;
+
+  /// No description provided for @errTooManyPlaces.
+  ///
+  /// In it, this message translates to:
+  /// **'Troppi posti senza rete: eliminane uno'**
+  String get errTooManyPlaces;
 
   /// No description provided for @carAlarmSection.
   ///
@@ -3902,6 +4328,456 @@ abstract class AppLocalizations {
   /// **'media nazionale'**
   String get rateFromAverage;
 
+  /// No description provided for @expenses.
+  ///
+  /// In it, this message translates to:
+  /// **'Spese'**
+  String get expenses;
+
+  /// No description provided for @expensesDownload.
+  ///
+  /// In it, this message translates to:
+  /// **'Scarica l\'anno per un foglio di calcolo (CSV)'**
+  String get expensesDownload;
+
+  /// No description provided for @addExpense.
+  ///
+  /// In it, this message translates to:
+  /// **'Aggiungi spesa'**
+  String get addExpense;
+
+  /// No description provided for @editExpense.
+  ///
+  /// In it, this message translates to:
+  /// **'Modifica spesa'**
+  String get editExpense;
+
+  /// No description provided for @expenseSaved.
+  ///
+  /// In it, this message translates to:
+  /// **'Spesa salvata'**
+  String get expenseSaved;
+
+  /// No description provided for @expenseDeleted.
+  ///
+  /// In it, this message translates to:
+  /// **'Spesa eliminata'**
+  String get expenseDeleted;
+
+  /// No description provided for @expenseCategory.
+  ///
+  /// In it, this message translates to:
+  /// **'Categoria'**
+  String get expenseCategory;
+
+  /// No description provided for @expenseCategoryMissing.
+  ///
+  /// In it, this message translates to:
+  /// **'Scegli una categoria'**
+  String get expenseCategoryMissing;
+
+  /// No description provided for @expenseAmountInvalid.
+  ///
+  /// In it, this message translates to:
+  /// **'Scrivi un importo fino a 100.000 €'**
+  String get expenseAmountInvalid;
+
+  /// No description provided for @expenseOdometer.
+  ///
+  /// In it, this message translates to:
+  /// **'Contachilometri (facoltativo)'**
+  String get expenseOdometer;
+
+  /// No description provided for @expenseNote.
+  ///
+  /// In it, this message translates to:
+  /// **'Nota (facoltativa)'**
+  String get expenseNote;
+
+  /// No description provided for @expenseRefuelCount.
+  ///
+  /// In it, this message translates to:
+  /// **'{n, plural, =1{1 nel mese} other{{n} nel mese}}'**
+  String expenseRefuelCount(int n);
+
+  /// No description provided for @expensesEmpty.
+  ///
+  /// In it, this message translates to:
+  /// **'Nessuna spesa in questo anno. Aggiungi pedaggi, assicurazione, bollo o gomme: i rifornimenti entrano da soli.'**
+  String get expensesEmpty;
+
+  /// No description provided for @expensesPerKm.
+  ///
+  /// In it, this message translates to:
+  /// **'{value} al km su {km} km'**
+  String expensesPerKm(String value, String km);
+
+  /// No description provided for @expensesHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Quello che hai pagato davvero. Il costo dei viaggi è una stima a parte, che comprende già l\'usura.'**
+  String get expensesHint;
+
+  /// No description provided for @spentInYear.
+  ///
+  /// In it, this message translates to:
+  /// **'Speso nel {year}'**
+  String spentInYear(String year);
+
+  /// No description provided for @previousYear.
+  ///
+  /// In it, this message translates to:
+  /// **'Anno precedente'**
+  String get previousYear;
+
+  /// No description provided for @nextYear.
+  ///
+  /// In it, this message translates to:
+  /// **'Anno successivo'**
+  String get nextYear;
+
+  /// No description provided for @expTolls.
+  ///
+  /// In it, this message translates to:
+  /// **'Pedaggi'**
+  String get expTolls;
+
+  /// No description provided for @expParking.
+  ///
+  /// In it, this message translates to:
+  /// **'Parcheggi'**
+  String get expParking;
+
+  /// No description provided for @expFines.
+  ///
+  /// In it, this message translates to:
+  /// **'Multe'**
+  String get expFines;
+
+  /// No description provided for @expMaintenance.
+  ///
+  /// In it, this message translates to:
+  /// **'Manutenzione'**
+  String get expMaintenance;
+
+  /// No description provided for @expTyres.
+  ///
+  /// In it, this message translates to:
+  /// **'Gomme'**
+  String get expTyres;
+
+  /// No description provided for @expWashing.
+  ///
+  /// In it, this message translates to:
+  /// **'Lavaggio'**
+  String get expWashing;
+
+  /// No description provided for @expOther.
+  ///
+  /// In it, this message translates to:
+  /// **'Altro'**
+  String get expOther;
+
+  /// No description provided for @expGroupCover.
+  ///
+  /// In it, this message translates to:
+  /// **'Assicurazione e bollo'**
+  String get expGroupCover;
+
+  /// No description provided for @expGroupUpkeep.
+  ///
+  /// In it, this message translates to:
+  /// **'Manutenzione, gomme e lavaggi'**
+  String get expGroupUpkeep;
+
+  /// No description provided for @expGroupRoad.
+  ///
+  /// In it, this message translates to:
+  /// **'Pedaggi e parcheggi'**
+  String get expGroupRoad;
+
+  /// No description provided for @expGroupOther.
+  ///
+  /// In it, this message translates to:
+  /// **'Multe e altro'**
+  String get expGroupOther;
+
+  /// No description provided for @errTooManyExpenses.
+  ///
+  /// In it, this message translates to:
+  /// **'Troppe spese per questo veicolo'**
+  String get errTooManyExpenses;
+
+  /// No description provided for @errExpenseFuture.
+  ///
+  /// In it, this message translates to:
+  /// **'Una spesa non può essere nel futuro'**
+  String get errExpenseFuture;
+
+  /// No description provided for @deadlineDoneCost.
+  ///
+  /// In it, this message translates to:
+  /// **'Quanto hai pagato (facoltativo)'**
+  String get deadlineDoneCost;
+
+  /// No description provided for @deadlineDoneCostHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Va tra le spese del veicolo'**
+  String get deadlineDoneCostHint;
+
+  /// No description provided for @summaryExpenses.
+  ///
+  /// In it, this message translates to:
+  /// **'Altre spese: {value}'**
+  String summaryExpenses(String value);
+
+  /// No description provided for @documents.
+  ///
+  /// In it, this message translates to:
+  /// **'Documenti'**
+  String get documents;
+
+  /// No description provided for @addDocument.
+  ///
+  /// In it, this message translates to:
+  /// **'Aggiungi documento'**
+  String get addDocument;
+
+  /// No description provided for @editDocument.
+  ///
+  /// In it, this message translates to:
+  /// **'Modifica documento'**
+  String get editDocument;
+
+  /// No description provided for @deleteDocument.
+  ///
+  /// In it, this message translates to:
+  /// **'Eliminare {name}?'**
+  String deleteDocument(String name);
+
+  /// No description provided for @documentsEmpty.
+  ///
+  /// In it, this message translates to:
+  /// **'Tieni qui libretto, polizza e ricevute: li ritrovi anche dal telefono. Con una scadenza ti avvisiamo in tempo.'**
+  String get documentsEmpty;
+
+  /// No description provided for @documentsHint.
+  ///
+  /// In it, this message translates to:
+  /// **'Li vedi solo tu. Sul server sono cifrati. Usati {used} di {max}.'**
+  String documentsHint(String used, String max);
+
+  /// No description provided for @docPapers.
+  ///
+  /// In it, this message translates to:
+  /// **'Documenti del veicolo'**
+  String get docPapers;
+
+  /// No description provided for @docReceipts.
+  ///
+  /// In it, this message translates to:
+  /// **'Ricevute'**
+  String get docReceipts;
+
+  /// No description provided for @docRegistration.
+  ///
+  /// In it, this message translates to:
+  /// **'Libretto'**
+  String get docRegistration;
+
+  /// No description provided for @docReceipt.
+  ///
+  /// In it, this message translates to:
+  /// **'Ricevuta'**
+  String get docReceipt;
+
+  /// No description provided for @docOther.
+  ///
+  /// In it, this message translates to:
+  /// **'Altro documento'**
+  String get docOther;
+
+  /// No description provided for @docKind.
+  ///
+  /// In it, this message translates to:
+  /// **'Tipo'**
+  String get docKind;
+
+  /// No description provided for @docTitle.
+  ///
+  /// In it, this message translates to:
+  /// **'Nome (facoltativo)'**
+  String get docTitle;
+
+  /// No description provided for @docSetExpiry.
+  ///
+  /// In it, this message translates to:
+  /// **'Aggiungi la scadenza'**
+  String get docSetExpiry;
+
+  /// No description provided for @docExpiry.
+  ///
+  /// In it, this message translates to:
+  /// **'Scade il {date}'**
+  String docExpiry(String date);
+
+  /// No description provided for @docNoExpiry.
+  ///
+  /// In it, this message translates to:
+  /// **'Togli la scadenza'**
+  String get docNoExpiry;
+
+  /// No description provided for @docExpires.
+  ///
+  /// In it, this message translates to:
+  /// **'Scade il {date}, {left}'**
+  String docExpires(String date, String left);
+
+  /// No description provided for @docExpired.
+  ///
+  /// In it, this message translates to:
+  /// **'Scaduto il {date}'**
+  String docExpired(String date);
+
+  /// No description provided for @docRemind.
+  ///
+  /// In it, this message translates to:
+  /// **'Ricordamelo'**
+  String get docRemind;
+
+  /// No description provided for @docRemindHint.
+  ///
+  /// In it, this message translates to:
+  /// **'La data entra tra le scadenze del veicolo'**
+  String get docRemindHint;
+
+  /// No description provided for @docReminded.
+  ///
+  /// In it, this message translates to:
+  /// **'La data è tra le scadenze del veicolo'**
+  String get docReminded;
+
+  /// No description provided for @docEdit.
+  ///
+  /// In it, this message translates to:
+  /// **'Modifica'**
+  String get docEdit;
+
+  /// No description provided for @docDownload.
+  ///
+  /// In it, this message translates to:
+  /// **'Scarica'**
+  String get docDownload;
+
+  /// No description provided for @docPdf.
+  ///
+  /// In it, this message translates to:
+  /// **'PDF, {size}'**
+  String docPdf(String size);
+
+  /// No description provided for @docOpenPdf.
+  ///
+  /// In it, this message translates to:
+  /// **'Apri il PDF'**
+  String get docOpenPdf;
+
+  /// No description provided for @docNotShown.
+  ///
+  /// In it, this message translates to:
+  /// **'Anteprima non disponibile: scarica il file'**
+  String get docNotShown;
+
+  /// No description provided for @docFromCamera.
+  ///
+  /// In it, this message translates to:
+  /// **'Scatta una foto'**
+  String get docFromCamera;
+
+  /// No description provided for @docFromPhotos.
+  ///
+  /// In it, this message translates to:
+  /// **'Scegli una foto'**
+  String get docFromPhotos;
+
+  /// No description provided for @docFromFile.
+  ///
+  /// In it, this message translates to:
+  /// **'Scegli un file'**
+  String get docFromFile;
+
+  /// No description provided for @docFormats.
+  ///
+  /// In it, this message translates to:
+  /// **'PDF, JPEG, PNG o WebP fino a {size}'**
+  String docFormats(String size);
+
+  /// No description provided for @docTooBig.
+  ///
+  /// In it, this message translates to:
+  /// **'Il file supera {size}: riducilo e riprova'**
+  String docTooBig(String size);
+
+  /// No description provided for @docNoCamera.
+  ///
+  /// In it, this message translates to:
+  /// **'Foto non scattata: controlla il permesso della fotocamera e riprova'**
+  String get docNoCamera;
+
+  /// No description provided for @docNotRead.
+  ///
+  /// In it, this message translates to:
+  /// **'File non letto: riprova o scegline un altro'**
+  String get docNotRead;
+
+  /// No description provided for @docUploading.
+  ///
+  /// In it, this message translates to:
+  /// **'Caricamento di {size}'**
+  String docUploading(String size);
+
+  /// No description provided for @docSaved.
+  ///
+  /// In it, this message translates to:
+  /// **'Documento salvato'**
+  String get docSaved;
+
+  /// No description provided for @docDeleted.
+  ///
+  /// In it, this message translates to:
+  /// **'Documento eliminato'**
+  String get docDeleted;
+
+  /// No description provided for @addReceipt.
+  ///
+  /// In it, this message translates to:
+  /// **'Allega la ricevuta'**
+  String get addReceipt;
+
+  /// No description provided for @openReceipt.
+  ///
+  /// In it, this message translates to:
+  /// **'Apri la ricevuta'**
+  String get openReceipt;
+
+  /// No description provided for @errDocumentType.
+  ///
+  /// In it, this message translates to:
+  /// **'Formato non accettato: usa PDF, JPEG, PNG o WebP'**
+  String get errDocumentType;
+
+  /// No description provided for @errDocumentsFull.
+  ///
+  /// In it, this message translates to:
+  /// **'Spazio per i documenti finito: eliminane qualcuno'**
+  String get errDocumentsFull;
+
+  /// No description provided for @errDocumentLost.
+  ///
+  /// In it, this message translates to:
+  /// **'Il file non è più leggibile sul server'**
+  String get errDocumentLost;
+
   /// No description provided for @monthlySummary.
   ///
   /// In it, this message translates to:
@@ -4897,6 +5773,18 @@ abstract class AppLocalizations {
   /// In it, this message translates to:
   /// **'Litri di carburante'**
   String get mFuel;
+
+  /// No description provided for @mExpenses.
+  ///
+  /// In it, this message translates to:
+  /// **'Altre spese'**
+  String get mExpenses;
+
+  /// No description provided for @mSpent.
+  ///
+  /// In it, this message translates to:
+  /// **'Speso davvero'**
+  String get mSpent;
 
   /// No description provided for @mRefuelCost.
   ///

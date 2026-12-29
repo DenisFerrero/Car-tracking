@@ -381,7 +381,7 @@ describe("devices, sharing, arrival areas", { skip: !process.env.TEST_DATABASE_U
 		assert.equal((await h.api("PATCH", `/api/devices/${deviceId}`, { token: owner.token, body: { color: "black" } })).status, 400);
 
 		const settings = await h.api("GET", `/api/devices/${deviceId}/notification-settings`, { token: owner.token });
-		assert.equal(settings.body.kinds.length, 9);
+		assert.equal(settings.body.kinds.length, 11);
 		assert.equal((await h.api("PUT", `/api/devices/${deviceId}/notification-settings`, { token: owner.token, body: { kinds: ["offline", "offline"] } })).status, 200);
 		assert.deepEqual((await h.api("GET", `/api/devices/${deviceId}/notification-settings`, { token: owner.token })).body.kinds, ["offline"]);
 		assert.equal((await h.api("PUT", `/api/devices/${deviceId}/notification-settings`, { token: owner.token, body: { kinds: ["fire"] } })).status, 400);

@@ -14,6 +14,7 @@
 #include "power.h"
 #include "retry.h"
 #include "spool.h"
+#include "tow.h"
 #include "track_filter.h"
 #include "uplink.h"
 
@@ -21,7 +22,7 @@ using namespace proto;
 
 // --- State kept in RTC memory across deep sleep ---
 // Times use the RTC clock (clockNow()), it keeps counting in deep sleep
-#define RTC_MAGIC 0x43415236
+#define RTC_MAGIC 0x43415237
 RTC_DATA_ATTR uint32_t rtcMagic = 0;
 RTC_DATA_ATTR time_t rtcHeartbeatDue = 0;
 // 0 = motion detection armed, otherwise the time it will be armed
@@ -33,10 +34,11 @@ RTC_DATA_ATTR bool rtcHasFix = false;
 RTC_DATA_ATTR int16_t rtcTiltReference[3];
 RTC_DATA_ATTR bool rtcTiltReferenceValid = false;
 RTC_DATA_ATTR time_t rtcTiltCheckDue = 0;
-// Commands of the server: live tracking and anti-theft pause end at these times (0 = off),
+// Commands of the server: live tracking, anti-theft pause and theft mode end at these times (0 = off),
 // a position requested with LOCATE is sent at the first wake up with the modem
 RTC_DATA_ATTR time_t rtcLiveUntil = 0;
 RTC_DATA_ATTR time_t rtcAntitheftPausedUntil = 0;
+RTC_DATA_ATTR time_t rtcTheftUntil = 0;
 RTC_DATA_ATTR bool rtcLocateRequested = false;
 // Last serving cell sent (UTC time, country): with a fix it travels again after
 // CELL_WITH_FIX_INTERVAL_SEC or in another country
@@ -104,8 +106,13 @@ static bool liveActive() {
   return rtcLiveUntil != 0 && clockNow() < rtcLiveUntil;
 }
 
+static bool theftActive() {
+  return rtcTheftUntil != 0 && clockNow() < rtcTheftUntil;
+}
+
+// Never of a stolen car: the pause may be the one of the thief
 static bool antitheftPaused() {
-  return rtcAntitheftPausedUntil != 0 && clockNow() < rtcAntitheftPausedUntil;
+  return !theftActive() && rtcAntitheftPausedUntil != 0 && clockNow() < rtcAntitheftPausedUntil;
 }
 
 static bool carAlarmActive() {
@@ -174,6 +181,14 @@ static CommandResult onCommand(const Command &command, uint32_t frameTimestamp) 
       if (serverDeadline(frameTimestamp, LOCATE_MAX_AGE_SEC) == 0) return RESULT_EXPIRED;
       rtcLocateRequested = true;
       Serial.println("[COMMAND] Locate");
+      return RESULT_OK;
+
+    case CMD_THEFT:
+      rtcTheftUntil = command.seconds == 0 ? 0 : serverDeadline(frameTimestamp, command.seconds);
+      if (command.seconds != 0 && rtcTheftUntil == 0) return RESULT_EXPIRED;
+      Serial.printf("[COMMAND] Theft mode %s\n", rtcTheftUntil ? "on" : "off");
+      // The pace of a parked car again (goToSleep() only shortens it)
+      if (rtcTheftUntil == 0) rtcHeartbeatDue = clockNow() + HEARTBEAT_PERIOD_SEC;
       return RESULT_OK;
   }
   return RESULT_UNKNOWN_COMMAND;
@@ -371,7 +386,7 @@ static bool ensureConnected() {
   bool ready = false;
   if (serverConnect(networkBySteps ? NETWORK_STEP_MS : NETWORK_WAIT_MS, networkSimFirst)) {
     uint32_t now = utcNow();
-    uplinkOnConnected(now != 0 ? now : (rtcHasFix ? rtcLastFix.timestamp : 0));
+    uplinkOnConnected(now != 0 ? now : (rtcHasFix ? rtcLastFix.timestamp : 0), theftActive());
     ready = uplinkWaitAck(REGISTRATION_TIMEOUT_MS);
     if (!ready) {
       Serial.println("[UPLINK] No ACK from the server");
@@ -457,6 +472,12 @@ static void goToSleep() {
   }
 #endif
 
+  // A stolen car tells where it is more often, also with its battery almost flat
+  if (theftActive()) {
+    time_t due = now + (externalPowerPresent() ? THEFT_PARKED_INTERVAL_SEC : THEFT_BACKUP_INTERVAL_SEC);
+    if (due < rtcHeartbeatDue) rtcHeartbeatDue = due;
+  }
+
   // Next timer wake up: heartbeat, arming of the motion detection or tilt check
   time_t wakeAt = rtcHeartbeatDue;
   if (!motionArmed() && rtcMotionArmAt < wakeAt) wakeAt = rtcMotionArmAt;
@@ -540,8 +561,9 @@ static void sleepNow() {
     // A late confirmation would be lost in deep sleep anyway: the update doesn't wait for it
     uplinkForgetInFlight();
   }
-  // Firmware update offered by the server: installed before sleeping (reboots on success)
-  if (otaPending()) {
+  // Firmware update offered by the server: installed before sleeping (reboots on success). Not on a
+  // stolen car: minutes without following it, the server offers it again
+  if (otaPending() && !theftActive()) {
     if (sensorsReady) clearAccelInterrupt();
     if (otaRun(OTA_MAX_SEC * 1000UL, ensureConnected, updateInterrupted)) {
       otaRestart(antitheftPaused() ? (uint32_t)(rtcAntitheftPausedUntil - clockNow()) : 0);
@@ -554,7 +576,7 @@ static void sleepNow() {
 
 // Deep sleep paths after a motion, tilt or power alarm: tracking already done
 static void endAlarm() {
-  rtcMotionArmAt = clockNow() + ALARM_COOLDOWN_SEC;
+  rtcMotionArmAt = clockNow() + (theftActive() ? THEFT_COOLDOWN_SEC : ALARM_COOLDOWN_SEC);
   // Measured again at the next arming: a car left on a jack doesn't raise alarms forever
   rtcTiltReferenceValid = false;
 }
@@ -586,6 +608,7 @@ static void runDriving() {
   size_t batchSize = 0;
   unsigned long batchStartedAt = 0;
   unsigned long lastSample = 0;
+  unsigned long lastTheftPoint = 0;
   unsigned long ignitionOffSince = 0;
   unsigned long lastFixAt = millis();
   unsigned long lastStaleAt = 0;
@@ -655,6 +678,11 @@ static void runDriving() {
     if (millis() - lastSample >= SAMPLE_INTERVAL_MS) {
       lastSample = millis();
 
+      // Stolen: at least a point sent every THEFT_SAMPLE_INTERVAL_MS, the route goes on around it
+      if (theftActive() && (lastTheftPoint == 0 || millis() - lastTheftPoint >= THEFT_SAMPLE_INTERVAL_MS)) {
+        lastTheftPoint = millis();
+        forceSend = true;
+      }
       bool live = liveActive() || forceSend;
       Point point;
       bool fix = samplePoint(point, MOVING);
@@ -791,11 +819,19 @@ static bool runAlarm(uint8_t events) {
     deliver(&point, 1);
   };
 
+  // Where the car was parked: the last fix before the alarm
+  Point parked = rtcLastFix;
+  bool hasParked = rtcHasFix;
+  const TowConfig towConfig = {TOW_DISTANCE_METERS, ALARM_MOVE_METERS, TOW_STILL_SEC, TOW_MAX_TRACK_SEC};
+  TowFollow tow(towConfig, (uint32_t)clockNow());
+  auto towed = [&]() { return !antitheftPaused() && tow.active((uint32_t)clockNow()); };
+
   Point start;
   bool hasStart = currentPosition(start, ALARM, 20000);
   if (hasStart) send(start);
 
-  // Follows the car while it moves or its alarm sounds, up to ALARM_MAX_TRACK_SEC
+  // Follows the car while it moves or its alarm sounds, up to ALARM_MAX_TRACK_SEC; longer when it
+  // is carried away (tow.h)
   unsigned long begin = millis();
   unsigned long trackUntil = begin + ALARM_TRACK_SEC * 1000UL;
   unsigned long maxUntil = begin + ALARM_MAX_TRACK_SEC * 1000UL;
@@ -803,7 +839,7 @@ static bool runAlarm(uint8_t events) {
   bool sampleNow = false;
   uint8_t carAlarmSeen = 0;
 
-  while ((long)(millis() - trackUntil) < 0 || (carAlarmActive() && (long)(millis() - maxUntil) < 0)) {
+  while ((long)(millis() - trackUntil) < 0 || (carAlarmActive() && (long)(millis() - maxUntil) < 0) || towed()) {
     // The owner started the engine
     if (isIgnitionOn()) return raised != 0;
 
@@ -825,7 +861,10 @@ static bool runAlarm(uint8_t events) {
       sampleNow = true;
     }
 
-    unsigned long interval = liveActive() ? SAMPLE_INTERVAL_MS : ALARM_SAMPLE_INTERVAL_MS;
+    bool longTow = (long)(millis() - maxUntil) >= 0;
+    unsigned long interval = liveActive() ? SAMPLE_INTERVAL_MS
+                             : !longTow ? ALARM_SAMPLE_INTERVAL_MS
+                             : theftActive() ? THEFT_SAMPLE_INTERVAL_MS : TOW_SAMPLE_INTERVAL_MS;
     if (sampleNow || millis() - lastSample >= interval) {
       sampleNow = false;
       lastSample = millis();
@@ -849,9 +888,13 @@ static bool runAlarm(uint8_t events) {
         if (!hasStart) {
           start = point;
           hasStart = true;
-        } else if (distanceMeters(start, point) >= ALARM_MOVE_METERS) {
-          trackUntil = min(millis() + ALARM_TRACK_SEC * 1000UL, maxUntil);
+        } else if (tow.push(hasParked ? distanceMeters(parked, point) : 0, distanceMeters(start, point), (uint32_t)clockNow())) {
+          if ((long)(millis() - maxUntil) < 0) trackUntil = min(millis() + ALARM_TRACK_SEC * 1000UL, maxUntil);
           start = point;
+        }
+        if (!hasParked) {
+          hasParked = true;
+          parked = point;
         }
         send(point);
       }
@@ -908,6 +951,7 @@ void setup() {
     rtcTiltReferenceValid = false;
     rtcLiveUntil = 0;
     rtcAntitheftPausedUntil = 0;
+    rtcTheftUntil = 0;  // The server sends it again: FEATURE_THEFT_ACTIVE is missing in the HELLO
     rtcLocateRequested = false;
     rtcCarAlarm = CarAlarmSession{0, 0, 0};
     rtcHeartbeatDue = clockNow() + HEARTBEAT_PERIOD_SEC;

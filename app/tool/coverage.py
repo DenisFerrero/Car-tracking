@@ -2,7 +2,7 @@
 
 Excluded: generated localizations and the code that only runs on a device or in the
 browser (platform start, GPS of the phone, WebSocket factories, sharing and download of files,
-links opened in other apps). Fails
+links opened in other apps, camera and choice of files). Fails
 below the minimum.
 
     python tool/coverage.py [minimum] [--files]
@@ -18,6 +18,7 @@ EXCLUDED = [
     r"^lib/core/ws_connect(_io|_web)?\.dart$",
     r"^lib/core/save_file(_io|_web)?\.dart$",
     r"^lib/core/open_url\.dart$",
+    r"^lib/core/document_picker\.dart$",
     r"^lib/core/device_auth\.dart$",
     r"^lib/core/login_browser_(io|web)\.dart$",
     r"^lib/core/push_(io|web)\.dart$",

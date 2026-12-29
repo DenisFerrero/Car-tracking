@@ -10,8 +10,11 @@ import 'screens/dashboards/dashboards_screen.dart';
 import 'screens/device/device_screen.dart';
 import 'screens/device/costs_screen.dart';
 import 'screens/device/maintenance_screen.dart';
+import 'screens/device/documents_screen.dart';
+import 'screens/device/expenses_screen.dart';
 import 'screens/device/refuels_screen.dart';
 import 'screens/device/stations_screen.dart';
+import 'screens/device/theft_screen.dart';
 import 'screens/device/trends_screen.dart';
 import 'screens/devices.dart';
 import 'screens/friends.dart';
@@ -104,6 +107,18 @@ GoRouter buildRouter(Session session) {
                     GoRoute(
                       path: 'refuels',
                       builder: (context, state) => RefuelsScreen(deviceId: int.parse(state.pathParameters['id']!)),
+                    ),
+                    GoRoute(
+                      path: 'documents',
+                      builder: (context, state) => DocumentsScreen(deviceId: int.parse(state.pathParameters['id']!)),
+                    ),
+                    GoRoute(
+                      path: 'expenses',
+                      builder: (context, state) => ExpensesScreen(deviceId: int.parse(state.pathParameters['id']!)),
+                    ),
+                    GoRoute(
+                      path: 'theft',
+                      builder: (context, state) => TheftScreen(deviceId: int.parse(state.pathParameters['id']!)),
                     ),
                     GoRoute(
                       path: 'stations',

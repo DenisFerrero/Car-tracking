@@ -29,7 +29,7 @@ enum FirmwareStatus : uint8_t {
 };
 
 // Commands of the server, parameters in seconds relative to the frame timestamp
-enum CommandId : uint8_t { CMD_LIVE = 1, CMD_ANTITHEFT = 2, CMD_LOCATE = 3 };
+enum CommandId : uint8_t { CMD_LIVE = 1, CMD_ANTITHEFT = 2, CMD_LOCATE = 3, CMD_THEFT = 4 };
 enum CommandResult : uint8_t { RESULT_OK = 0, RESULT_UNKNOWN_COMMAND = 1, RESULT_EXPIRED = 2 };
 
 enum Status : uint8_t { MOVING = 0, ENGINE_OFF = 1, HEARTBEAT = 2, ALARM = 3 };
@@ -75,6 +75,10 @@ const uint32_t FEATURE_VOLTAGE = 0x04;        // VEHICLE_VOLTAGE_SENSE
 const uint32_t FEATURE_IGNITION_LOW = 0x08;   // IGNITION_ACTIVE_LEVEL LOW
 const uint32_t FEATURE_OPTIONS_SAVED = 0x10;  // The options above are in the NVS
 const uint32_t FEATURE_GNSS_EXTERNAL = 0x20;  // GNSS_SOURCE_EXTERNAL: not in the official images
+// Not hardware: CMD_THEFT is known (never sent to the others: an unknown command makes the rest of its
+// frame unreadable), and active now (lost with the power: the server sends it again)
+const uint32_t FEATURE_THEFT = 0x40;
+const uint32_t FEATURE_THEFT_ACTIVE = 0x80;
 
 const size_t KEY_SIZE = 32;
 const size_t TAG_SIZE = 8;

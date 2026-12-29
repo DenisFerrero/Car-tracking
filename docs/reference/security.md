@@ -50,7 +50,8 @@
   route trovata dal router, mai sull'indirizzo grezzo della richiesta: il router decodifica il
   percorso, quindi `/%61pi/admin/...` arriva alla route di `/api/admin/...` con tutti i suoi
   controlli.
-- **Azioni delicate**: pausa dell'antifurto, allarmi e avvisi spenti o resi meno severi, aree
+- **Azioni delicate**: pausa dell'antifurto, contatto o ripetizione degli allarmi tolti, luoghi senza
+  rete, allarmi e avvisi spenti o resi meno severi, aree
   con notifica eliminate, spostate o silenziate, rimozione di un veicolo o del suo tracker,
   condivisioni (nuove, cambiate, tolte o a cui si rinuncia, anche togliendo un amico), link pubblici, chiusura di altre sessioni,
   spostamento del tracker, installazione di un firmware, notifiche push spente ed eliminazione
@@ -66,6 +67,17 @@
   dell'iscrizione alle notifiche, che l'app fa da sola quando Google cambia l'indirizzo del
   telefono: resta libero, ma con un accesso non recente il vecchio indirizzo riceve l'avviso
   *Notifiche spostate su un altro dispositivo*.
+- **Allarmi senza risposta**: il contatto di riserva si sceglie solo tra chi vede già l'auto e smette
+  di esserlo con la condivisione. *Ho visto* lo possono premere solo il proprietario e il contatto
+  già avvisato, senza accesso recente perché è urgente: una sessione rubata può quindi chiudere un
+  allarme, ma non impedirne la prima notifica, e chi era stato avvisato viene a sapere chi ha
+  risposto.
+- **Auto rubata**: segnalare il furto non chiede un accesso recente, chiuderlo, anticipare l'inizio del
+  percorso e creare il link sì: chi ha in mano il telefono del proprietario non può far smettere il tracker.
+  Finché il furto è aperto il tracker non si sposta né si rimuove e la pausa dell'antifurto è rifiutata,
+  anche dal firmware. Il link per le forze dell'ordine vale al massimo 72 ore, mostra targa e percorso solo
+  dall'inizio indicato, mai IMEI o telaio, e finisce con il furto. Il rapporto è un file senza script né
+  risorse esterne: aprirlo non avvisa nessuno.
 - **Fine di una sessione**: logout, chiusura da **Account → Sessioni**, chiusura delle altre
   sessioni e blocco chiudono subito anche il suo canale realtime; scadenza e mancato accesso
   per `OIDC_REAUTH_DAYS` giorni (utente tolto dal gruppo in lldap) lo chiudono entro 30
@@ -78,6 +90,11 @@
   solo che arriva un messaggio. Iscrizioni web accettate solo verso i servizi push noti,
   legate alla sessione (si chiudono con lei), indirizzi mai nei log. Vedi
   [Notifiche push](../server/push.md).
+- **Documenti dei veicoli**: ogni file è cifrato con una chiave sua (AES-256-GCM), salvata nel database
+  a sua volta cifrata con una chiave derivata da `crypto_master_key`: la sola cartella, o il solo
+  database, non bastano a leggerli. Eliminare un documento elimina la sua chiave. Il tipo si riconosce
+  dal contenuto (JPEG, PNG, WebP, PDF), mai dal nome; il file esce solo come download, senza cache
+  (`no-store`, `nosniff`, CSP `sandbox`) e solo per il proprietario, gli altri ricevono 404.
 - **Link temporanei alla posizione**: token di 32 byte casuali, nel database solo l'hash;
   durata 1-24 ore, al massimo 5 attivi per dispositivo, revocabili. La pagina pubblica legge
   solo nome, colore, tipo e ultima posizione (niente storico, IMEI o account) con un rate
